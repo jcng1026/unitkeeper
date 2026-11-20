@@ -1,0 +1,1417 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UnitKeeper Prototype</title>
+<link rel="icon" type="image/svg+xml" href='data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="UnitKeeper"%3E %3Crect width="64" height="64" rx="14" fill="%23b4532a"/%3E %3Cpath d="M9 31.5 20 21l11 10.5V43H9z" fill="%23fffdfa" stroke="%23fffdfa" stroke-width="2" stroke-linejoin="round"/%3E %3Crect x="17" y="34" width="6" height="9" rx="1" fill="%23b4532a"/%3E %3Crect x="30" y="33" width="25" height="5.5" rx="2.5" fill="%23fffdfa"/%3E %3Crect x="44" y="37" width="4.5" height="7" rx="1.2" fill="%23fffdfa"/%3E %3Crect x="50.5" y="37" width="4.5" height="5" rx="1.2" fill="%23fffdfa"/%3E %3C/svg%3E'>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<!-- Visual pass: unslop by Damir Sokolovsky (@heydamir), CC BY 4.0 -->
+<style>
+  /* ---------- tokens: palette C, stone neutrals + terracotta accent (chosen 2026-11-20, replaces graphite + teal) ---------- */
+  :root {
+    --page: #ebe4da; --bg: #f5f1eb; --card: #fffdfa; --raised: #efe8de;
+    --line: rgba(50, 35, 25, .10); --line-strong: rgba(50, 35, 25, .16);
+    --text: #221a14; --text-2: #62564b; --text-3: #6b5f54;
+    --accent: #b4532a; --accent-ink: #9c4421; --on-accent: #ffffff; --accent-soft: rgba(180, 83, 42, .10);
+    --pos: #3f6b41; --warn: #8a5208; --neg: #b91c1c;
+    --assigned: #be123c; --attending: #1d4ed8;
+    --paper: #fbf7ef; --paper-line: #ddd3c4;
+    --frame: #2a221c; --shadow-s: 0 1px 2px rgba(0, 0, 0, .05); --shadow-f: 0 8px 24px rgba(0, 0, 0, .06);
+    --ease: cubic-bezier(.22, 1, .36, 1);
+    --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  }
+  :root[data-theme="dark"] {
+    --page: #0d0a08; --bg: #16120f; --card: #1f1915; --raised: #2a221c;
+    --line: rgba(255, 240, 225, .08); --line-strong: rgba(255, 240, 225, .14);
+    --text: #f1e8de; --text-2: #b0a395; --text-3: #95887b;
+    --accent: #e0895f; --accent-ink: #e89a74; --on-accent: #2a1206; --accent-soft: rgba(224, 137, 95, .12);
+    --pos: #86b886; --warn: #e7b45a; --neg: #f26b6b;
+    --assigned: #fb7185; --attending: #7aa7ff;
+    --paper: #ebe3d4; --paper-line: #bdb2a0;
+    --frame: #000; --shadow-s: none; --shadow-f: 0 8px 24px rgba(0, 0, 0, .4);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --page: #0d0a08; --bg: #16120f; --card: #1f1915; --raised: #2a221c;
+      --line: rgba(255, 240, 225, .08); --line-strong: rgba(255, 240, 225, .14);
+      --text: #f1e8de; --text-2: #b0a395; --text-3: #95887b;
+      --accent: #e0895f; --accent-ink: #e89a74; --on-accent: #2a1206; --accent-soft: rgba(224, 137, 95, .12);
+      --pos: #86b886; --warn: #e7b45a; --neg: #f26b6b;
+      --assigned: #fb7185; --attending: #7aa7ff;
+      --paper: #ebe3d4; --paper-line: #bdb2a0;
+      --frame: #000; --shadow-s: none; --shadow-f: 0 8px 24px rgba(0, 0, 0, .4);
+    }
+  }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--text); font: 400 15px/22px var(--sans);
+         font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  ::selection { background: color-mix(in srgb, var(--accent) 24%, transparent); color: var(--text); }
+  html { accent-color: var(--accent); scrollbar-color: var(--line-strong) transparent; scrollbar-width: thin; }
+  input, textarea { caret-color: var(--accent); }
+  h2, h3, h4 { text-wrap: balance; } p { text-wrap: pretty; }
+  .btn:disabled { opacity: .55; cursor: not-allowed; transform: none; }
+  .spin { width: 16px; height: 16px; border-radius: 8px; border: 2px solid currentColor; border-right-color: transparent; animation: spin .6s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .field.err input { border-color: var(--neg); }
+  .errmsg { font-size: 12px; line-height: 16px; color: var(--neg); }
+  svg.lucide { width: 18px; height: 18px; stroke-width: 1.5; flex-shrink: 0; }
+  .mono { font-family: var(--mono); }
+  .t2 { color: var(--text-2); } .t3 { color: var(--text-3); }
+  .small { font-size: 13px; line-height: 20px; }
+  .meta { font: 400 12px/16px var(--mono); color: var(--text-3); }
+
+  /* ---------- prototype toolbar (outside the device) ---------- */
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; padding: 12px 24px;
+             background: var(--card); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 10; }
+  .toolbar h1 { font-size: 15px; font-weight: 500; margin: 0 8px 0 0; }
+  .grp { display: flex; align-items: center; gap: 8px; }
+  .grp > span { color: var(--text-3); font-size: 13px; }
+  .segs { display: inline-flex; background: var(--raised); border: 1px solid var(--line); border-radius: 8px; padding: 2px; }
+  .seg { border: 0; background: none; padding: 4px 12px; border-radius: 6px; font-size: 13px; color: var(--text-2);
+         transition: background-color .15s var(--ease), color .15s var(--ease); }
+  .seg.on { background: var(--card); color: var(--text); box-shadow: var(--shadow-s), inset 0 0 0 1px var(--line); }
+  select.jump { background: var(--raised); border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; font-size: 13px; }
+  .note { max-width: 1180px; margin: 16px auto 0; padding: 0 24px; color: var(--text-3); font-size: 13px; }
+
+  /* ---------- device ---------- */
+  .stage { display: flex; justify-content: center; padding: 16px 16px 48px; }
+  .device { background: var(--frame); border-radius: 40px; padding: 12px; box-shadow: var(--shadow-f); }
+  .device.desktop { border-radius: 16px; padding: 8px; width: min(1240px, 100%); }
+  .screen { width: 375px; height: 780px; background: var(--bg); border-radius: 28px; overflow: hidden;
+            display: flex; position: relative; }
+  .desktop .screen { width: 100%; height: 760px; border-radius: 8px; }
+
+  /* ---------- shell ---------- */
+  .sidebar { display: none; }
+  .desktop .sidebar { display: flex; flex-direction: column; width: 248px; flex-shrink: 0; background: var(--card);
+                      border-right: 1px solid var(--line); padding: 16px 12px; gap: 2px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 16px; line-height: 20px; padding: 4px 8px 20px; letter-spacing: 0; }
+  svg.logo { flex-shrink: 0; display: block; } svg.logo .lg-bg { fill: var(--accent); } svg.logo .lg-fg { fill: var(--on-accent); stroke: var(--on-accent); }
+  .navlabel { font-size: 12px; color: var(--text-3); padding: 24px 8px 8px; }
+  .nav { display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 8px; border: 0; background: none;
+         border-radius: 8px; color: var(--text-2); text-align: left; transition: background-color .15s var(--ease), color .15s var(--ease); }
+  @media (hover: hover) and (pointer: fine) { .nav:hover { background: var(--raised); color: var(--text); } }
+  .nav.on { background: var(--raised); color: var(--text); font-weight: 500; box-shadow: inset 0 0 0 1px var(--line); }
+  .nav.on svg { color: var(--accent-ink); }
+  .main { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .appbar { display: flex; align-items: center; gap: 4px; height: 56px; padding: 0 8px 0 16px; background: var(--card);
+            border-bottom: 1px solid var(--line); flex-shrink: 0; }
+  .desktop .appbar { padding: 0 24px 0 32px; height: 64px; }
+  .appbar .title { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 17px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .back { margin-left: -8px; }
+  .iconbtn { width: 40px; height: 40px; border: 0; background: none; border-radius: 10px; display: grid; place-items: center;
+             color: var(--text-2); position: relative; transition: background-color .15s var(--ease); }
+  @media (hover: hover) and (pointer: fine) { .iconbtn:hover { background: var(--raised); } }
+  .iconbtn:active, .btn:active, .row.link:active { transform: scale(.98); }
+  .dot-unread { position: absolute; top: 10px; right: 10px; width: 8px; height: 8px; border-radius: 4px; background: var(--accent);
+                box-shadow: 0 0 0 2px var(--card); }
+  .content { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+  .desktop .content { padding: 32px; }
+  .content.enter { animation: fade .3s var(--ease) both; }
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) {
+    .sheetbox { animation-name: fade; }
+    .iconbtn:active, .btn:active, .row.link:active, .shutter:active { transform: none; }
+  }
+  .tabbar { display: flex; background: var(--card); border-top: 1px solid var(--line); padding: 4px 4px 20px; flex-shrink: 0; }
+  .desktop .tabbar { display: none; }
+  .tab { flex: 1; border: 0; background: none; display: flex; flex-direction: column; align-items: center; gap: 4px;
+         height: 52px; justify-content: center; font-size: 11px; line-height: 12px; color: var(--text-3); }
+  .tab.on { color: var(--accent-ink); font-weight: 500; }
+
+  /* ---------- page heading ---------- */
+  .pagehead { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
+  .pagehead h2 { margin: 0; font-size: 24px; line-height: 28px; font-weight: 500; overflow-wrap: anywhere; }
+  .facts { display: flex; flex-wrap: wrap; gap: 0 12px; font: 400 13px/20px var(--mono); color: var(--text-2); }
+  .facts span { white-space: nowrap; }
+  .status.wrap { white-space: normal; text-align: right; }
+  .empty-state { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 20px 16px; }
+  .empty-state p { margin: 0; color: var(--text-2); font-size: 14px; line-height: 20px; }
+  .desktop .pagehead h2 { font-size: 28px; line-height: 32px; }
+  .section { display: flex; flex-direction: column; gap: 8px; }
+  .sechead { display: flex; justify-content: space-between; align-items: baseline; padding: 0 4px; }
+  .sechead h3 { margin: 0; font-size: 13px; line-height: 20px; font-weight: 500; color: var(--text-2); }
+
+  /* ---------- surfaces ---------- */
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow-s); }
+  .pad { padding: 16px; }
+  .desktop .pad { padding: 20px; }
+  .list { padding: 4px 0; }
+  .row { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 16px; border: 0; background: none;
+         width: 100%; text-align: left; transition: background-color .15s var(--ease); }
+  .row + .row { border-top: 1px solid var(--line); }
+  @media (hover: hover) and (pointer: fine) { .row.link:hover { background: var(--raised); } }
+  .row .grow { flex: 1; min-width: 0; }
+  .row .l1 { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .l2 { font-size: 13px; line-height: 20px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .end { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; }
+  .row .end { max-width: 58%; } .row .end .status { white-space: normal; text-align: right; } .row .end .mono { white-space: nowrap; }
+  .row svg.chev { color: var(--text-3); width: 16px; height: 16px; }
+  .icontile { width: 36px; height: 40px; border-radius: 8px; background: var(--raised); display: grid; place-items: center; color: var(--text-3); flex-shrink: 0; }
+
+  /* figures: one segmented card, not equal tiles */
+  .figures { display: grid; grid-template-columns: repeat(3, 1fr); }
+  .figure { padding: 16px; border: 0; background: none; text-align: left; display: flex; flex-direction: column; gap: 4px; }
+  .figure + .figure { border-left: 1px solid var(--line); }
+  .figure b { font: 500 28px/32px var(--mono); }
+  .figure b.neg { color: var(--neg); }
+  .figure span { font-size: 13px; line-height: 16px; color: var(--text-2); }
+  .desktop .figure { padding: 20px 24px; }
+
+  /* status text: dot + word, never a pill */
+  .status { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; line-height: 20px; color: var(--text-2); white-space: nowrap; }
+  .status::before { content: ""; width: 6px; height: 6px; border-radius: 3px; background: var(--text-3); }
+  .status.pos::before { background: var(--pos); } .status.warn::before { background: var(--warn); }
+  .status.neg { color: var(--neg); } .status.neg::before { background: var(--neg); }
+  .status.acc::before { background: var(--accent); }
+
+  /* signature: the due-day stamp */
+  .stamp { width: 36px; height: 40px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--card);
+           display: flex; flex-direction: column; align-items: center; justify-content: center; flex-shrink: 0; overflow: hidden; }
+  .stamp .sm { font: 500 10px/12px var(--mono); color: var(--text-3); letter-spacing: .02em; }
+  .stamp .sd { font: 500 16px/18px var(--mono); }
+  .stamp.overdue { border-color: color-mix(in srgb, var(--neg) 40%, transparent); }
+  .stamp.overdue .sd { color: var(--neg); }
+  .stamp.due .sd { color: var(--warn); }
+
+  /* moment 1: rent ledger strip */
+  .ledger { display: flex; flex-direction: column; gap: 12px; }
+  .ledger-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 8px; }
+  .cells { display: grid; grid-template-columns: repeat(var(--n, 12), minmax(0, 1fr)); gap: 4px; }
+  .cell { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .cell i { display: block; width: 100%; height: 32px; border-radius: 4px; background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); }
+  .cell.paid i { background: var(--pos); box-shadow: none; opacity: .9; }
+  .cell.paid.migrated i { opacity: .45; }
+  .cell.due i { background: color-mix(in srgb, var(--warn) 16%, var(--card)); box-shadow: inset 0 0 0 1.5px var(--warn); }
+  .cell.partial i { background: linear-gradient(to top, color-mix(in srgb, var(--warn) 75%, var(--card)) 50%, color-mix(in srgb, var(--warn) 14%, var(--card)) 50%);
+                    box-shadow: inset 0 0 0 1.5px var(--warn); }
+  .cell em { font: 400 10px/12px var(--mono); color: var(--text-3); font-style: normal; min-height: 12px; }
+  .ledger-more { font-size: 12px; line-height: 16px; color: var(--text-2); }
+  .ledger-more.neg { color: var(--neg); }
+  .cell.overdue i { background: var(--neg); box-shadow: none; }
+  .cell.now i { outline: 2px solid var(--text); outline-offset: 2px; }
+  .cell span { font: 400 11px/12px var(--mono); color: var(--text-3); }
+  .desktop .cell i { height: 40px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+
+  /* moment 2: the agreement on paper */
+  .docwrap { display: flex; gap: 16px; align-items: flex-start; }
+  .paper { width: 96px; aspect-ratio: 1 / 1.414; background: var(--paper); border-radius: 2px; flex-shrink: 0; position: relative;
+           padding: 12px 10px; display: flex; flex-direction: column; gap: 4px;
+           box-shadow: 0 1px 1px rgba(0,0,0,.06), 0 6px 16px rgba(0,0,0,.08); }
+  .paper .h { height: 5px; width: 60%; background: #3f3c35; border-radius: 1px; margin: 0 auto 6px; opacity: .8; }
+  .paper .ln { height: 2px; background: var(--paper-line); border-radius: 1px; }
+  .paper .ln.s { width: 70%; }
+  .paper .sig { margin-top: auto; display: flex; justify-content: space-between; }
+  .paper .sig i { display: block; width: 36%; height: 1px; background: #6b675d; position: relative; }
+  .paper .sig i::before { content: ""; position: absolute; left: 10%; bottom: 1px; width: 70%; height: 8px;
+                          border-bottom: 1.5px solid #1e3a8a; border-radius: 0 0 50% 40%; transform: rotate(-6deg); opacity: .7; }
+  .paper.lg { width: 100%; max-width: 220px; padding: 20px 18px; gap: 6px; }
+
+  /* ---------- controls ---------- */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; padding: 0 16px;
+         border-radius: 10px; border: 1px solid var(--line-strong); background: var(--card); font-weight: 500;
+         transition: background-color .15s var(--ease), transform .12s var(--ease); white-space: nowrap; }
+  @media (hover: hover) and (pointer: fine) { .btn:hover { background: var(--raised); } }
+  .btn.primary { background: var(--accent); border-color: transparent; color: var(--on-accent); }
+  @media (hover: hover) and (pointer: fine) { .btn.primary:hover { background: color-mix(in srgb, var(--accent) 88%, var(--text)); } }
+  .btn.quiet { border-color: transparent; background: none; color: var(--text-2); }
+  .btn.danger { color: var(--neg); }
+  .btn.block { width: 100%; }
+  .btn svg { width: 18px; height: 18px; }
+  .btns { display: flex; gap: 8px; flex-wrap: wrap; }
+  .btns .btn { flex: 1; }
+  .field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; line-height: 20px; color: var(--text-2); }
+  .field input, .field select, .field textarea, .search input {
+    height: 44px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--card);
+    color: var(--text); font-size: 15px; transition: border-color .15s var(--ease); }
+  .field input:focus, .field select:focus, .search input:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
+  .field input[readonly] { background: var(--raised); }
+  .field .big { font: 500 22px/28px var(--mono); height: 52px; }
+  .help { font-size: 12px; line-height: 16px; color: var(--text-3); }
+  .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .field input, .field select { width: 100%; min-width: 0; }
+  .stack { display: flex; flex-direction: column; gap: 16px; }
+  .kv { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 0; font-size: 14px; line-height: 20px; }
+  .kv dt { color: var(--text-2); } .kv dd { margin: 0; }
+  .tlink { color: var(--accent-ink); background: none; border: 0; padding: 0; font-size: 13px; }
+  .note-box { display: flex; gap: 12px; padding: 12px 16px; border-radius: 12px; background: var(--raised);
+              border: 1px solid var(--line); font-size: 13px; line-height: 20px; color: var(--text-2); }
+  .note-box svg { color: var(--text-3); margin-top: 1px; }
+  .note-box.ok svg { color: var(--pos); }
+
+  /* viewing people: assigned (red family) / attending (blue), always labelled */
+  .ppl { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; font-size: 13px; line-height: 20px; min-width: 0; }
+  .ppl .pp { display: inline; overflow-wrap: anywhere; } .ppl em { white-space: nowrap; }
+  .ppl b { font-weight: 500; }
+  .ppl .as { color: var(--assigned); } .ppl .at { color: var(--attending); }
+  .ppl em { font-style: normal; color: var(--text-3); }
+  .pdot { display: inline-block; width: 6px; height: 6px; border-radius: 3px; margin-right: 8px; vertical-align: middle; }
+  .people { display: flex; flex-direction: column; gap: 8px; }
+  .person { display: flex; align-items: center; gap: 12px; }
+  .avatar { width: 32px; height: 32px; border-radius: 16px; display: grid; place-items: center; font-size: 13px; font-weight: 500;
+            background: var(--raised); flex-shrink: 0; }
+  .avatar.as { color: var(--assigned); box-shadow: inset 0 0 0 1.5px var(--assigned); }
+  .avatar.at { color: var(--attending); box-shadow: inset 0 0 0 1.5px var(--attending); }
+  .time { font: 500 15px/20px var(--mono); width: 48px; flex-shrink: 0; }
+
+  /* calendar */
+  .cal { display: grid; grid-template-columns: repeat(7, 1fr); }
+  .cal .h { text-align: center; color: var(--text-3); font-size: 12px; line-height: 16px; padding: 8px 0; }
+  .cal .d { min-height: 48px; padding: 4px; border: 0; background: none; border-top: 1px solid var(--line);
+            display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .cal .d .n { font: 400 13px/24px var(--mono); width: 28px; height: 24px; border-radius: 6px; text-align: center; }
+  .cal .d.out .n { color: var(--text-3); opacity: .5; }
+  .cal .d.today .n { background: var(--text); color: var(--bg); }
+  .cal .d.sel .n { box-shadow: inset 0 0 0 1.5px var(--accent); }
+  .cal .dots { display: flex; gap: 2px; }
+  .cal .dots i { width: 5px; height: 5px; border-radius: 3px; background: var(--text-3); }
+  .ev-due { background: var(--warn) !important; } .ev-overdue { background: var(--neg) !important; }
+  .ev-renewal { background: var(--accent) !important; } .ev-viewing { background: var(--text-2) !important; }
+  .desktop .cal .d { min-height: 104px; align-items: stretch; padding: 4px 6px; }
+  .desktop .cal .d .n { align-self: flex-end; }
+  .cal .evs { display: none; }
+  .desktop .cal .dots { display: none; }
+  .desktop .cal .evs { display: flex; flex-direction: column; gap: 2px; }
+  .evb { display: flex; gap: 4px; align-items: center; font: 400 11px/16px var(--mono); padding: 2px 4px; border-radius: 4px;
+         background: var(--raised); white-space: nowrap; overflow: hidden; text-align: left; border: 0; color: var(--text); }
+  .evb::before { content: ""; width: 6px; height: 6px; border-radius: 3px; background: var(--text-3); flex-shrink: 0; }
+  .evb.due::before { background: var(--warn); } .evb.overdue::before { background: var(--neg); }
+  .evb.renewal::before { background: var(--accent); } .evb.viewing::before { background: var(--text-2); }
+
+  /* scanner */
+  .viewfinder { background: #0b0b0c; border-radius: 14px; height: 340px; position: relative; overflow: hidden; }
+  .viewfinder .desk { position: absolute; inset: 0; background: linear-gradient(160deg, #3b2f25, #2a211a); }
+  .viewfinder .sheet-photo { position: absolute; left: 22%; top: 13%; width: 56%; height: 72%; background: #f4f2ea;
+             transform: perspective(520px) rotateX(16deg) rotateZ(-5deg); padding: 16px 14px; display: flex; flex-direction: column; gap: 6px;
+             box-shadow: 0 12px 24px rgba(0,0,0,.35); }
+  .viewfinder .sheet-photo i { display: block; height: 3px; background: #cfcabd; border-radius: 1px; }
+  .viewfinder .sheet-photo i.h { width: 55%; height: 5px; margin: 0 auto 6px; background: #4a463d; }
+  .viewfinder svg.outline { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .handle { position: absolute; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 10px; background: rgba(255,255,255,.9);
+            box-shadow: 0 0 0 2px var(--accent), 0 2px 6px rgba(0,0,0,.4); }
+  .vf-status { position: absolute; left: 12px; bottom: 12px; display: flex; align-items: center; gap: 8px; color: #fff; font-size: 13px;
+               background: rgba(0,0,0,.55); padding: 4px 10px; border-radius: 8px; }
+  .vf-status::before { content: ""; width: 6px; height: 6px; border-radius: 3px; background: #4cc38a; }
+  .shutter { align-self: center; width: 64px; height: 64px; border-radius: 32px; border: 3px solid var(--text); background: none; padding: 4px;
+             transition: transform .12s var(--ease); }
+  .shutter span { display: block; width: 100%; height: 100%; border-radius: 26px; background: var(--text); }
+  .shutter:active { transform: scale(.96); }
+  .pages { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .desktop .pages { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .pg { display: flex; flex-direction: column; gap: 8px; }
+  .pg .paper { width: 100%; padding: 10px 8px; gap: 3px; }
+  .pg .num { display: flex; justify-content: space-between; align-items: center; }
+  .pg .acts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+  .pg .acts button { height: 28px; border: 0; border-radius: 6px; background: var(--raised); color: var(--text-2); display: grid; place-items: center; }
+  @media (hover: hover) and (pointer: fine) { .pg .acts button:hover { color: var(--text); } }
+  .pg .acts svg { width: 14px; height: 14px; }
+  .pg select { height: 28px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); font-size: 12px; padding: 0 4px; }
+  .addpg { border: 1px dashed var(--line-strong); border-radius: 8px; background: none; color: var(--text-2); aspect-ratio: 1/1.414;
+           display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 13px; }
+
+  /* photo slots */
+  .slots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .slot { aspect-ratio: 4/3; border-radius: 8px; background: var(--raised); display: grid; place-items: center; color: var(--text-3); position: relative; }
+  .slot span { position: absolute; left: 6px; bottom: 4px; font-size: 11px; line-height: 16px; color: var(--text-2); }
+  .slot.empty { background: none; border: 1px dashed var(--line-strong); }
+
+  /* sheet (bottom sheet on phone, dialog on desktop) */
+  .scrim { position: absolute; inset: 0; background: rgba(0,0,0,.36); display: flex; align-items: flex-end; z-index: 5; animation: fade .2s var(--ease); }
+  .sheetbox { background: var(--card); width: 100%; border-radius: 20px 20px 0 0; padding: 8px 16px 24px; display: flex; flex-direction: column;
+              gap: 4px; max-height: 80%; overflow-y: auto; animation: rise .26s var(--ease); }
+  .sheetbox .grab { width: 36px; height: 4px; border-radius: 2px; background: var(--line-strong); margin: 0 auto 12px; }
+  .sheetbox h4 { margin: 0 0 8px; font-size: 17px; font-weight: 500; }
+  .desktop .scrim { align-items: center; justify-content: center; }
+  .desktop .sheetbox { width: 440px; border-radius: 16px; padding: 24px; }
+  .desktop .sheetbox .grab { display: none; }
+  @keyframes fade { from { opacity: 0; } }
+
+  /* login */
+  .login { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 16px; padding: 32px 24px; }
+  .desktop .login { max-width: 400px; margin: 0 auto; }
+  .login .wm { font-size: 24px; line-height: 28px; font-weight: 600; margin-bottom: 16px; }
+  .otp { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+  .otp div { height: 52px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--card); display: grid; place-items: center;
+             font: 500 22px/1 var(--mono); }
+  .check { display: flex; gap: 8px; align-items: center; font-size: 14px; color: var(--text-2); }
+  .check input { width: 18px; height: 18px; accent-color: var(--accent); }
+
+  table.t { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 20px; }
+  table.t th, table.t td { text-align: left; padding: 10px 16px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  table.t tr:last-child td { border-bottom: 0; }
+  table.t th { color: var(--text-3); font-weight: 400; }
+  table.t td.mono { font-family: var(--mono); font-size: 12px; }
+
+
+  /* ---------- auth (login + 2FA): option C, guided two-step ---------- */
+  .auth { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; overflow-y: auto; }
+  .desktop .auth { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); overflow: hidden; }
+  .auth-task { display: flex; flex-direction: column; gap: 16px; padding: 20px 24px; min-height: 100%; }
+  .desktop .auth-task { padding: 32px 48px; overflow-y: auto; }
+  .auth-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .auth-top .wm { display: flex; align-items: center; gap: 10px; font-size: 18px; line-height: 24px; font-weight: 600; }
+  .auth-form { width: 100%; max-width: 400px; margin: 8px auto 0; display: flex; flex-direction: column; gap: 16px; }
+  .desktop .auth-form { margin: auto; }
+  .auth h2 { margin: 0; font-size: 24px; line-height: 28px; font-weight: 500; }
+  .desktop .auth h2 { font-size: 28px; line-height: 32px; }
+  .auth .lead { margin: -8px 0 0; color: var(--text-2); font-size: 14px; line-height: 20px; }
+  .auth-foot { margin-top: auto; padding-top: 8px; display: flex; align-items: center; gap: 8px; font-size: 12px; line-height: 16px; color: var(--text-3); }
+  .auth-foot svg { width: 14px; height: 14px; }
+  .stepper { display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 20px; color: var(--text-2); }
+  .stepper .ln { flex: 1; height: 1px; background: var(--line-strong); }
+  .stepper .ln.on { background: var(--accent); }
+  .stepper .cur { color: var(--text); font-weight: 500; }
+  .sdot { width: 24px; height: 24px; border-radius: 12px; display: grid; place-items: center; flex-shrink: 0; font: 500 12px/1 var(--mono);
+          border: 1px solid var(--line-strong); color: var(--text-3); background: var(--card); }
+  .sdot.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .sdot.done { background: var(--raised); color: var(--text-2); }
+  .sdot svg { width: 14px; height: 14px; }
+  .auth-hint { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 12px; background: var(--raised); border: 1px solid var(--line);
+               font-size: 13px; line-height: 20px; color: var(--text-2); }
+  .auth-hint svg { width: 20px; height: 20px; color: var(--text-2); margin-top: 1px; }
+  .auth-hint b { display: block; color: var(--text); font-weight: 500; }
+  .desktop .auth-hint { display: none; }
+  .pw-wrap { position: relative; display: flex; }
+  .pw-wrap input { flex: 1; padding-right: 48px; }
+  .pw-wrap .iconbtn { position: absolute; right: 2px; top: 2px; }
+  .caps { display: none; align-items: center; gap: 6px; font-size: 12px; line-height: 16px; color: var(--warn); }
+  .caps.on { display: flex; }
+  .caps svg { width: 14px; height: 14px; }
+  .formerr { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 10px; font-size: 13px; line-height: 20px;
+             color: var(--neg); background: color-mix(in srgb, var(--neg) 8%, var(--card)); border: 1px solid color-mix(in srgb, var(--neg) 24%, transparent); }
+  .formerr svg { width: 16px; height: 16px; margin-top: 2px; }
+
+  /* desktop guide panel with the authenticator phone */
+  .guide { display: none; }
+  .desktop .guide { display: flex; flex-direction: column; justify-content: center; gap: 24px; padding: 48px 56px; background: var(--raised); border-left: 1px solid var(--line); overflow-y: auto; }
+  .guide h3 { margin: 0; font-size: 15px; line-height: 20px; font-weight: 500; }
+  .gsteps { display: flex; flex-direction: column; gap: 16px; }
+  .gstep { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 12px; }
+  .gstep p { margin: 0; font-size: 14px; line-height: 20px; color: var(--text-2); }
+  .gstep p b { color: var(--text); font-weight: 500; }
+  .aphone { width: 260px; align-self: center; background: var(--card); border: 1px solid var(--line-strong); border-radius: 28px; padding: 14px;
+            box-shadow: 0 1px 2px rgba(0,0,0,.05), 0 12px 32px rgba(0,0,0,.08); }
+  .aphone .notch { width: 64px; height: 6px; border-radius: 3px; background: var(--line-strong); margin: 0 auto 14px; }
+  .aphone .apphd { display: flex; justify-content: space-between; font-size: 12px; line-height: 16px; color: var(--text-3); padding: 0 6px 8px; }
+  .acct { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 12px; }
+  .acct + .acct { margin-top: 4px; }
+  .acct .who { font-size: 12px; line-height: 16px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .acct .code { font: 500 22px/28px var(--mono); letter-spacing: .04em; color: var(--text-3); }
+  .acct .crow { display: flex; justify-content: space-between; align-items: center; }
+  .acct.hl { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
+  .acct.hl .who { color: var(--text); font-weight: 500; }
+  .acct.hl .code { color: var(--text); }
+  .gtag { align-self: center; display: flex; gap: 6px; align-items: center; font-size: 12px; line-height: 16px; color: var(--text-2); }
+  .gtag svg { width: 14px; height: 14px; color: var(--accent-ink); }
+  .ring { width: 18px; height: 18px; transform: rotate(-90deg); flex-shrink: 0; }
+  .ring circle { fill: none; stroke-width: 2.5; }
+  .ring .track { stroke: var(--line-strong); } .ring .bar { stroke: var(--accent); transition: stroke-dashoffset 1s linear; }
+  .aphone.waiting .ring .bar { stroke: var(--text-3); }
+
+  /* 2FA code boxes */
+  .otp-row { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+  .otp-row input { height: 56px; width: 100%; min-width: 0; text-align: center; font: 500 24px/1 var(--mono); border: 1px solid var(--line-strong); border-radius: 10px;
+                   background: var(--card); color: var(--text); caret-color: var(--accent); transition: border-color .15s var(--ease), box-shadow .15s var(--ease); }
+  .otp-row input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .otp-row input.filled { border-color: var(--text-3); }
+  .otp-row.err input { border-color: var(--neg); }
+  .otp-row.shake { animation: shake .32s var(--ease); }
+  @keyframes shake { 20% { transform: translateX(-6px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
+  .otp-row input:nth-child(3) { margin-right: 8px; }
+  .fresh { display: flex; align-items: center; gap: 8px; font-size: 12px; line-height: 16px; color: var(--text-3); }
+
+  /* ---------- feedback ---------- */
+  .toast { position: absolute; left: 16px; right: 16px; bottom: 88px; z-index: 6; display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px;
+           border-radius: 12px; background: var(--text); color: var(--bg); font-size: 13px; line-height: 20px; box-shadow: var(--shadow-f);
+           transition: opacity .2s var(--ease), transform .2s var(--ease); }
+  @starting-style { .toast { opacity: 0; transform: translateY(12px); } }
+  .toast.out { opacity: 0; transform: translateY(12px); }
+  .toast.stay { transition-duration: 0s; } .toast.stay.out { transition-duration: .2s; }
+  .toast svg { width: 16px; height: 16px; margin-top: 2px; color: color-mix(in srgb, var(--pos) 70%, var(--bg)); }
+  .desktop .toast { left: auto; right: 24px; bottom: 24px; width: 380px; }
+  .scrim.closing { animation: fade .18s var(--ease) reverse both; }
+  .scrim.closing .sheetbox { animation: sink .18s var(--ease) both; }
+  @keyframes sink { to { opacity: 0; transform: translateY(16px); } }
+  .cell.just i { animation: fillup .5s var(--ease) both; transform-origin: bottom; }
+  @keyframes fillup { from { transform: scaleY(.15); opacity: .4; } }
+  .flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+  .flash.go { animation: flash .22s var(--ease); }
+  @keyframes flash { 30% { opacity: .7; } }
+  @media (prefers-reduced-motion: reduce) { .otp-row.shake, .cell.just i, .flash.go { animation: none; } .toast { transition: opacity .2s; } }
+
+  /* interactive ledger cells, choices, chips */
+  button.cell { border: 0; background: none; padding: 0; font: inherit; color: inherit; border-radius: 6px; }
+  button.cell.sel i { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .cell-detail { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 8px 12px; border-radius: 8px; background: var(--raised); font-size: 13px; line-height: 20px; }
+  .choice { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--card);
+            width: 100%; text-align: left; transition: border-color .15s var(--ease), background-color .15s var(--ease); }
+  .choice + .choice { margin-top: 8px; }
+  .choice .radio { width: 18px; height: 18px; border-radius: 9px; border: 1.5px solid var(--line-strong); flex-shrink: 0; display: grid; place-items: center; }
+  .choice.on { border-color: var(--accent); background: var(--accent-soft); }
+  .choice.on .radio { border-color: var(--accent); } .choice.on .radio::after { content: ""; width: 8px; height: 8px; border-radius: 4px; background: var(--accent); }
+  .chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 8px; background: var(--raised); border: 1px solid var(--line); font-size: 13px; max-width: 100%; }
+  .chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chip svg { width: 14px; height: 14px; }
+  .notif.unread .grow { font-weight: 500; }
+  .seg[aria-disabled="true"] { opacity: .5; }
+  .wk { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 8px; align-items: start; padding: 8px 16px; }
+  .wk + .wk { border-top: 1px solid var(--line); }
+  .wk .day { font: 500 13px/20px var(--mono); color: var(--text-2); }
+  .wk .day.today { color: var(--accent-ink); }
+
+  /* desktop compositions */
+  .split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .desktop .split { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+  .desktop .narrow { max-width: 640px; }
+
+  .datatoggle { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 20; display: flex; gap: 2px; padding: 3px;
+                background: #e4e4e7; border-radius: 10px; font: 13px/1 system-ui, sans-serif; box-shadow: 0 2px 8px rgba(0,0,0,.12); }
+  .datatoggle button { border: 0; background: none; padding: 8px 12px; border-radius: 8px; color: #3f3f46; font: inherit; }
+  .datatoggle button.on { background: #fff; color: #18181b; box-shadow: 0 1px 2px rgba(0,0,0,.1); }
+  @media (max-width: 420px) {
+    .device { padding: 0; border-radius: 0; background: none; box-shadow: none; }
+    .screen { width: 100vw; height: 100dvh; border-radius: 0; } .stage { padding: 0; }
+  }
+</style>
+</head>
+<body>
+<div class="toolbar" id="toolbar"></div>
+<p class="note" id="note"></p>
+<div class="stage"><div class="device" id="device"><div class="screen" id="screen"></div></div></div>
+<div class="datatoggle" id="datatoggle" role="group" aria-label="Prototype data"></div>
+<input type="file" id="pdfPick" accept="application/pdf" hidden><input type="file" id="imgPick" accept="image/*" hidden>
+
+<script>
+/* ------------------------------------------------------------------ i18n */
+const I18N = {
+  en: {
+    proto: "UnitKeeper prototype", lang: "Language", role: "Role", theme: "Theme", device: "Device",
+    admin: "Admin", agent: "Agent", light: "Light", dark: "Dark", system: "System", phone: "Phone", desktop: "Desktop", jump: "Screen",
+    note: "Clickable prototype with fake data. Today is Tuesday 16 March 2027. Signed in as {name}.",
+    home: "Home", units: "Units", calendar: "Calendar", viewings: "Viewings", more: "More",
+    signIn: "Sign in", email: "Email", password: "Password", forgot: "Forgot password", next: "Continue",
+    totpTitle: "Enter the 6-digit code from your authenticator app", trust: "Trust this device for 30 days", verify: "Verify", useRecovery: "Use a recovery code",
+    todayTitle: "Today", todayDate: "Tuesday 16 March 2027",
+    fOverdue: "Overdue", fDueSoon: "Due soon", fViewings: "Viewings today",
+    rentToChase: "Rent to chase", viewingsToday: "Viewings today", needsAttention: "Needs attention", nothing: "Nothing to chase",
+    needsAssign: "Units without an agent", expired: "Tenancies past end date", deliveryProblems: "Undelivered reminders", lastBackup: "Last backup", backupWhen: "Today 02:00",
+    adminOnly: "Admin",
+    st_vacant: "Vacant", st_reserved: "Reserved", st_occupied: "Occupied", st_notice_given: "Notice given", st_unavailable: "Unavailable",
+    rs_upcoming: "Upcoming", rs_due: "Due", rs_partial: "Part paid", rs_overdue: "Overdue", rs_paid: "Paid",
+    daysOverdue1: "1 day overdue", daysOverdueN: "{n} days overdue", dueIn: "Due in {n} days",
+    allProps: "All properties", allStatus: "All statuses",
+    facts: "{bd} bed · {ba} bath · {sq} sq ft", agents: "Agents", noAgent: "No agent", status: "Status", changeStatus: "Change status",
+    currentTenancy: "Tenancy", renter: "Renter", period: "Period", rent: "Monthly rent", idMasked: "ID", show: "Show",
+    ledger: "Rent ledger", ledgerCap: "{p} of {n} months paid", nextDue: "next due {d}",
+    agreement: "Agreement", versionOn: "Version {n} · uploaded {d}", openPdf: "Open", scan: "Scan", upload: "Upload PDF",
+    photos: "Photos", moveIn: "Move-in", moveOut: "Move-out", noPhotos: "Optional, none yet", unitPhotos: "Unit photos",
+    thisMonth: "This month", recordPayment: "Record payment", history: "Earlier tenancies", upcomingViewings: "Upcoming viewings",
+    newTenancy: "New tenancy", newViewing: "New viewing", addUnit: "Add unit", noTenancy: "No tenancy",
+    tenancyForm: "New tenancy", startDate: "Start date (move-in)", duration: "Duration in months", endDate: "End date",
+    dueDates: "First due dates", paidUpTo: "Existing tenant, rent paid up to", notExisting: "New tenant",
+    selectRenter: "Renter", addRenter: "Add renter", save: "Save", cancel: "Cancel", attachLater: "You can attach the agreement now or later.",
+    scanTitle: "Scan agreement", scanHint: "Lay the page on a dark surface. Corners are found automatically.", capture: "Capture page",
+    detected: "Page found", pagesTitle: "Pages", pageN: "Page {n}", retake: "Retake", adjust: "Adjust corners", del: "Delete", up: "Move up", down: "Move down",
+    addPage: "Add page", finish: "Create PDF", filterDoc: "Document", filterGrey: "Grey", filterColour: "Colour",
+    pdfDone: "PDF created on this phone, {n} A4 pages, and uploaded as version 2.", adjustHint: "Drag the four corners to the edges of the page.", apply: "Apply",
+    amountErr: "Enter an amount above RM 0.00", saving: "Saving",
+    addProperty: "Add property", propName: "Property name", address: "Address", postcode: "Postcode", city: "City", stateMy: "State",
+    propNameErr: "Enter the property name", addressErr: "Enter the address", postcodeErr: "A postcode has 5 digits", propExists: "A property with this name already exists",
+    propAdded: "{p} added. Add its units next.", noUnitsInProp: "No units in {p} yet.", needPropFirst: "Add a property first, then add its units.",
+    agreementAdmin: "Agreements are handled by an Admin.", scanAdminOnly: "Only Admins can scan or upload agreements.",
+    stepSignIn: "Sign in", stepVerify: "Verify", loginHeading: "Sign in with your invited email",
+    readyHint: "Next you'll need a 6-digit code from your authenticator app, so have your phone ready.",
+    guide1Title: "Two steps, about 20 seconds", guide1a: "<b>Your email and password.</b> The ones you set when you accepted the invitation.",
+    guide1b: "<b>A 6-digit code from your authenticator app.</b> Have your phone ready and look for the UnitKeeper entry.",
+    guideTag: "This is the entry you'll need in step 2", authApp: "Authenticator", accountsN: "{n} accounts",
+    codeHeading: "Enter the code from your authenticator app", signedInAs: "Signed in as {e}.", notYou: "Not you?",
+    findEntry: "In your authenticator, find", guide2Title: "Where to find your code",
+    guide2a: "Open your authenticator app (Google Authenticator, Microsoft Authenticator or similar).",
+    guide2b: "Find <b>UnitKeeper · {e}</b>, not your other accounts.", guide2c: "Type the 6 digits. If the ring is almost empty, wait for the next code.",
+    recovHeading: "Use a recovery code", recovHint: "Recovery codes were shown once when you set up two-step verification. Each one works only once.",
+    recovTitle: "About recovery codes", recovLost: "Lost your phone? After signing in, ask an Admin to reset two-step verification so you can set it up again.",
+    signInTitle: "Sign in", signInLead: "UnitKeeper is private. Accounts are created by an Admin's invitation.",
+    privateNet: "Private network connection", showPw: "Show password", hidePw: "Hide password", capsOn: "Caps Lock is on",
+    emailErr: "Enter your email address", pwErr: "Enter your password", badLogin: "Email or password is incorrect. After 5 tries the account locks for 15 minutes.",
+    signingIn: "Signing in", noAccount: "No account? Ask an Admin to invite you.",
+    totpHeading: "Two-step verification", newCodeIn: "Your app shows a new code in {n} s", trustHelp: "Leave this off on a shared or borrowed device.",
+    verifying: "Verifying", badCode: "That code did not work. Enter the newest code from your app.", recoveryLabel: "Recovery code",
+    useApp: "Use the authenticator app instead", otherAccount: "Use a different account", digitN: "Digit {n}",
+    protoHint: "Prototype: type wrong as the password, or 000000 as the code, to see the error states.",
+    statusTitle: "Change status", statusAuto: "Set by tenancy ({s})", reason: "Reason", statusDone: "Status changed to {s}",
+    revealHide: "Hide", revealLogged: "Viewing the full ID is recorded in the audit log.",
+    downloadPdf: "Download", downloadDone: "Download started", pages: "{n} pages", uploadDone: "{f} uploaded as version {n}",
+    receiptAdded: "Receipt added", removeFile: "Remove", tenancySaved: "Tenancy saved",
+    filterNone: "No units match these filters.", clearFilters: "Clear filters", searchNone: "Nothing matches \"{q}\".", renterResults: "Renters", prospectResults: "Prospects",
+    markAllRead: "Mark all as read", sessions: "Active sessions", revoke: "Sign out", revoked: "Session signed out on {d}", thisDevice: "This device",
+    settingsSaved: "Settings saved. They apply from the next daily run.", waSteps: "Open WhatsApp on the spare phone, go to Linked devices and scan the code that appears here.",
+    unitAdded: "Unit {u} added", unitNo: "Unit number", property: "Property", unitNoErr: "Enter a unit number",
+    viewingBooked: "Viewing booked for {d}", prospectErr: "Enter the prospect's name and phone", weekOf: "Week of {d}",
+    monthsUnpaid: "{n} months unpaid", partPaid: "{x} of {y} paid", oldestUnpaid: "oldest unpaid {d}",
+    earlierMonths: "{n} earlier months, all paid", earlierUnpaid: "{n} earlier months, {k} unpaid", laterMonths: "{n} more months to {d}",
+    factBd: "{n} bed", factBa: "{n} bath", factSq: "{n} sq ft", waOffShort: "Not linked",
+    notFoundUnit: "This unit does not exist or is no longer assigned to you.", notFoundViewing: "This viewing does not exist or you can no longer open it.",
+    backToUnits: "Back to units", backToViewings: "Back to viewings",
+    emptyUnitsAdmin: "No units yet. Add the first unit to start tracking rent.", emptyUnitsAgent: "No units are assigned to you yet. An Admin can assign them.",
+    noViewings: "No viewings", noViewingsToday: "No viewings today",
+    payTitle: "Record payment", amount: "Amount (RM)", paidOn: "Date paid", method: "Method", reference: "Reference", receipt: "Receipt photo", optional: "Optional", addPhoto: "Add photo",
+    m_cash: "Cash", m_bank: "Bank transfer", m_duitnow: "DuitNow QR", m_cheque: "Cheque", m_other: "Other",
+    payWarn: "RM {x} is more than the RM {y} still owed for this month.", payConfirm: "Record anyway",
+    payDone: "Payment recorded. March is paid and reminders for it have stopped.", backToUnit: "Back to {u}",
+    month: "Month", week: "Week", list: "List", ev_due: "Rent due", ev_overdue: "Overdue", ev_renewal: "Renewal", ev_viewing: "Viewing", allAgents: "All agents",
+    monthTitle: "March 2027", nothingDay: "Nothing on this day",
+    assigned: "assigned", attending: "attending", assignedAttending: "assigned and attending", Assigned: "Assigned", Attending: "Attending",
+    viewingTitle: "Viewing", prospect: "Prospect", phoneNo: "Phone", when: "When", durationMin: "Duration", min: "min", name: "Name",
+    handover: "Hand over", handoverTitle: "Who will attend instead", handoverDone: "Handed over. {a} and {b} have been notified.",
+    outcome: "Record outcome", o_interested: "Completed, interested", o_not: "Completed, not interested", o_noshow: "Prospect did not come", o_converted: "Booking made",
+    outcomeDone: "Outcome saved: {o}", suggestReserved: "Set the unit to Reserved",
+    substituteNote: "You are covering this viewing. Until it ends, or 23:59 today if that is later, you can see the unit, its photos and the prospect's contact, but not agreements or renter details.",
+    myViewings: "Mine", allViewings: "All", today: "Today", upcoming: "Upcoming",
+    renters: "Renters", users: "Users and sessions", audit: "Audit log", settings: "Settings", health: "System health", profile: "Profile", logout: "Sign out", notifications: "Notifications",
+    auditCols: "Time|User|Action|Record", settingsRun: "Daily reminder time", settingsLead: "Rent reminder, days before due", settingsRenew: "Renewal reminder, days before end",
+    settingsRetain: "Retention prompt after (years)", whatsapp: "WhatsApp sender", experimental: "Experimental", waOff: "Not linked. WhatsApp reminders are off for everyone.", waLink: "Link a number",
+    profileLang: "Language", profileWa: "WhatsApp reminders", waDisabled: "Available once an Admin links a WhatsApp number",
+    searchPh: "Search", searchHelp: "Unit, renter, phone or last 4 digits of an ID", noAccess: "Agents see only their assigned units.",
+    n1: "Rent 1 day overdue: B-12-3, Residensi Aman, RM 1,800.00", n2: "Viewing handed to you: C-05-1, today 16:30", n3: "Rent due 22/03/2027: B-15-2, Residensi Aman, RM 1,650.00",
+    sessionsN: "{n} active sessions", healthRun: "Daily run", healthBackup: "Backup", healthDisk: "Disk", healthWa: "WhatsApp", diskVal: "38 of 238 GB used",
+    offline: "You are offline. UnitKeeper keeps no data on this device, so it needs a connection.",
+  },
+  "zh-CN": {
+    proto: "UnitKeeper 原型", lang: "语言", role: "角色", theme: "主题", device: "设备",
+    admin: "管理员", agent: "代理", light: "浅色", dark: "深色", system: "跟随系统", phone: "手机", desktop: "电脑", jump: "页面",
+    note: "可点击原型，数据均为虚构。今天是 2027 年 3 月 16 日星期二。当前登录：{name}。",
+    home: "首页", units: "单位", calendar: "日历", viewings: "看房", more: "更多",
+    signIn: "登录", email: "电子邮箱", password: "密码", forgot: "忘记密码", next: "继续",
+    totpTitle: "请输入身份验证器应用中的 6 位验证码", trust: "30 天内信任此设备", verify: "验证", useRecovery: "使用恢复码",
+    todayTitle: "今天", todayDate: "2027年3月16日 星期二",
+    fOverdue: "逾期", fDueSoon: "即将到期", fViewings: "今日看房",
+    rentToChase: "待催租金", viewingsToday: "今日看房", needsAttention: "需要处理", nothing: "暂无需催收",
+    needsAssign: "未分配代理的单位", expired: "已过到期日的租约", deliveryProblems: "未送达的提醒", lastBackup: "最近备份", backupWhen: "今天 02:00",
+    adminOnly: "管理",
+    st_vacant: "空置", st_reserved: "已预订", st_occupied: "已出租", st_notice_given: "已通知退租", st_unavailable: "不可用",
+    rs_upcoming: "未到期", rs_due: "即将到期", rs_partial: "部分付款", rs_overdue: "逾期", rs_paid: "已付",
+    daysOverdue1: "逾期 1 天", daysOverdueN: "逾期 {n} 天", dueIn: "{n} 天后到期",
+    allProps: "全部房产", allStatus: "全部状态",
+    facts: "{bd} 房 · {ba} 卫 · {sq} 平方英尺", agents: "代理", noAgent: "未分配代理", status: "状态", changeStatus: "更改状态",
+    currentTenancy: "租约", renter: "租客", period: "租期", rent: "月租", idMasked: "证件", show: "显示",
+    ledger: "租金账簿", ledgerCap: "已付 {p}/{n} 个月", nextDue: "下次到期 {d}",
+    agreement: "租约文件", versionOn: "第 {n} 版 · 上传于 {d}", openPdf: "打开", scan: "扫描", upload: "上传 PDF",
+    photos: "照片", moveIn: "入住", moveOut: "退租", noPhotos: "可选，暂无", unitPhotos: "单位照片",
+    thisMonth: "本月", recordPayment: "记录付款", history: "以往租约", upcomingViewings: "即将看房",
+    newTenancy: "新租约", newViewing: "新增看房", addUnit: "添加单位", noTenancy: "暂无租约",
+    tenancyForm: "新租约", startDate: "起租日期（入住）", duration: "租期（月）", endDate: "到期日",
+    dueDates: "前几期到期日", paidUpTo: "现有租客，租金已付至", notExisting: "新租客",
+    selectRenter: "租客", addRenter: "添加租客", save: "保存", cancel: "取消", attachLater: "租约文件可现在或稍后上传。",
+    scanTitle: "扫描租约", scanHint: "请将纸张放在深色表面上，系统会自动识别四角。", capture: "拍摄此页",
+    detected: "已识别页面", pagesTitle: "页面", pageN: "第 {n} 页", retake: "重拍", adjust: "调整四角", del: "删除", up: "上移", down: "下移",
+    addPage: "添加页面", finish: "生成 PDF", filterDoc: "文档", filterGrey: "灰度", filterColour: "彩色",
+    pdfDone: "已在本机生成 PDF（{n} 页 A4），并作为第 2 版上传。", adjustHint: "将四个角拖到纸张边缘。", apply: "应用",
+    amountErr: "请输入大于 RM 0.00 的金额", saving: "正在保存",
+    addProperty: "添加房产", propName: "房产名称", address: "地址", postcode: "邮编", city: "城市", stateMy: "州属",
+    propNameErr: "请输入房产名称", addressErr: "请输入地址", postcodeErr: "邮编为 5 位数字", propExists: "已有同名房产",
+    propAdded: "已添加 {p}，接下来添加单位。", noUnitsInProp: "{p} 还没有单位。", needPropFirst: "请先添加房产，再添加单位。",
+    agreementAdmin: "租约文件由管理员处理。", scanAdminOnly: "只有管理员可以扫描或上传租约文件。",
+    stepSignIn: "登录", stepVerify: "验证", loginHeading: "使用受邀邮箱登录",
+    readyHint: "下一步需要身份验证器应用中的 6 位验证码，请准备好手机。",
+    guide1Title: "两个步骤，大约 20 秒", guide1a: "<b>您的邮箱和密码。</b>即接受邀请时设置的那一组。",
+    guide1b: "<b>身份验证器应用中的 6 位验证码。</b>请准备好手机，找到 UnitKeeper 这一项。",
+    guideTag: "第 2 步需要的就是这一项", authApp: "身份验证器", accountsN: "{n} 个账户",
+    codeHeading: "输入身份验证器应用中的验证码", signedInAs: "已以 {e} 登录。", notYou: "不是您？",
+    findEntry: "在身份验证器中找到", guide2Title: "在哪里找到验证码",
+    guide2a: "打开身份验证器应用（Google Authenticator、Microsoft Authenticator 或类似应用）。",
+    guide2b: "找到 <b>UnitKeeper · {e}</b>，不要选其他账户。", guide2c: "输入 6 位数字。如果圆环快走完，请等待下一个验证码。",
+    recovHeading: "使用恢复码", recovHint: "恢复码只在设置两步验证时显示过一次，每个恢复码只能使用一次。",
+    recovTitle: "关于恢复码", recovLost: "手机丢失？登录后请管理员重置两步验证，以便重新设置。",
+    signInTitle: "登录", signInLead: "UnitKeeper 是私有系统，账户由管理员邀请创建。",
+    privateNet: "私有网络连接", showPw: "显示密码", hidePw: "隐藏密码", capsOn: "大写锁定已开启",
+    emailErr: "请输入电子邮箱", pwErr: "请输入密码", badLogin: "邮箱或密码不正确。连续 5 次错误后，账户将锁定 15 分钟。",
+    signingIn: "正在登录", noAccount: "没有账户？请让管理员邀请您。",
+    totpHeading: "两步验证", newCodeIn: "应用将在 {n} 秒后显示新验证码", trustHelp: "在共用或借来的设备上请不要勾选。",
+    verifying: "正在验证", badCode: "验证码无效，请输入应用中最新的验证码。", recoveryLabel: "恢复码",
+    useApp: "改用身份验证器应用", otherAccount: "使用其他账户", digitN: "第 {n} 位",
+    protoHint: "原型提示：密码输入 wrong 或验证码输入 000000 可查看错误状态。",
+    statusTitle: "更改状态", statusAuto: "由租约决定（{s}）", reason: "原因", statusDone: "状态已改为{s}",
+    revealHide: "隐藏", revealLogged: "查看完整证件号码会记录在审计日志中。",
+    downloadPdf: "下载", downloadDone: "已开始下载", pages: "{n} 页", uploadDone: "{f} 已作为第 {n} 版上传",
+    receiptAdded: "已添加收据", removeFile: "移除", tenancySaved: "租约已保存",
+    filterNone: "没有符合筛选条件的单位。", clearFilters: "清除筛选", searchNone: "没有与“{q}”匹配的结果。", renterResults: "租客", prospectResults: "意向客户",
+    markAllRead: "全部标为已读", sessions: "活跃会话", revoke: "退出", revoked: "已退出 {d} 上的会话", thisDevice: "本设备",
+    settingsSaved: "设置已保存，将从下一次每日运行开始生效。", waSteps: "在备用手机上打开 WhatsApp，进入“已关联的设备”，扫描此处显示的二维码。",
+    unitAdded: "已添加单位 {u}", unitNo: "单位号", property: "房产", unitNoErr: "请输入单位号",
+    viewingBooked: "已预约 {d} 的看房", prospectErr: "请输入意向客户的姓名和电话", weekOf: "{d} 所在周",
+    monthsUnpaid: "{n} 个月未付", partPaid: "已付 {x} / {y}", oldestUnpaid: "最早未付 {d}",
+    earlierMonths: "之前 {n} 个月，全部已付", earlierUnpaid: "之前 {n} 个月，{k} 个月未付", laterMonths: "之后还有 {n} 个月，至 {d}",
+    factBd: "{n} 房", factBa: "{n} 卫", factSq: "{n} 平方英尺", waOffShort: "未连接",
+    notFoundUnit: "该单位不存在，或已不再分配给您。", notFoundViewing: "该看房记录不存在，或您已无法查看。",
+    backToUnits: "返回单位列表", backToViewings: "返回看房列表",
+    emptyUnitsAdmin: "还没有单位。添加第一个单位即可开始追踪租金。", emptyUnitsAgent: "还没有分配给您的单位，请联系管理员分配。",
+    noViewings: "没有看房", noViewingsToday: "今天没有看房",
+    payTitle: "记录付款", amount: "金额（RM）", paidOn: "付款日期", method: "付款方式", reference: "参考号", receipt: "收据照片", optional: "可选", addPhoto: "添加照片",
+    m_cash: "现金", m_bank: "银行转账", m_duitnow: "DuitNow 二维码", m_cheque: "支票", m_other: "其他",
+    payWarn: "RM {x} 超过本月仍欠的 RM {y}。", payConfirm: "仍然记录",
+    payDone: "付款已记录。3 月已付清，相关提醒已停止。", backToUnit: "返回 {u}",
+    month: "月", week: "周", list: "列表", ev_due: "租金到期", ev_overdue: "逾期", ev_renewal: "续约", ev_viewing: "看房", allAgents: "全部代理",
+    monthTitle: "2027 年 3 月", nothingDay: "当天没有安排",
+    assigned: "负责", attending: "带看", assignedAttending: "负责并带看", Assigned: "负责人", Attending: "带看人",
+    viewingTitle: "看房", prospect: "意向客户", phoneNo: "电话", when: "时间", durationMin: "时长", min: "分钟", name: "姓名",
+    handover: "转交", handoverTitle: "由谁代为带看", handoverDone: "已转交，已通知 {a} 和 {b}。",
+    outcome: "记录结果", o_interested: "已完成，有兴趣", o_not: "已完成，无兴趣", o_noshow: "客户未到", o_converted: "已预订",
+    outcomeDone: "已保存结果：{o}", suggestReserved: "将单位设为已预订",
+    substituteNote: "您正在代看此次看房。今天 23:59 前（若看房结束时间更晚，则至看房结束）可查看单位、单位照片和客户联系方式，但不能查看租约文件或租客资料。",
+    myViewings: "我的", allViewings: "全部", today: "今天", upcoming: "即将到来",
+    renters: "租客", users: "用户与会话", audit: "审计日志", settings: "设置", health: "系统状态", profile: "个人资料", logout: "退出登录", notifications: "通知",
+    auditCols: "时间|用户|操作|记录", settingsRun: "每日提醒时间", settingsLead: "租金提醒（到期前天数）", settingsRenew: "续约提醒（到期前天数）",
+    settingsRetain: "保留期提示（年）", whatsapp: "WhatsApp 发送号码", experimental: "实验功能", waOff: "未连接。所有人的 WhatsApp 提醒均已关闭。", waLink: "连接号码",
+    profileLang: "语言", profileWa: "WhatsApp 提醒", waDisabled: "管理员连接 WhatsApp 号码后可用",
+    searchPh: "搜索", searchHelp: "单位、租客、电话或证件后 4 位", noAccess: "代理只能看到分配给自己的单位。",
+    n1: "租金逾期 1 天：Residensi Aman B-12-3，RM 1,800.00", n2: "看房已转交给您：C-05-1，今天 16:30", n3: "租金 22/03/2027 到期：Residensi Aman B-15-2，RM 1,650.00",
+    sessionsN: "{n} 个活跃会话", healthRun: "每日运行", healthBackup: "备份", healthDisk: "磁盘", healthWa: "WhatsApp", diskVal: "已用 38 / 238 GB",
+    offline: "您已离线。UnitKeeper 不在本设备保存数据，因此需要网络连接。",
+  }
+};
+
+/* ------------------------------------------------------------------ fake data (today = 16/03/2027) */
+const TODAY = new Date(2027, 2, 16);
+const L = (n, s) => Array(n).fill(s);
+const DEMO_PEOPLE = { admin: "Wong", tan: "Tan", lim: "Lim" };
+const DEMO_UNITS = [
+  { id: "u1", prop: "Residensi Aman", no: "B-12-3", status: "occupied", agents: ["tan"], bd: 3, ba: 2, sq: "1,050",
+    renter: "Ali bin Ahmad", id4: "1234", start: "15/01/2027", end: "14/01/2028", rent: 1800, anchor: 15, startMonth: [2027, 0],
+    ledger: ["paid", "paid", "overdue", ...L(9, "upcoming")], cur: 2, agreementV: 1, agreementOn: "12/01/2027" },
+  { id: "u6", prop: "Residensi Aman", no: "B-15-2", status: "occupied", agents: ["tan"], bd: 2, ba: 2, sq: "880",
+    renter: "Lee Mei Ling", id4: "5527", start: "22/09/2026", end: "21/09/2027", rent: 1650, anchor: 22, startMonth: [2026, 8],
+    ledger: [...L(6, "paid"), "due", ...L(5, "upcoming")], cur: 6, agreementV: 1, agreementOn: "18/09/2026" },
+  { id: "u2", prop: "Residensi Aman", no: "B-08-1", status: "vacant", agents: ["tan"], bd: 3, ba: 2, sq: "1,050" },
+  { id: "u3", prop: "Taman Melati Court", no: "A-03-5", status: "notice_given", agents: ["lim"], bd: 2, ba: 1, sq: "760",
+    renter: "陈美玲", id4: "8890", start: "01/06/2026", end: "31/05/2027", rent: 1500, anchor: 1, startMonth: [2026, 5],
+    ledger: [...L(10, "paid"), ...L(2, "upcoming")], migrated: 3, cur: 9, agreementV: 2, agreementOn: "02/06/2026" },
+  { id: "u4", prop: "Taman Melati Court", no: "C-05-1", status: "reserved", agents: ["lim"], bd: 3, ba: 2, sq: "1,120" },
+  { id: "u5", prop: "Taman Melati Court", no: "M-2-7", status: "unavailable", agents: [], bd: 1, ba: 1, sq: "540" },
+];
+const DEMO_VIEWINGS = [
+  { id: "v1", unit: "u2", day: "16/03/2027", time: "14:00", dur: 30, assigned: "tan", attending: "tan", prospect: "Kumar Rajan", phone: "012-••• 5521" },
+  { id: "v2", unit: "u4", day: "16/03/2027", time: "16:30", dur: 45, assigned: "lim", attending: "tan", prospect: "Siti Aminah", phone: "017-••• 8812" },
+  { id: "v3", unit: "u3", day: "18/03/2027", time: "11:00", dur: 30, assigned: "admin", attending: "admin", prospect: "张伟", phone: "016-••• 3307" },
+];
+
+/* Worst-case fixture (break-ui): realistic Malaysian extremes, same shape as the demo data */
+const WORST_PEOPLE = { admin: "Wong Siew Ling", tan: "Tan Wei Liang", lim: "Muhammad Hafiz Iskandar bin Abdul Rahman" };
+const WORST_UNITS = [
+  { id: "u1", prop: "Residensi Seri Kenanga @ Taman Tun Dr Ismail", no: "B-33A-12A", status: "occupied", agents: ["tan", "lim"], bd: 4, ba: 3, sq: "2,480",
+    renter: "Nur Aisyah binti Mohd Zulkarnain Al-Hafiz", id4: "0412", start: "31/01/2026", end: "30/01/2028", rent: 18750, anchor: 31, startMonth: [2026, 0],
+    ledger: [...L(13, "paid"), "overdue", "partial", ...L(9, "upcoming")], cur: 14, partPaid: 6000, agreementV: 12, agreementOn: "02/02/2026" },
+  { id: "u6", prop: "Taman Melati Court", no: "SHOP-G-01", status: "occupied", agents: ["tan"], bd: 0, ba: 1, sq: "12,000",
+    renter: "王秀英", id4: "5678", start: "08/09/2026", end: "07/03/2027", rent: 850, anchor: 8, startMonth: [2026, 8],
+    ledger: ["paid", "paid", "overdue", "overdue", "overdue", "overdue"], cur: 5, agreementV: 1, agreementOn: "01/09/2026" },
+  { id: "u2", prop: "Kondominium Pangsapuri Mewah Sri Bayu Damansara Perdana", no: "PH-50-01", status: "vacant", agents: ["tan"], bd: 6, ba: 7, sq: "6,150" },
+  { id: "u3", prop: "Taman Melati Court", no: "A-1-1", status: "notice_given", agents: [], bd: 1, ba: 1, sq: "420",
+    renter: "Jo", id4: "0001", start: "16/02/2027", end: "15/03/2027", rent: 1, anchor: 16, startMonth: [2027, 1],
+    ledger: ["paid"], cur: 0, agreementV: 1, agreementOn: "16/02/2027" },
+];
+const WORST_VIEWINGS = [
+  { id: "v1", unit: "u2", day: "16/03/2027", time: "09:00", dur: 240, assigned: "tan", attending: "tan", prospect: "Thiruchelvam a/l Ramasamy Subramaniam", phone: "+60 12-345 6789" },
+  { id: "v2", unit: "u2", day: "16/03/2027", time: "09:30", dur: 15, assigned: "lim", attending: "tan", prospect: "👩🏽‍💻 Priya", phone: "011-•••• 0007" },
+  { id: "v3", unit: "u1", day: "16/03/2027", time: "23:45", dur: 60, assigned: "lim", attending: "lim", prospect: "Đặng Thị Ngọc Hân", phone: "019-••• 4410" },
+];
+const DATASETS = {
+  demo: () => [DEMO_PEOPLE, DEMO_UNITS, DEMO_VIEWINGS],
+  worst: () => [WORST_PEOPLE, WORST_UNITS, WORST_VIEWINGS],
+  empty: () => [DEMO_PEOPLE, [], []],
+};
+let PEOPLE, UNITS, VIEWINGS, EXTRA_PROPS = [];
+function loadData(name) {
+  const [p, u, v] = DATASETS[name]();
+  PEOPLE = structuredClone(p); UNITS = structuredClone(u); VIEWINGS = structuredClone(v); EXTRA_PROPS = [];
+}
+
+/* ------------------------------------------------------------------ state + helpers */
+const S = { lang: "en", role: "agent", theme: "system", device: "phone", screen: "home", unit: "u1", viewing: "v2",
+            sheet: null, scanPages: [], payDone: false, toast: "", calDay: 16, booted: false,
+            email: "tan@example.com", pw: "", loginErr: "", fieldErr: {}, busy: false, otpErr: false, recovery: false, trust: false,
+            revealed: {}, cellSel: null, justPaid: null, read: {}, calView: "month", fProp: "", fStatus: "", q: "B-", vMine: false, receipt: "", nvErr: false,
+            data: new URLSearchParams(location.search).get("data") in DATASETS ? new URLSearchParams(location.search).get("data") : "demo" };
+loadData(S.data);
+const me = () => S.role === "admin" ? "admin" : "tan";
+const t = (k, v = {}) => (I18N[S.lang][k] ?? I18N.en[k] ?? k).replace(/\{(\w+)\}/g, (_, x) => v[x] ?? "");
+// house-key logo (docs/03-design/brand); takes the theme accent so it follows light and dark mode
+const logo = size => `<svg class="logo" width="${size}" height="${size}" viewBox="0 0 64 64" aria-hidden="true"><rect class="lg-bg" width="64" height="64" rx="14"/><path class="lg-fg" d="M9 31.5 20 21l11 10.5V43H9z" stroke-width="2" stroke-linejoin="round"/><rect class="lg-bg" x="17" y="34" width="6" height="9" rx="1"/><rect class="lg-fg" x="30" y="33" width="25" height="5.5" rx="2.5" stroke="none"/><rect class="lg-fg" x="44" y="37" width="4.5" height="7" rx="1.2" stroke="none"/><rect class="lg-fg" x="50.5" y="37" width="4.5" height="5" rx="1.2" stroke="none"/></svg>`;
+const ic = (n, cls = "") => `<i data-lucide="${n}" class="${cls}" aria-hidden="true"></i>`;
+const visibleUnits = () => S.role === "admin" ? UNITS : UNITS.filter(u => u.agents.includes("tan"));
+const visibleViewings = () => S.role === "admin" && !(S.vMine && S.screen === "viewings") ? VIEWINGS : VIEWINGS.filter(v => [v.assigned, v.attending].includes(me()));
+const unitById = id => UNITS.find(u => u.id === id);
+const isAdmin = () => S.role === "admin";
+// Admins see every property, including ones with no units yet; agents only those holding their units
+const propNames = () => [...new Set([...visibleUnits().map(u => u.prop), ...(isAdmin() ? EXTRA_PROPS.map(x => x.name) : [])])];
+const MY_STATES = ["Johor", "Kedah", "Kelantan", "Melaka", "Negeri Sembilan", "Pahang", "Perak", "Perlis", "Pulau Pinang", "Sabah", "Sarawak",
+  "Selangor", "Terengganu", "W.P. Kuala Lumpur", "W.P. Labuan", "W.P. Putrajaya"];
+const rm = n => "RM " + n.toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const MON = { en: ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"], "zh-CN": ["1月","2月","3月","4月","5月","6月","7月","8月","9月","10月","11月","12月"] };
+const curStatus = u => u.ledger ? u.ledger[u.cur] : null;
+const dueDate = (u, i = u.cur) => { const [y, m] = u.startMonth; const d = new Date(y, m + i, 1);
+  const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(); return new Date(d.getFullYear(), d.getMonth(), Math.min(u.anchor, last)); };
+const fmt = dt => `${String(dt.getDate()).padStart(2, "0")}/${String(dt.getMonth() + 1).padStart(2, "0")}/${dt.getFullYear()}`;
+const daysBetween = (a, b) => Math.round((b - a) / 864e5);
+
+const statusTxt = s => { const c = { vacant: "acc", reserved: "warn", occupied: "pos", notice_given: "warn", unavailable: "" }[s];
+  return `<span class="status ${c}">${t("st_" + s)}</span>`; };
+// every month still open, not just this month (a unit can owe several months at once)
+const overdueIdx = u => u.ledger ? u.ledger.map((s, i) => s === "overdue" ? i : -1).filter(i => i >= 0) : [];
+const openIdx = u => u.ledger ? u.ledger.map((s, i) => ["overdue", "partial", "due"].includes(s) ? i : -1).filter(i => i >= 0) : [];
+const focusIdx = u => (overdueIdx(u)[0] ?? openIdx(u)[0] ?? u.cur);          // the month to chase first
+const overdueSen = u => overdueIdx(u).length * u.rent;                        // whole months past due
+function rentTxt(u, i = focusIdx(u)) {
+  if (!u.ledger) return "";
+  const s = u.ledger[i]; const d = daysBetween(TODAY, dueDate(u, i)); const n = overdueIdx(u).length;
+  if (s === "overdue") return `<span class="status neg">${-d === 1 ? t("daysOverdue1") : t("daysOverdueN", { n: -d })}</span>`;
+  if (s === "due") return `<span class="status warn">${t("dueIn", { n: d })}</span>`;
+  if (s === "partial") return `<span class="status warn">${t("rs_partial")}</span>`;
+  return `<span class="status ${s === "paid" ? "pos" : ""}">${t("rs_" + s)}</span>`;
+}
+function stamp(u, i = u.cur) {
+  const d = dueDate(u, i); const s = u.ledger[i];
+  return `<span class="stamp ${s}" title="${fmt(d)}"><span class="sm">${MON[S.lang][d.getMonth()]}</span><span class="sd">${d.getDate()}</span></span>`;
+}
+function people(v, compact = true) {
+  if (compact) {
+    const pp = (k, cls, label) => `<span class="pp"><b class="${cls}">${PEOPLE[k]}</b> <em>${label}</em></span>`;
+    if (v.assigned === v.attending) return `<span class="ppl">${pp(v.assigned, "as", t("assignedAttending"))}</span>`;
+    return `<span class="ppl">${pp(v.assigned, "as", t("assigned"))}${pp(v.attending, "at", t("attending"))}</span>`;
+  }
+  const p = (k, cls, label) => `<div class="person"><span class="avatar ${cls}">${PEOPLE[k][0]}</span><div><div style="font-weight:500" class="ppl"><b class="${cls}">${PEOPLE[k]}</b></div><div class="small t2">${label}</div></div></div>`;
+  return `<div class="people">${v.assigned === v.attending ? p(v.assigned, "as", t("Assigned") + " · " + t("Attending")) : p(v.assigned, "as", t("Assigned")) + p(v.attending, "at", t("Attending"))}</div>`;
+}
+const paper = (cls = "", lines = 9) => `<div class="paper ${cls}"><span class="h"></span>${Array.from({ length: lines }, (_, i) => `<span class="ln ${i % 4 === 3 ? "s" : ""}"></span>`).join("")}<span class="sig"><i></i><i></i></span></div>`;
+const row = (inner, attrs = "") => `<button class="row link" ${attrs}>${inner}${ic("chevron-right", "chev")}</button>`;
+
+function ledger(u) {
+  const L = u.ledger, total = L.length, paid = L.filter(s => s === "paid").length;
+  const od = overdueIdx(u), nextI = L.findIndex(s => s !== "paid");
+  // long tenancies show a 12-month window around this month; the rest collapse into one line each side
+  const from = total <= 12 ? 0 : Math.max(0, Math.min(u.cur - 5, total - 12)), to = Math.min(total, from + 12);
+  const n = to - from;
+  const cells = L.slice(from, to).map((s, k) => { const i = from + k, d = dueDate(u, i);
+    const year = (k === 0 || d.getMonth() === 0) ? String(d.getFullYear()) : "";
+    const sel = S.cellSel && S.cellSel.u === u.id && S.cellSel.i === i;
+    return `<button class="cell ${s} ${i < (u.migrated || 0) ? "migrated" : ""} ${i === u.cur ? "now" : ""} ${sel ? "sel" : ""} ${S.justPaid && S.justPaid.u === u.id && S.justPaid.i === i ? "just" : ""}" data-act="cell" data-arg="${u.id}:${i}" aria-pressed="${sel}" aria-label="${fmt(d)}, ${t("rs_" + s)}" title="${fmt(d)} · ${t("rs_" + s)}"><i></i><span>${String(d.getMonth() + 1).padStart(2, "0")}</span><em>${year}</em></button>`; }).join("");
+  const cs = S.cellSel && S.cellSel.u === u.id ? S.cellSel.i : null;
+  const detail = cs === null ? "" : `<div class="cell-detail"><span>${MON[S.lang][dueDate(u, cs).getMonth()]} ${dueDate(u, cs).getFullYear()} · <span class="mono">${fmt(dueDate(u, cs))}</span></span>${
+    L[cs] === "partial" ? `<span class="status warn">${t("partPaid", { x: rm(u.partPaid || 0), y: rm(u.rent) })}</span>` : rentTxt(u, cs)}</div>`;
+  const earlierOpen = L.slice(0, from).filter(s => s !== "paid").length;
+  const earlier = from ? `<div class="ledger-more ${earlierOpen ? "neg" : ""}">${earlierOpen ? t("earlierUnpaid", { n: from, k: earlierOpen }) : t("earlierMonths", { n: from })}</div>` : "";
+  const later = to < total ? `<div class="ledger-more">${t("laterMonths", { n: total - to, d: fmt(dueDate(u, total - 1)) })}</div>` : "";
+  const cap = od.length ? t("oldestUnpaid", { d: fmt(dueDate(u, od[0])) }) : nextI >= 0 ? t("nextDue", { d: fmt(dueDate(u, nextI)) }) : "";
+  return `<div class="ledger"><div class="ledger-head"><h3 style="margin:0;font-size:15px;font-weight:500">${t("ledger")}</h3>
+      <span class="meta">${t("ledgerCap", { p: paid, n: total })}${cap ? " · " + cap : ""}</span></div>
+    ${earlier}<div class="cells" style="--n:${Math.max(n, 1)};${n < 12 ? `max-width:${n * 44}px` : ""}">${cells}</div>${later}${detail}
+    <div class="legend"><span class="status pos">${t("rs_paid")}</span><span class="status warn">${t("rs_due")}</span><span class="status warn">${t("rs_partial")}</span><span class="status neg">${t("rs_overdue")}</span><span class="status">${t("rs_upcoming")}</span></div></div>`;
+}
+function rentRow(u) {
+  const owed = overdueSen(u) || u.rent;
+  return row(`${stamp(u, focusIdx(u))}<div class="grow"><div class="l1" title="${u.no}">${u.no}</div><div class="l2" title="${u.prop}">${overdueIdx(u).length > 1 ? `<span style="color:var(--neg)">${t("monthsUnpaid", { n: overdueIdx(u).length })}</span> · ` : ""}${u.prop}</div></div>
+    <div class="end"><span class="mono" style="font-size:14px">${rm(owed)}</span>${rentTxt(u)}</div>`, `data-unit="${u.id}"`);
+}
+function viewingRow(v) {
+  const u = unitById(v.unit);
+  return row(`<span class="time">${v.time}</span><div class="grow"><div class="l1" title="${u.no} · ${v.prospect}">${u.no} <span class="t3" style="font-weight:400">· ${v.prospect}</span></div>
+    <div>${people(v)}</div></div>`, `data-viewing="${v.id}"`);
+}
+function unitRow(u) {
+  const lead = u.ledger ? stamp(u) : `<span class="icontile">${ic("key-round")}</span>`;
+  const ag = u.agents.map(a => PEOPLE[a]).join(", ");
+  return row(`${lead}<div class="grow"><div class="l1" title="${u.no}">${u.no}</div><div class="l2" title="${u.prop}${ag ? " · " + ag : ""}">${u.prop} · ${ag || `<span style="color:var(--warn)">${t("noAgent")}</span>`}</div></div>
+    <div class="end">${statusTxt(u.status)}${openIdx(u).length ? rentTxt(u) : ""}</div>`, `data-unit="${u.id}"`);
+}
+const facts = u => `<div class="facts">${u.bd ? `<span>${t("factBd", { n: u.bd })}</span>` : ""}<span>${t("factBa", { n: u.ba })}</span><span>${t("factSq", { n: u.sq })}</span></div>`;
+const notFound = (msg, back, label) => `<div class="card empty-state"><p>${msg}</p><button class="btn" data-go="${back}">${ic("chevron-left")}${label}</button></div>`;
+const sec = (title, body, meta = "") => `<section class="section"><div class="sechead"><h3>${title}</h3><span class="meta">${meta}</span></div>${body}</section>`;
+
+
+const stepper = step => `<div class="stepper" aria-label="${t("stepSignIn")} → ${t("stepVerify")}">
+    ${step === 1 ? `<span class="sdot on">1</span><span class="cur">${t("stepSignIn")}</span><span class="ln"></span><span class="sdot">2</span><span>${t("stepVerify")}</span>`
+                 : `<span class="sdot done">${ic("check")}</span><span>${t("stepSignIn")}</span><span class="ln on"></span><span class="sdot on">2</span><span class="cur">${t("stepVerify")}</span>`}</div>`;
+const ring = id => `<svg class="ring" viewBox="0 0 20 20" aria-hidden="true"><circle class="track" cx="10" cy="10" r="8"/><circle class="bar" ${id ? `id="${id}"` : ""} cx="10" cy="10" r="8" stroke-dasharray="50.27" stroke-dashoffset="20"/></svg>`;
+function authPhone(showCode) {
+  const acct = (who, code, hl) => `<div class="acct ${hl ? "hl" : ""}"><span class="who">${who}</span><div class="crow"><span class="code">${code}</span>${hl ? ring(showCode ? "phoneRing" : "") : ""}</div></div>`;
+  return `<div class="aphone ${showCode ? "" : "waiting"}" aria-hidden="true"><div class="notch"></div>
+    <div class="apphd"><span>${t("authApp")}</span><span>${t("accountsN", { n: 3 })}</span></div>
+    ${acct("Google · tan.wl@example.com", "731 209")}${acct(`UnitKeeper · ${S.email}`, showCode ? "482 913" : "••• •••", true)}${acct("Bank · Tan Wei Liang", "058 114")}</div>`;
+}
+function authGuide() {
+  const g = (mark, html, on) => `<div class="gstep"><span class="sdot ${on ? "on" : ""}">${mark}</span><p>${html}</p></div>`;
+  if (S.screen === "login") return `<h3>${t("guide1Title")}</h3><div class="gsteps">${g(1, t("guide1a"), true)}${g(2, t("guide1b"))}</div>
+      ${authPhone(false)}<span class="gtag">${ic("arrow-up")}${t("guideTag")}</span>`;
+  if (S.recovery) return `<h3>${t("recovTitle")}</h3><div class="gsteps">${g("a", t("recovHint"))}${g("b", t("recovLost"))}</div>`;
+  return `<h3>${t("guide2Title")}</h3><div class="gsteps">${g("a", t("guide2a"))}${g("b", t("guide2b", { e: S.email }))}${g("c", t("guide2c"))}</div>${authPhone(true)}`;
+}
+function authShell(body) {
+  const langs = `<div class="segs">${[["en", "EN"], ["zh-CN", "中文"]].map(([v, l]) => `<button class="seg ${S.lang === v ? "on" : ""}" data-set="lang" data-val="${v}">${l}</button>`).join("")}</div>`;
+  return `<div class="auth"><section class="auth-task">
+      <div class="auth-top"><span class="wm">${logo(32)}UnitKeeper</span>${langs}</div>
+      <div class="auth-form">${body}</div>
+      <div class="auth-foot">${ic("lock")}${t("privateNet")}</div></section>
+    <aside class="guide">${authGuide()}</aside></div>`;
+}
+
+/* ------------------------------------------------------------------ screens */
+const SCREENS = {
+  login: () => authShell(`
+      ${stepper(1)}
+      <h2>${t("loginHeading")}</h2>
+      <p class="lead">${t("signInLead")}</p>
+      <form class="stack" id="loginForm" novalidate style="gap:16px">
+        ${S.loginErr ? `<div class="formerr" role="alert">${ic("circle-alert")}<span>${S.loginErr}</span></div>` : ""}
+        <label class="field ${S.fieldErr.email ? "err" : ""}">${t("email")}
+          <input id="email" type="email" value="${S.email}" autocomplete="username" inputmode="email" ${S.busy ? "disabled" : ""}>
+          ${S.fieldErr.email ? `<span class="errmsg">${t("emailErr")}</span>` : ""}</label>
+        <div class="field ${S.fieldErr.pw ? "err" : ""}"><label for="pw">${t("password")}</label>
+          <div class="pw-wrap"><input id="pw" type="password" value="${S.pw}" autocomplete="current-password" ${S.busy ? "disabled" : ""}>
+            <button type="button" class="iconbtn" data-act="pwtoggle" aria-label="${t("showPw")}" aria-pressed="false"><span class="pw-show">${ic("eye")}</span><span class="pw-hide" hidden>${ic("eye-off")}</span></button></div>
+          <span class="caps" id="caps">${ic("arrow-big-up")}${t("capsOn")}</span>
+          ${S.fieldErr.pw ? `<span class="errmsg">${t("pwErr")}</span>` : ""}</div>
+        <button class="btn primary block" type="submit" ${S.busy ? "disabled" : ""}>${S.busy ? `<span class="spin" aria-hidden="true"></span>${t("signingIn")}` : t("next")}</button>
+        <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap"><button type="button" class="tlink" data-act="forgot">${t("forgot")}</button><span class="help">${t("noAccount")}</span></div>
+      </form>
+      <div class="auth-hint">${ic("smartphone")}<span>${t("readyHint")}</span></div>`),
+  totp: () => authShell(`
+      ${stepper(2)}
+      <h2>${S.recovery ? t("recovHeading") : t("codeHeading")}</h2>
+      <p class="lead">${t("signedInAs", { e: S.email })} <button class="tlink" data-act="otheracct">${t("notYou")}</button></p>
+      ${S.otpErr ? `<div class="formerr" role="alert">${ic("circle-alert")}<span>${t("badCode")}</span></div>` : ""}
+      ${S.recovery
+        ? `<div class="auth-hint">${ic("key-round")}<span>${t("recovHint")}</span></div>
+           <label class="field">${t("recoveryLabel")}<input id="recov" class="mono" placeholder="XXXX-XXXX" autocomplete="one-time-code" ${S.busy ? "disabled" : ""}></label>`
+        : `<div class="auth-hint">${ic("shield-check")}<span>${t("findEntry")}<b>UnitKeeper · ${S.email}</b></span></div>
+           <div class="otp-row ${S.otpErr ? "err" : ""}" id="otp" role="group" aria-label="${t("codeHeading")}">
+             ${[1, 2, 3, 4, 5, 6].map(n => `<input inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="${n === 1 ? "one-time-code" : "off"}" aria-label="${t("digitN", { n })}" ${S.busy ? "disabled" : ""}>`).join("")}</div>
+           <div class="fresh">${ring("ringBar")}<span id="freshTxt"></span></div>`}
+      <label class="check"><input type="checkbox" id="trust" ${S.trust ? "checked" : ""}> ${t("trust")}</label>
+      <p class="help" style="margin:-12px 0 0 26px">${t("trustHelp")}</p>
+      <button class="btn primary block" data-act="verify" ${S.busy ? "disabled" : ""}>${S.busy ? `<span class="spin" aria-hidden="true"></span>${t("verifying")}` : t("verify")}</button>
+      <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap">
+        <button class="tlink" data-act="recovery">${S.recovery ? t("useApp") : t("useRecovery")}</button>
+        <button class="tlink" data-act="otheracct">${t("otherAccount")}</button></div>`),
+
+  home: () => {
+    const vu = visibleUnits().filter(u => u.ledger);
+    const chase = vu.filter(u => openIdx(u).length).sort((a, b) => dueDate(a, focusIdx(a)) - dueDate(b, focusIdx(b)));
+    const od = chase.filter(u => overdueIdx(u).length);
+    const soon = chase.filter(u => u.ledger.some(s => s === "due" || s === "partial"));
+    const vt = visibleViewings().filter(v => v.day === "16/03/2027");
+    const figures = `<div class="card figures">
+        <button class="figure" data-go="units"><b class="${od.length ? "neg" : ""}">${od.length}</b><span>${t("fOverdue")}</span></button>
+        <button class="figure" data-go="units"><b>${soon.length}</b><span>${t("fDueSoon")}</span></button>
+        <button class="figure" data-go="viewings"><b>${vt.length}</b><span>${t("fViewings")}</span></button></div>`;
+    const total = od.reduce((s, u) => s + overdueSen(u), 0);
+    const rent = sec(t("rentToChase"), `<div class="card list">${chase.map(rentRow).join("") || `<div class="row t3">${t("nothing")}</div>`}</div>`, total ? rm(total) + " " + t("fOverdue").toLowerCase() : "");
+    const views = sec(t("viewingsToday"), `<div class="card list">${vt.map(viewingRow).join("") || `<div class="row t3">${t("noViewingsToday")}</div>`}</div>`, String(vt.length));
+    const admin = S.role === "admin" ? sec(t("needsAttention"), `<div class="card list">
+        ${row(`<div class="grow">${t("needsAssign")}</div><span class="mono">1</span>`, `data-go="units"`)}
+        ${row(`<div class="grow">${t("expired")}</div><span class="mono t3">0</span>`)}
+        ${row(`<div class="grow">${t("deliveryProblems")}</div><span class="mono t3">0</span>`)}
+        ${row(`<div class="grow">${t("lastBackup")}</div><span class="status pos">${t("backupWhen")}</span>`, `data-go="health"`)}</div>`) : "";
+    return `<div class="pagehead"><div><h2>${t("todayTitle")}</h2><div class="small t2">${t("todayDate")}</div></div></div>
+      ${figures}<div class="split"><div class="stack">${rent}</div><div class="stack">${views}${admin}</div></div>`;
+  },
+
+  units: () => { const props = propNames();
+    const list = visibleUnits().filter(u => (!S.fProp || u.prop === S.fProp) && (!S.fStatus || u.status === S.fStatus));
+    return `<div class="grid2"><label class="field"><select id="fProp" aria-label="${t("allProps")}"><option value="">${t("allProps")}</option>${props.map(o => `<option ${S.fProp === o ? "selected" : ""}>${o}</option>`).join("")}</select></label>
+        <label class="field"><select id="fStatus" aria-label="${t("allStatus")}"><option value="">${t("allStatus")}</option>${["vacant","reserved","occupied","notice_given","unavailable"].map(s => `<option value="${s}" ${S.fStatus === s ? "selected" : ""}>${t("st_" + s)}</option>`).join("")}</select></label></div>
+      ${S.fProp && !visibleUnits().some(u => u.prop === S.fProp)
+        ? `<div class="card empty-state"><p>${t("noUnitsInProp", { p: S.fProp })}</p>${isAdmin() ? `<button class="btn primary" data-act="addunit" data-arg="${S.fProp}">${ic("plus")}${t("addUnit")}</button>` : ""}</div>`
+        : visibleUnits().length && !list.length ? `<div class="card empty-state"><p>${t("filterNone")}</p><button class="btn" data-act="clearfilters">${t("clearFilters")}</button></div>` : ""}
+      ${list.length ? `<div class="card list">${list.map(unitRow).join("")}</div>`
+        : visibleUnits().length ? "" : `<div class="card empty-state"><p>${isAdmin() ? (props.length ? t("emptyUnitsAdmin") : t("needPropFirst")) : t("emptyUnitsAgent")}</p>${isAdmin() ? `<div class="btns">${props.length ? `<button class="btn primary" data-act="addunit">${ic("plus")}${t("addUnit")}</button>` : ""}<button class="btn ${props.length ? "" : "primary"}" data-act="addproperty">${ic("building-2")}${t("addProperty")}</button></div>` : ""}</div>`}
+      ${!visibleUnits().length ? "" : !isAdmin() ? `<p class="help" style="margin:0 4px">${t("noAccess")}</p>`
+        : `<div class="btns"><button class="btn" data-act="addunit">${ic("plus")}${t("addUnit")}</button><button class="btn" data-act="addproperty">${ic("building-2")}${t("addProperty")}</button></div>`}`; },
+
+  unit: () => {
+    const u = unitById(S.unit);
+    if (!u) return notFound(t("notFoundUnit"), "units", t("backToUnits"));
+    if (S.role === "agent" && !u.agents.includes("tan")) return substituteUnit(u);
+    const head = `<div class="pagehead"><div><h2>${u.no}</h2><div class="small t2">${u.prop}</div>${facts(u)}</div>${statusTxt(u.status)}</div>`;
+    const details = `<div class="card pad stack"><dl class="kv"><dt>${t("agents")}</dt><dd>${u.agents.map(a => PEOPLE[a]).join(", ") || `<span style="color:var(--warn)">${t("noAgent")}</span>`}</dd></dl>
+        <div class="btns"><button class="btn" data-act="status">${t("changeStatus")}</button><button class="btn" data-go="newviewing">${ic("plus")}${t("newViewing")}</button></div></div>`;
+    const views = sec(t("upcomingViewings"), `<div class="card list">${VIEWINGS.filter(v => v.unit === u.id).map(viewingRow).join("") || `<div class="row t3">${t("noViewings")}</div>`}</div>`);
+    const photos = sec(t("unitPhotos"), `<div class="slots">${["Living room", "Kitchen", "Bedroom 1"].map(c => `<div class="slot">${ic("image")}<span>${c}</span></div>`).join("")}</div>`);
+    if (!u.ledger) return `${head}<div class="split"><div class="stack"><div class="card pad stack"><div class="t2">${t("noTenancy")}</div><button class="btn primary" data-go="tenancy">${ic("plus")}${t("newTenancy")}</button></div>${views}</div><div class="stack">${details}${photos}</div></div>`;
+    const s = curStatus(u);
+    const tenancy = `<div class="card pad"><dl class="kv"><dt>${t("renter")}</dt><dd>${u.renter}</dd>
+        <dt>${t("idMasked")}</dt><dd>${!isAdmin() ? `<span class="mono">••••••-••-${u.id4}</span>` : S.revealed[u.id] ? `<span class="mono">880315-14-${u.id4}</span> <button class="tlink" data-act="reveal">${t("revealHide")}</button><div class="help">${t("revealLogged")}</div>`
+        : `<span class="mono">••••••-••-${u.id4}</span> <button class="tlink" data-act="reveal">${t("show")}</button>`}</dd>
+        <dt>${t("period")}</dt><dd class="mono">${u.start} – ${u.end}</dd><dt>${t("rent")}</dt><dd class="mono">${rm(u.rent)}</dd></dl></div>`;
+    const month = `<div class="card list">${`<div class="row">${stamp(u)}<div class="grow"><div class="l1">${t("thisMonth")}</div><div class="l2 mono">${fmt(dueDate(u))} · ${rm(u.rent)}</div>${u.ledger[u.cur] === "partial" ? `<div class="l2">${t("partPaid", { x: rm(u.partPaid || 0), y: rm(u.rent) })}</div>` : ""}</div><div class="end">${rentTxt(u, u.cur)}</div></div>`}
+        ${openIdx(u).length ? `<div style="padding:8px 16px 12px"><button class="btn primary block" data-go="payment">${t("recordPayment")}</button></div>` : ""}</div>`;
+    const agreement = !isAdmin() ? "" : sec(t("agreement"), `<div class="card pad docwrap">${paper()}<div class="stack" style="gap:12px;flex:1;min-width:0">
+        <div><div style="font-weight:500">${t("agreement")} · ${u.renter}</div><div class="small t2">${t("versionOn", { n: u.agreementV, d: u.agreementOn })}</div></div>
+        <div class="btns" style="flex-direction:column"><button class="btn" data-act="openpdf">${ic("file-text")}${t("openPdf")}</button>
+        <div class="btns"><button class="btn" data-go="scanner">${ic("camera")}${t("scan")}</button><button class="btn quiet" data-act="upload">${ic("upload")}${t("upload")}</button></div></div></div></div>`);
+    const cond = sec(t("photos"), `<div class="card pad grid2"><div class="stack" style="gap:8px"><div class="small t2">${t("moveIn")} <span class="meta">12</span></div><div class="slot">${ic("images")}</div></div>
+        <div class="stack" style="gap:8px"><div class="small t2">${t("moveOut")}</div><div class="slot empty"><span class="t3" style="position:static">${t("noPhotos")}</span></div></div></div>`);
+    return `${head}<div class="split"><div class="stack"><div class="card pad">${ledger(u)}</div>${month}${agreement}${cond}</div>
+      <div class="stack">${sec(t("currentTenancy"), tenancy)}${details}${views}${sec(t("history"), `<div class="card list"><div class="row"><div class="grow"><div class="l1">Lee Kok Hwa</div><div class="l2 mono">01/02/2025 – 31/12/2026 · ${rm(1700)}</div></div></div></div>`)}</div></div>`;
+  },
+
+  tenancy: () => {
+    const start = S.tStart || "2027-01-31", months = S.tMonths || 12;
+    const { dues, end } = dueDates(start, months);
+    return `<div class="card pad stack narrow">
+      <label class="field">${t("selectRenter")}<select><option>Nurul Huda · ••••••-••-4471</option><option>${t("addRenter")}</option></select></label>
+      <div class="grid2"><label class="field">${t("startDate")}<input type="date" id="tStart" value="${start}"></label>
+        <label class="field">${t("duration")}<input type="number" id="tMonths" min="1" max="120" value="${months}"></label></div>
+      <label class="field">${t("rent")}<input class="mono" value="1,500.00" inputmode="decimal"></label>
+      <label class="field">${t("endDate")}<input class="mono" value="${fmt(end)}" readonly></label>
+      <div class="field">${t("dueDates")}<div class="btns" style="flex-wrap:nowrap;gap:8px">${dues.map(d => `<span class="stamp"><span class="sm">${MON[S.lang][d.getMonth()]}</span><span class="sd">${d.getDate()}</span></span>`).join("")}</div></div>
+      <label class="field">${t("paidUpTo")}<select><option>${t("notExisting")}</option><option>02/2027</option></select></label>
+      ${isAdmin() ? `<div class="note-box">${ic("info")}<span>${t("attachLater")}</span></div>
+      <div class="btns"><button class="btn" data-go="scanner">${ic("camera")}${t("scan")}</button><button class="btn" data-act="upload">${ic("upload")}${t("upload")}</button></div>`
+        : `<div class="note-box">${ic("info")}<span>${t("agreementAdmin")}</span></div>`}
+      <div class="btns"><button class="btn primary" data-act="savetenancy">${t("save")}</button><button class="btn quiet" data-go="unit">${t("cancel")}</button></div></div>`;
+  },
+
+  scanner: () => {
+    if (!isAdmin()) return notFound(t("scanAdminOnly"), "units", t("backToUnits"));
+    if (!S.scanPages.length) S.scanPages = [{ f: "doc" }, { f: "doc" }];
+    const filt = f => ({ doc: t("filterDoc"), grey: t("filterGrey"), colour: t("filterColour") }[f]);
+    const corners = [[19, 12], [77, 9], [80, 82], [25, 86]];
+    return `<p class="small t2" style="margin:0">${t("scanHint")}</p>
+      <div class="viewfinder"><div class="desk"></div><div class="sheet-photo"><i class="h"></i>${"<i></i>".repeat(10)}</div><span class="flash" id="flash"></span>
+        <svg class="outline" viewBox="0 0 100 100" preserveAspectRatio="none"><polygon points="${corners.map(c => c.join(",")).join(" ")}" fill="rgba(224,137,95,.14)" stroke="#e0895f" stroke-width=".6" vector-effect="non-scaling-stroke"/></svg>
+        ${corners.map(([x, y]) => `<span class="handle" style="left:${x}%;top:${y}%"></span>`).join("")}
+        <span class="vf-status">${t("detected")}</span></div>
+      <button class="shutter" id="capture" aria-label="${t("capture")}" title="${t("capture")}"><span></span></button>
+      ${sec(t("pagesTitle"), `<div class="pages">
+        ${S.scanPages.map((p, i) => `<div class="pg">${paper("", 7)}
+          <div class="num"><span class="small">${t("pageN", { n: i + 1 })}${p.retaken ? ` <span class="meta">${t("retake")}</span>` : ""}</span></div>
+          <select data-filter="${i}" aria-label="Filter">${["doc","grey","colour"].map(f => `<option value="${f}" ${p.f === f ? "selected" : ""}>${filt(f)}</option>`).join("")}</select>
+          <div class="acts"><button data-retake="${i}" title="${t("retake")}" aria-label="${t("retake")}">${ic("rotate-ccw")}</button><button data-adjust="${i}" title="${t("adjust")}" aria-label="${t("adjust")}">${ic("crop")}</button>
+          <button data-mv="${i},-1" title="${t("up")}" aria-label="${t("up")}">${ic("arrow-up")}</button><button data-mv="${i},1" title="${t("down")}" aria-label="${t("down")}">${ic("arrow-down")}</button>
+          <button data-del="${i}" title="${t("del")}" aria-label="${t("del")}">${ic("trash-2")}</button></div></div>`).join("")}
+        <button class="addpg" id="capture2">${ic("plus")}${t("addPage")}</button></div>`, String(S.scanPages.length))}
+      <button class="btn primary block" id="finish">${ic("file-text")}${t("finish")}</button>`;
+  },
+
+  payment: () => {
+    const u = unitById(S.unit);
+    if (!u || !u.ledger) return notFound(t("notFoundUnit"), "units", t("backToUnits"));
+    if (S.payDone) return `<div class="note-box ok">${ic("circle-check")}<span>${t("payDone")}</span></div><div class="card pad">${ledger(u)}</div><button class="btn" data-go="unit">${ic("chevron-left")}${t("backToUnit", { u: u.no })}</button>`;
+    return `<div class="card list narrow"><div class="row">${stamp(u, focusIdx(u))}<div class="grow"><div class="l1" title="${u.no}">${u.no}</div><div class="l2" title="${u.prop}">${u.prop}</div></div><div class="end"><span class="mono">${rm(u.rent)}</span>${rentTxt(u)}</div></div></div>
+      <div class="card pad stack narrow">
+      <label class="field ${S.payErr ? "err" : ""}">${t("amount")}<input id="amt" class="big" value="${S.payErr ? "" : u.rent.toLocaleString("en-MY", { minimumFractionDigits: 2 })}" inputmode="decimal" aria-invalid="${!!S.payErr}" aria-describedby="amtErr">
+        ${S.payErr ? `<span class="errmsg" id="amtErr">${t("amountErr")}</span>` : ""}</label>
+      <div class="grid2"><label class="field">${t("paidOn")}<input type="date" value="2027-03-16"></label>
+        <label class="field">${t("method")}<select>${["m_duitnow","m_bank","m_cash","m_cheque","m_other"].map(m => `<option>${t(m)}</option>`).join("")}</select></label></div>
+      <label class="field"><span>${t("reference")} <span class="t3">· ${t("optional")}</span></span><input class="mono" value="DN8812"></label>
+      <div class="field"><span>${t("receipt")} <span class="t3">· ${t("optional")}</span></span>${S.receipt ? `<span class="chip">${ic("image")}<span>${S.receipt}</span><button class="tlink" data-act="rmreceipt">${t("removeFile")}</button></span>` : `<button class="btn" data-act="addphoto">${ic("camera")}${t("addPhoto")}</button>`}</div>
+      <button class="btn primary" id="paySave" ${S.saving ? "disabled" : ""}>${S.saving ? `<span class="spin" aria-hidden="true"></span>${t("saving")}` : t("save")}</button></div>`;
+  },
+
+  calendar: () => {
+    const days = []; const offset = (new Date(2027, 2, 1).getDay() + 6) % 7;
+    for (let i = 0; i < 35; i++) days.push(new Date(2027, 2, 1 - offset + i));
+    const events = d => {
+      const k = fmt(d); const out = [];
+      visibleUnits().filter(u => u.ledger).forEach(u => u.ledger.forEach((s, i) => { if (fmt(dueDate(u, i)) === k && s !== "paid" && s !== "upcoming") out.push({ type: s === "overdue" ? "overdue" : "due", label: u.no, unit: u.id }); }));
+      if (k === "01/04/2027" && S.role === "admin") out.push({ type: "renewal", label: "A-03-5", unit: "u3" });
+      visibleViewings().filter(v => v.day === k).forEach(v => out.push({ type: "viewing", label: `${v.time} ${unitById(v.unit).no}`, viewing: v.id }));
+      return out;
+    };
+    const hdr = S.lang === "en" ? ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"] : ["一","二","三","四","五","六","日"];
+    const sel = days.find(d => d.getMonth() === 2 && d.getDate() === S.calDay) || TODAY; const selEv = events(sel);
+    const agenda = selEv.map(e => e.viewing ? viewingRow(VIEWINGS.find(v => v.id === e.viewing)) :
+      row(`<span class="status ${e.type === "overdue" ? "neg" : e.type === "renewal" ? "acc" : "warn"}">${t("ev_" + e.type)}</span><div class="grow l1">${e.label}</div>`, `data-unit="${e.unit}"`)).join("");
+    return `<div class="pagehead"><h2>${t("monthTitle")}</h2><div class="segs" role="tablist">${["month", "week", "list"].map(v => `<button class="seg ${S.calView === v ? "on" : ""}" role="tab" aria-selected="${S.calView === v}" data-act="calview" data-arg="${v}">${t(v)}</button>`).join("")}</div></div>
+      ${S.role === "admin" ? `<label class="field" style="max-width:240px"><select><option>${t("allAgents")}</option><option>Tan</option><option>Lim</option></select></label>` : ""}
+      ${S.calView !== "month" ? calList(days, events) : ""}
+      <div class="card" style="padding:0 4px 4px;${S.calView !== "month" ? "display:none" : ""}"><div class="cal">${hdr.map(h => `<div class="h">${h}</div>`).join("")}
+        ${days.map(d => { const ev = events(d); return `<button class="d ${d.getMonth() !== 2 ? "out" : ""} ${fmt(d) === fmt(TODAY) ? "today" : ""} ${d.getMonth() === 2 && d.getDate() === S.calDay ? "sel" : ""}" data-day="${d.getMonth() === 2 ? d.getDate() : ""}">
+          <span class="n">${d.getDate()}</span><span class="dots">${ev.slice(0, 3).map(e => `<i class="ev-${e.type}"></i>`).join("")}</span>
+          <span class="evs">${ev.map(e => `<span class="evb ${e.type}">${e.label}</span>`).join("")}</span></button>`; }).join("")}</div></div>
+      <div class="legend" style="padding:0 4px"><span class="status warn">${t("ev_due")}</span><span class="status neg">${t("ev_overdue")}</span><span class="status acc">${t("ev_renewal")}</span><span class="status">${t("ev_viewing")}</span></div>
+      ${S.calView === "month" ? sec(`${sel.getDate()} ${MON[S.lang][2]}`, `<div class="card list">${agenda || `<div class="row t3">${t("nothingDay")}</div>`}</div>`) : ""}`;
+  },
+
+  viewings: () => `<div class="segs" style="align-self:flex-start">${S.role === "admin"
+        ? `<button class="seg ${!S.vMine ? "on" : ""}" data-act="vmine" data-arg="0">${t("allViewings")}</button><button class="seg ${S.vMine ? "on" : ""}" data-act="vmine" data-arg="1">${t("myViewings")}</button>`
+        : `<button class="seg on">${t("myViewings")}</button>`}</div>
+      ${sec(t("today"), `<div class="card list">${visibleViewings().filter(v => v.day === "16/03/2027").map(viewingRow).join("") || `<div class="row t3">${t("noViewingsToday")}</div>`}</div>`)}
+      ${sec(t("upcoming"), `<div class="card list">${visibleViewings().filter(v => v.day !== "16/03/2027").map(viewingRow).join("") || `<div class="row t3">${t("noViewings")}</div>`}</div>`)}
+      <button class="btn primary" data-go="newviewing">${ic("plus")}${t("newViewing")}</button>`,
+
+  viewing: () => {
+    const v = VIEWINGS.find(x => x.id === S.viewing); const u = v && unitById(v.unit);
+    if (!v || !u) return notFound(t("notFoundViewing"), "viewings", t("backToViewings"));
+    const isSub = S.role === "agent" && v.attending === "tan" && v.assigned !== "tan";
+    const canHand = S.role === "admin" || v.assigned === me();
+    return `${isSub ? `<div class="note-box">${ic("info")}<span>${t("substituteNote")}</span></div>` : ""}
+      <div class="pagehead"><div><h2>${u.no}</h2><div class="small t2">${u.prop}</div></div></div>
+      <div class="split"><div class="stack"><div class="card pad">${people(v, false)}</div>
+      <div class="card pad"><dl class="kv"><dt>${t("when")}</dt><dd class="mono">${v.day} ${v.time}</dd><dt>${t("durationMin")}</dt><dd class="mono">${v.dur} ${t("min")}</dd>
+        <dt>${t("prospect")}</dt><dd>${v.prospect}</dd><dt>${t("phoneNo")}</dt><dd class="mono">${v.phone}</dd></dl></div>
+      <div class="btns">${canHand ? `<button class="btn" id="handover">${ic("arrow-left-right")}${t("handover")}</button>` : ""}<button class="btn primary" id="outcome">${t("outcome")}</button></div></div>
+      <div class="stack">${sec(t("unitPhotos"), `<div class="slots">${["Living room", "Kitchen", "Bedroom 1"].map(c => `<div class="slot">${ic("image")}<span>${c}</span></div>`).join("")}</div>`)}</div></div>`;
+  },
+
+  newviewing: () => `<div class="card pad stack narrow">
+      <label class="field">${t("units")}<select id="nvUnit">${visibleUnits().map(u => `<option value="${u.id}">${u.no} · ${u.prop}</option>`).join("")}</select></label>
+      <div class="grid2"><label class="field">${t("when")}<input id="nvWhen" type="datetime-local" value="2027-03-20T14:00"></label>
+        <label class="field">${t("durationMin")}<select id="nvDur">${[15,30,45,60,90,120].map(m => `<option value="${m}" ${m === 30 ? "selected" : ""}>${m} ${t("min")}</option>`).join("")}</select></label></div>
+      <div class="grid2"><label class="field ${S.nvErr ? "err" : ""}">${t("prospect")}<input id="nvName" placeholder="${t("name")}"></label><label class="field ${S.nvErr ? "err" : ""}">${t("phoneNo")}<input id="nvPhone" class="mono" placeholder="012-345 6789" inputmode="tel"></label></div>
+      ${S.nvErr ? `<span class="errmsg">${t("prospectErr")}</span>` : ""}
+      <div class="grid2"><label class="field"><span><span class="pdot" style="background:var(--assigned)"></span>${t("Assigned")}</span><select><option>${PEOPLE[me()]}</option></select></label>
+        <label class="field"><span><span class="pdot" style="background:var(--attending)"></span>${t("Attending")}</span><select id="nvAttend"><option value="${me()}">${PEOPLE[me()]}</option>${Object.entries(PEOPLE).filter(([k]) => k !== me()).map(([k, n]) => `<option value="${k}">${n}</option>`).join("")}</select></label></div>
+      <div class="btns"><button class="btn primary" data-act="saveviewing">${t("save")}</button><button class="btn quiet" data-go="viewings">${t("cancel")}</button></div></div>`,
+
+  more: () => `<div class="card list">${[["renters","users"],["notifications","bell"],["profile","user"]].map(([k, i]) => row(`<span class="t3">${ic(i)}</span><span class="grow">${t(k)}</span>`, `data-go="${k}"`)).join("")}</div>
+      ${S.role === "admin" ? sec(t("adminOnly"), `<div class="card list">${[["users","shield-check"],["audit","scroll-text"],["settings","settings"],["health","activity"]].map(([k, i]) => row(`<span class="t3">${ic(i)}</span><span class="grow">${t(k)}</span>`, `data-go="${k}"`)).join("")}</div>`) : ""}
+      <button class="btn danger" data-act="logout">${ic("log-out")}${t("logout")}</button>`,
+
+  renters: () => `<div class="card list">${[["Ali bin Ahmad","1234","B-12-3"],["Lee Mei Ling","5527","B-15-2"],["陈美玲","8890","A-03-5"]].filter(r => S.role === "admin" || r[2].startsWith("B-1"))
+      .map(r => row(`<div class="grow"><div class="l1">${r[0]}</div><div class="l2"><span class="mono">••••••-••-${r[1]}</span> · ${r[2]}</div></div>`)).join("")}</div>`,
+  notifications: () => `${unread().length ? `<button class="btn quiet" style="align-self:flex-end" data-act="readall">${ic("check-check")}${t("markAllRead")}</button>` : ""}
+      <div class="card list">${NOTIFS.map(([k, time, target]) => { const un = !S.read[k];
+        return `<button class="row link notif ${un ? "unread" : ""}" data-act="notif" data-arg="${k}"><span style="width:8px;height:8px;border-radius:4px;flex-shrink:0;background:${un ? "var(--accent)" : "transparent"}"></span><div class="grow small">${t(k)}</div><span class="meta">${time}</span></button>`; }).join("")}</div>`,
+  profile: () => `<div class="card pad stack narrow"><label class="field">${t("profileLang")}<select id="profLang"><option value="en" ${S.lang === "en" ? "selected" : ""}>English</option><option value="zh-CN" ${S.lang !== "en" ? "selected" : ""}>简体中文</option></select></label>
+      <label class="check" style="opacity:.5"><input type="checkbox" disabled> ${t("profileWa")}</label><p class="help" style="margin:-8px 0 0">${t("waDisabled")}</p></div>`,
+  users: () => `<div class="card list">${[["Wong","admin",2],["Tan","agent",2],["Lim","agent",1]].map(([n, r, s]) => row(`<span class="avatar">${n[0]}</span><div class="grow"><div class="l1">${n}</div><div class="l2">${t(r)} · ${t("sessionsN", { n: s })}</div></div>`, `data-act="sessions" data-arg="${n}"`)).join("")}</div>`,
+  audit: () => { const c = t("auditCols").split("|"); return `<div class="card" style="overflow-x:auto"><table class="t"><tr>${c.map(x => `<th>${x}</th>`).join("")}</tr>
+      <tr><td class="mono">16/03 09:12</td><td>Tan</td><td class="mono">agreement.view</td><td>B-12-3 v1</td></tr><tr><td class="mono">16/03 09:05</td><td>Tan</td><td class="mono">renter.reveal_id</td><td>Ali bin Ahmad</td></tr>
+      <tr><td class="mono">15/03 18:40</td><td>Lim</td><td class="mono">viewing.handover</td><td>C-05-1 → Tan</td></tr><tr><td class="mono">15/03 10:02</td><td class="t3">—</td><td class="mono">auth.login_failed</td><td>x@example.com</td></tr></table></div>`; },
+  settings: () => `<div class="card pad stack narrow">
+      <label class="field">${t("settingsRun")}<input class="mono" type="time" value="09:00"></label><label class="field">${t("settingsLead")}<input class="mono" type="number" value="7"></label>
+      <label class="field">${t("settingsRenew")}<input class="mono" type="number" value="60"></label><label class="field">${t("settingsRetain")}<input class="mono" type="number" value="7"></label>
+      <button class="btn primary" data-act="savesettings">${t("save")}</button></div>
+      ${sec(t("whatsapp"), `<div class="card pad stack narrow" style="gap:12px"><p class="small t2" style="margin:0">${t("waOff")}</p><button class="btn" data-act="walink">${t("waLink")}</button></div>`, t("experimental"))}`,
+  health: () => `<div class="card list narrow">${[[t("healthRun"), "16/03/2027 09:00", "pos"], [t("healthBackup"), "16/03/2027 02:00", "pos"], [t("healthDisk"), t("diskVal"), ""], [t("healthWa"), t("waOffShort"), "", true]]
+      .map(([k, v, c, text]) => `<div class="row"><div class="grow">${k}</div><span class="status wrap ${c}">${text ? v : `<span class="mono" style="font-size:13px">${v}</span>`}</span></div>`).join("")}</div>`,
+  search: () => { const q = S.q.trim().toLowerCase(); const has = x => x && String(x).toLowerCase().includes(q);
+    const units = q ? visibleUnits().filter(u => has(u.no) || has(u.prop)) : [];
+    const renters = q ? visibleUnits().filter(u => u.renter && (has(u.renter) || (q.length >= 4 && u.id4 === q))) : [];
+    const prospects = q ? visibleViewings().filter(v => has(v.prospect)) : [];
+    return `<div class="search" style="display:flex;flex-direction:column;gap:4px"><input id="q" type="search" placeholder="${t("searchPh")}" value="${S.q}" aria-label="${t("searchPh")}" autocomplete="off"><span class="help">${t("searchHelp")}</span></div>
+      ${q && !units.length && !renters.length && !prospects.length ? `<div class="card empty-state"><p>${t("searchNone", { q: S.q })}</p></div>` : ""}
+      ${units.length ? sec(t("units"), `<div class="card list">${units.map(unitRow).join("")}</div>`, String(units.length)) : ""}
+      ${renters.length ? sec(t("renterResults"), `<div class="card list">${renters.map(u => row(`<div class="grow"><div class="l1">${u.renter}</div><div class="l2"><span class="mono">••••••-••-${u.id4}</span> · ${u.no}</div></div>`, `data-unit="${u.id}"`)).join("")}</div>`) : ""}
+      ${prospects.length ? sec(t("prospectResults"), `<div class="card list">${prospects.map(viewingRow).join("")}</div>`) : ""}
+      ${S.role === "agent" ? `<p class="help" style="margin:0 4px">${t("noAccess")}</p>` : ""}`; },
+  offline: () => `<div class="note-box">${ic("wifi-off")}<span>${t("offline")}</span></div>`,
+};
+function substituteUnit(u) {
+  return `<div class="note-box">${ic("info")}<span>${t("substituteNote")}</span></div>
+    <div class="pagehead"><div><h2>${u.no}</h2><div class="small t2">${u.prop}</div>${facts(u)}</div>${statusTxt(u.status)}</div>
+    <div class="slots">${["Living room", "Kitchen", "Bedroom 1"].map(c => `<div class="slot">${ic("image")}<span>${c}</span></div>`).join("")}</div>`;
+}
+
+
+function calList(days, events) {
+  const range = S.calView === "week" ? days.filter(d => { const mon = new Date(TODAY); mon.setDate(TODAY.getDate() - (TODAY.getDay() + 6) % 7);
+      return d >= mon && d < new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 7); })
+    : days.filter(d => d.getMonth() === 2 && events(d).length);
+  const item = e => e.viewing ? `<button class="evb viewing" data-viewing="${e.viewing}">${e.label}</button>` : `<button class="evb ${e.type}" data-unit="${e.unit}">${t("ev_" + e.type)} · ${e.label}</button>`;
+  const head = S.calView === "week" ? `<div class="sechead"><h3>${t("weekOf", { d: fmt(range[0]) })}</h3></div>` : "";
+  return `${head}<div class="card list">${range.map(d => `<div class="wk"><span class="day ${fmt(d) === fmt(TODAY) ? "today" : ""}">${String(d.getDate()).padStart(2, "0")} ${MON[S.lang][d.getMonth()]}</span>
+      <div style="display:flex;flex-direction:column;gap:4px">${events(d).map(item).join("") || `<span class="small t3">${t("nothingDay")}</span>`}</div></div>`).join("")}</div>`;
+}
+
+/* ------------------------------------------------------------------ due-date rule (FR-RENT-002) */
+function dueDates(startISO, months) {
+  const [y, m, d] = startISO.split("-").map(Number);
+  const out = [];
+  for (let n = 0; n < Math.min(months, 4); n++) {
+    const yy = y + Math.floor((m - 1 + n) / 12), mm = (m - 1 + n) % 12;
+    out.push(new Date(yy, mm, Math.min(d, new Date(yy, mm + 1, 0).getDate())));
+  }
+  // end = start + N months − 1 day, clamping the anniversary to month end like Postgres interval arithmetic
+  const target = new Date(y, m - 1 + months, 1);
+  const end = new Date(target.getFullYear(), target.getMonth(), Math.min(d, new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate()));
+  end.setDate(end.getDate() - 1);
+  return { dues: out, end };
+}
+
+/* ------------------------------------------------------------------ shell */
+const TITLES = { home: "home", units: "units", tenancy: "tenancyForm", scanner: "scanTitle", payment: "payTitle", calendar: "calendar", viewings: "viewings",
+  viewing: "viewingTitle", newviewing: "newViewing", more: "more", renters: "renters", notifications: "notifications", profile: "profile", users: "users",
+  audit: "audit", settings: "settings", health: "health", search: "searchPh", offline: "home" };
+const TABS = [["home", "house"], ["units", "building-2"], ["calendar", "calendar-days"], ["viewings", "door-open"], ["more", "menu"]];
+const TAB_OF = { unit: "units", tenancy: "units", scanner: "units", payment: "units", viewing: "viewings", newviewing: "viewings",
+  renters: "more", notifications: "more", profile: "more", users: "more", audit: "more", settings: "more", health: "more", search: "home", offline: "home" };
+const BACK = { unit: "units", tenancy: "unit", scanner: "unit", payment: "unit", viewing: "viewings", newviewing: "viewings", renters: "more",
+  notifications: "home", profile: "more", users: "more", audit: "more", settings: "more", health: "more", search: "home" };
+const ADMIN_SCREENS = ["users", "audit", "settings", "health"];
+const NOTIFS = [["n1", "09:00", ["unit", "u1"]], ["n2", "08:41", ["viewing", "v2"]], ["n3", "09:00", ["unit", "u6"]]];
+const unread = () => NOTIFS.filter(([k]) => !S.read[k]);
+
+function safe(name) {
+  try { return SCREENS[name](); }
+  catch (err) { return `<div class="note-box">${ic("triangle-alert")}<span>This screen could not render with the "${S.data}" data: ${err.message}</span></div>`; }
+}
+function render() {
+  const root = document.documentElement; root.lang = S.lang;
+  if (S.theme === "system") delete root.dataset.theme; else root.dataset.theme = S.theme;
+  document.getElementById("device").className = "device " + (S.device === "desktop" ? "desktop" : "");
+  const seg = (k, opts) => `<div class="grp"><span>${t(k)}</span><div class="segs">${opts.map(([v, l]) => `<button class="seg ${S[k] === v ? "on" : ""}" data-set="${k}" data-val="${v}">${l}</button>`).join("")}</div></div>`;
+  const jump = Object.keys(SCREENS).filter(s => S.role === "admin" || !ADMIN_SCREENS.includes(s));
+  document.getElementById("toolbar").innerHTML = `<h1>${t("proto")}</h1>
+    ${seg("lang", [["en", "EN"], ["zh-CN", "中文"]])}${seg("role", [["agent", `${t("agent")} · Tan`], ["admin", `${t("admin")} · Wong`]])}
+    ${seg("device", [["phone", t("phone")], ["desktop", t("desktop")]])}${seg("theme", [["system", t("system")], ["light", t("light")], ["dark", t("dark")]])}
+    <div class="grp"><span>${t("jump")}</span><select class="jump" id="jump">${jump.map(s => `<option value="${s}" ${S.screen === s ? "selected" : ""}>${s}</option>`).join("")}</select></div>`;
+  document.getElementById("datatoggle").innerHTML = [["demo", "Demo data"], ["worst", "Worst case"], ["empty", "Empty"]]
+    .map(([k, l]) => `<button class="${S.data === k ? "on" : ""}" data-dataset="${k}">${l}</button>`).join("");
+  document.getElementById("note").textContent = t("note", { name: PEOPLE[me()] + " (" + t(S.role) + ")" });
+
+  if (!(S.screen in SCREENS) || (S.role === "agent" && ADMIN_SCREENS.includes(S.screen))) S.screen = "home";
+  const entering = !S.booted; S.booted = true;
+  const bare = S.screen === "login" || S.screen === "totp";
+  const tab = TAB_OF[S.screen] || S.screen;
+  // the page heading carries the name on home, unit and viewing; the phone app bar shows the wordmark on home
+  const title = S.screen === "home" ? (S.device === "phone" ? `${logo(28)}<span>UnitKeeper</span>` : "")
+              : ["unit", "viewing", "login", "totp"].includes(S.screen) ? "" : t(TITLES[S.screen]);
+  const nav = ([k, i]) => `<button class="nav ${tab === k ? "on" : ""}" data-go="${k}">${ic(i)}${t(k)}</button>`;
+  const side = `<nav class="sidebar"><div class="brand">${logo(28)}UnitKeeper</div>${TABS.map(nav).join("")}
+     ${S.role === "admin" ? `<div class="navlabel">${t("adminOnly")}</div>${[["users", "shield-check"], ["audit", "scroll-text"], ["settings", "settings"], ["health", "activity"]].map(([k, i]) => `<button class="nav ${S.screen === k ? "on" : ""}" data-go="${k}">${ic(i)}${t(k)}</button>`).join("")}` : ""}</nav>`;
+  const sheet = S.sheet ? `<div class="scrim" id="scrim"><div class="sheetbox"><span class="grab"></span>${S.sheet}</div></div>` : "";
+  const toast = S.toast ? `<div class="toast ${S.toastSeen ? "stay" : ""}" role="status" id="toast">${ic("circle-check")}<span>${S.toast}</span></div>` : "";
+  document.getElementById("screen").innerHTML = bare ? `<div class="main">${safe(S.screen)}</div>` :
+    `${side}<div class="main"><header class="appbar">${BACK[S.screen] ? `<button class="iconbtn back" data-go="${BACK[S.screen]}" aria-label="Back">${ic("chevron-left")}</button>` : ""}
+      <div class="title">${title}</div>
+      <button class="iconbtn" data-go="search" aria-label="${t("searchPh")}">${ic("search")}</button>
+      <button class="iconbtn" data-go="notifications" aria-label="${t("notifications")}">${ic("bell")}${unread().length ? `<span class="dot-unread"></span>` : ""}</button></header>
+      <div class="content ${entering ? "enter" : ""}">${safe(S.screen)}</div>${toast}
+      <nav class="tabbar">${TABS.map(([k, i]) => `<button class="tab ${tab === k ? "on" : ""}" data-go="${k}">${ic(i)}<span>${t(k)}</span></button>`).join("")}</nav>${sheet}</div>`;
+  if (S.toast) S.toastSeen = true;
+  if (window.lucide) lucide.createIcons();
+  if (bare && S.screen === "login") document.getElementById("note").textContent += " " + t("protoHint");
+  if (bare && S.screen === "totp") { document.getElementById("note").textContent += " " + t("protoHint"); tickRing(); if (!S.recovery && !S.busy) document.querySelector("#otp input")?.focus(); }
+  if (S.focus) { const f = document.getElementById(S.focus); if (f) { f.focus(); const v = f.value; try { f.setSelectionRange(v.length, v.length); } catch (_) {} } S.focus = null; }
+}
+function showToast(msg) {
+  S.toast = msg; S.toastSeen = false; const id = (S.toastId = (S.toastId || 0) + 1);
+  setTimeout(() => { if (S.toastId !== id) return; const el = document.getElementById("toast"); if (el) el.classList.add("out");
+    setTimeout(() => { if (S.toastId === id) { S.toast = ""; document.getElementById("toast")?.remove(); } }, 220); }, 3600);
+}
+function tickRing() {
+  const left = 30 - (Math.floor(Date.now() / 1000) % 30);
+  const txt = document.getElementById("freshTxt");
+  ["ringBar", "phoneRing"].forEach(id => document.getElementById(id)?.setAttribute("stroke-dashoffset", String(50.27 * (1 - left / 30))));
+  if (txt) txt.textContent = t("newCodeIn", { n: left });
+}
+setInterval(() => { if (S.screen === "totp") tickRing(); }, 1000);
+
+/* ------------------------------------------------------------------ interactions */
+document.addEventListener("click", e => {
+  const el = e.target.closest("[data-act],[data-dataset],[data-set],[data-go],[data-unit],[data-viewing],[data-day],[data-retake],[data-adjust],[data-del],[data-mv],#capture,#capture2,#finish,#paySave,#handover,#outcome,#scrim,[data-hand],[data-out],#applyAdj,#closeSheet");
+  if (!el) return;
+  const d = el.dataset; const hadSheet = !!S.sheet;
+  if (d.act) { const r = ACTS[d.act]?.(d.arg, el, e); if (r === false) return; }
+  else if (d.dataset) {   // swap the fixture at the data boundary; persist it in the URL so a reload keeps it
+    S.data = d.dataset; loadData(S.data); S.sheet = null; S.payDone = false; S.scanPages = [];
+    if (!unitById(S.unit)) S.unit = UNITS[0]?.id;
+    if (!VIEWINGS.find(v => v.id === S.viewing)) S.viewing = VIEWINGS[0]?.id;
+    const q = new URLSearchParams(location.search); q.set("data", S.data); history.replaceState(null, "", "?" + q);
+  }
+  else if (el.id === "scrim") { if (e.target !== el) return; S.sheet = null; S.payConfirm = false; }
+  else if (d.set) { S[d.set] = d.val; if (d.set === "role") { S.screen = "home"; S.sheet = null; } }
+  else if (d.go) { S.screen = d.go; S.sheet = null; S.payErr = false; if (d.go !== "payment") S.payDone = false; }
+  else if (d.unit) { S.unit = d.unit; S.screen = "unit"; }
+  else if (d.viewing) { S.viewing = d.viewing; S.screen = "viewing"; }
+  else if (d.day !== undefined) { if (d.day) S.calDay = +d.day; }
+  else if (d.retake !== undefined) { S.scanPages[+d.retake].retaken = true; }
+  else if (d.adjust !== undefined) {
+    S.sheet = `<h4>${t("adjust")} · ${t("pageN", { n: +d.adjust + 1 })}</h4><p class="small t2" style="margin:0 0 8px">${t("adjustHint")}</p>
+      <div class="viewfinder" style="height:260px"><div class="desk"></div><div class="sheet-photo"><i class="h"></i>${"<i></i>".repeat(8)}</div>
+      ${[[19, 12], [77, 9], [80, 82], [25, 86]].map(([x, y]) => `<span class="handle" style="left:${x}%;top:${y}%"></span>`).join("")}</div>
+      <button class="btn primary" id="applyAdj" style="margin-top:12px">${t("apply")}</button>`;
+  }
+  else if (el.id === "applyAdj" || el.id === "closeSheet") { S.sheet = null; S.payConfirm = false; }
+  else if (d.del !== undefined) { S.scanPages.splice(+d.del, 1); }
+  else if (d.mv) { const [i, dir] = d.mv.split(",").map(Number); const j = i + dir; if (j >= 0 && j < S.scanPages.length) [S.scanPages[i], S.scanPages[j]] = [S.scanPages[j], S.scanPages[i]]; }
+  else if (el.id === "capture" || el.id === "capture2") { S.scanPages.push({ f: "doc" }); S.flash = true; }
+  else if (el.id === "finish") { showToast(t("pdfDone", { n: S.scanPages.length })); S.scanPages = []; S.screen = "unit"; unitById(S.unit).agreementV = 2; unitById(S.unit).agreementOn = "16/03/2027"; }
+  else if (el.id === "paySave") {
+    const u = unitById(S.unit); const raw = document.getElementById("amt")?.value ?? String(S.payAmt);
+    const amt = parseFloat(raw.replace(/,/g, "")) || 0;
+    if (!(amt > 0)) { S.payErr = true; }
+    else if (amt > u.rent && !S.payConfirm) {
+      S.payConfirm = true; S.payAmt = amt;
+      S.sheet = `<p style="margin:0 0 12px">${t("payWarn", { x: amt.toLocaleString("en-MY", { minimumFractionDigits: 2 }), y: u.rent.toLocaleString("en-MY", { minimumFractionDigits: 2 }) })}</p>
+        <div class="btns"><button class="btn primary" id="paySave">${t("payConfirm")}</button><button class="btn" id="closeSheet">${t("cancel")}</button></div>`;
+    } else {
+      S.payErr = false; S.payConfirm = false; S.sheet = null; S.saving = true;
+      setTimeout(() => { S.saving = false; const i = focusIdx(u); u.ledger[i] = "paid"; S.justPaid = { u: u.id, i }; S.payDone = true; S.receipt = ""; render(); S.justPaid = null; }, 700);
+    }
+  }
+  else if (el.id === "handover") { S.sheet = `<h4>${t("handoverTitle")}</h4>${Object.entries(PEOPLE).map(([k, n]) => `<button class="row link" data-hand="${k}"><span class="avatar">${n[0]}</span><span class="grow">${n}</span></button>`).join("")}`; }
+  else if (d.hand) { const v = VIEWINGS.find(x => x.id === S.viewing); v.attending = d.hand; S.sheet = null; showToast(t("handoverDone", { a: PEOPLE[v.assigned], b: PEOPLE[v.attending] })); }
+  else if (el.id === "outcome") { S.sheet = `<h4>${t("outcome")}</h4>${["o_interested", "o_not", "o_noshow", "o_converted"].map(o => `<button class="row link" data-out="${o}"><span class="grow">${t(o)}</span></button>`).join("")}`; }
+  else if (d.out) { S.sheet = null; showToast(t("outcomeDone", { o: t(d.out) }) + (d.out === "o_converted" ? " · " + t("suggestReserved") : "")); }
+  else return;
+  closeOrRender(hadSheet);
+});
+// sheets leave the way they came (Emil: exits exist, and are faster than entrances)
+function closeOrRender(hadSheet) {
+  const scrim = document.getElementById("scrim");
+  if (hadSheet && !S.sheet && scrim) { scrim.classList.add("closing"); setTimeout(() => { render(); afterRender(); }, 170); }
+  else { render(); afterRender(); }
+}
+function afterRender() {
+  if (S.flash) { const f = document.getElementById("flash"); f?.classList.add("go"); S.flash = false; }
+}
+
+const pickStatus = (k) => { S.pick = k; };
+const ACTS = {
+  pwtoggle: (_, el) => { const i = document.getElementById("pw"); const show = i.type === "password"; i.type = show ? "text" : "password";
+    el.setAttribute("aria-pressed", String(show)); el.setAttribute("aria-label", t(show ? "hidePw" : "showPw"));
+    el.querySelector(".pw-show").hidden = show; el.querySelector(".pw-hide").hidden = !show; i.focus(); return false; },
+  forgot: () => { showToast(t("forgot") + " · " + S.email); },
+  verify: () => submitCode(),
+  recovery: () => { S.recovery = !S.recovery; S.otpErr = false; },
+  otheracct: () => { S.screen = "login"; S.pw = ""; S.loginErr = ""; S.otpErr = false; S.recovery = false; },
+  logout: () => { S.screen = "login"; S.pw = ""; S.loginErr = ""; S.fieldErr = {}; S.busy = false; },
+  cell: (arg) => { const [u, i] = arg.split(":"); S.cellSel = S.cellSel && S.cellSel.u === u && S.cellSel.i === +i ? null : { u, i: +i }; },
+  reveal: () => { if (!isAdmin()) return false; S.revealed[S.unit] = !S.revealed[S.unit]; },
+  status: () => { const u = unitById(S.unit); S.pick = u.status; openStatusSheet(); },
+  pickstatus: (arg) => { S.pick = arg; openStatusSheet(); },
+  savestatus: () => { const u = unitById(S.unit); const auto = S.pick === "auto";
+    u.status = auto ? (u.ledger ? "occupied" : "vacant") : S.pick; S.sheet = null; showToast(t("statusDone", { s: t("st_" + u.status) })); },
+  openpdf: () => { if (!isAdmin()) return false; const u = unitById(S.unit);
+    S.sheet = `<h4>${t("agreement")} · ${u.renter}</h4><p class="small t2" style="margin:0 0 12px">${t("versionOn", { n: u.agreementV, d: u.agreementOn })} · ${t("pages", { n: 6 })}</p>
+      <div style="display:flex;justify-content:center;padding:8px 0 16px">${paper("lg", 16)}</div>
+      <div class="btns"><button class="btn primary" data-act="download">${ic("download")}${t("downloadPdf")}</button><button class="btn" id="closeSheet">${t("cancel")}</button></div>`; },
+  download: () => { S.sheet = null; showToast(t("downloadDone")); },
+  upload: () => { if (isAdmin()) document.getElementById("pdfPick").click(); return false; },
+  addphoto: () => { document.getElementById("imgPick").click(); return false; },
+  rmreceipt: () => { S.receipt = ""; },
+  savetenancy: () => { S.screen = "unit"; showToast(t("tenancySaved")); },
+  clearfilters: () => { S.fProp = ""; S.fStatus = ""; },
+  addunit: (arg) => { S.addErr = false; S.auProp = arg || S.fProp || ""; openAddUnit(); },
+  addproperty: () => { S.apErr = {}; S.apDraft = {}; openAddProperty(); },
+  saveproperty: () => { const v = id => document.getElementById(id).value.trim();
+    const d = S.apDraft = { name: v("apName"), address: v("apAddr"), postcode: v("apPost"), city: v("apCity"), state: v("apState") };
+    S.apErr = { name: !d.name ? "propNameErr" : propNames().concat(EXTRA_PROPS.map(x => x.name)).some(n => n.toLowerCase() === d.name.toLowerCase()) ? "propExists" : "",
+                address: !d.address ? "addressErr" : "", postcode: d.postcode && !/^[0-9]{5}$/.test(d.postcode) ? "postcodeErr" : "" };
+    if (Object.values(S.apErr).some(Boolean)) { openAddProperty(); return; }
+    EXTRA_PROPS.push(d); S.sheet = null; S.fProp = d.name; S.fStatus = ""; showToast(t("propAdded", { p: d.name })); },
+  saveunit: () => { const no = document.getElementById("auNo").value.trim(); const prop = document.getElementById("auProp").value;
+    if (!no) { S.addErr = true; openAddUnit(); return; }
+    UNITS.push({ id: "n" + Date.now(), prop, no, status: "vacant", agents: [], bd: 0, ba: 1, sq: "—" }); S.sheet = null; S.fProp = ""; S.fStatus = ""; showToast(t("unitAdded", { u: no })); },
+  calview: (arg) => { S.calView = arg; },
+  vmine: (arg) => { S.vMine = arg === "1"; },
+  saveviewing: () => { const name = document.getElementById("nvName").value.trim(), phone = document.getElementById("nvPhone").value.trim();
+    if (!name || !phone) { S.nvErr = true; return; }
+    const when = document.getElementById("nvWhen").value; const [dt, tm] = when.split("T"); const [y, m, dd] = dt.split("-");
+    VIEWINGS.push({ id: "v" + Date.now(), unit: document.getElementById("nvUnit").value, day: `${dd}/${m}/${y}`, time: tm, dur: +document.getElementById("nvDur").value,
+      assigned: me(), attending: document.getElementById("nvAttend").value, prospect: name, phone });
+    S.nvErr = false; S.screen = "viewings"; showToast(t("viewingBooked", { d: `${dd}/${m}/${y} ${tm}` })); },
+  notif: (arg) => { S.read[arg] = true; const [, , [screen, id]] = NOTIFS.find(n => n[0] === arg);
+    if (screen === "unit" && unitById(id)) { S.unit = id; S.screen = "unit"; } else if (screen === "viewing" && VIEWINGS.find(v => v.id === id)) { S.viewing = id; S.screen = "viewing"; } },
+  readall: () => { NOTIFS.forEach(([k]) => S.read[k] = true); },
+  sessions: (arg) => { S.sheet = `<h4>${arg} · ${t("sessions")}</h4>${[["iPhone 15 · Safari", "16/03/2027 08:58"], ["Windows · Edge", "15/03/2027 18:12"]].map(([dv, when], i) =>
+      `<div class="row" style="padding:8px 0"><span class="t3">${ic(i ? "monitor" : "smartphone")}</span><div class="grow"><div class="l1">${dv}</div><div class="l2 mono">${when}</div></div><button class="btn" data-act="revoke" data-arg="${dv}">${t("revoke")}</button></div>`).join("")}`; },
+  revoke: (arg) => { S.sheet = null; showToast(t("revoked", { d: arg })); },
+  savesettings: () => { showToast(t("settingsSaved")); },
+  walink: () => { S.sheet = `<h4>${t("waLink")}</h4><p class="small t2" style="margin:0 0 12px">${t("waSteps")}</p>
+      <div style="display:grid;place-items:center;padding:8px 0 16px"><div class="slot" style="width:180px;aspect-ratio:1">${ic("qr-code")}</div></div>
+      <button class="btn" id="closeSheet">${t("cancel")}</button>`; },
+};
+function openStatusSheet() {
+  const u = unitById(S.unit); const implied = u.ledger ? "occupied" : "vacant";
+  const opts = [["auto", t("statusAuto", { s: t("st_" + implied) })], ["reserved", t("st_reserved")], ["notice_given", t("st_notice_given")], ["unavailable", t("st_unavailable")]];
+  S.sheet = `<h4>${t("statusTitle")} · ${u.no}</h4>${opts.map(([k, l]) => `<button class="choice ${S.pick === k || (k === "auto" && S.pick === implied) ? "on" : ""}" data-act="pickstatus" data-arg="${k}" role="radio" aria-checked="${S.pick === k}"><span class="radio"></span><span>${l}</span></button>`).join("")}
+    <label class="field" style="margin-top:12px">${t("reason")} <input placeholder="${t("optional")}"></label>
+    <div class="btns" style="margin-top:12px"><button class="btn primary" data-act="savestatus">${t("save")}</button><button class="btn" id="closeSheet">${t("cancel")}</button></div>`;
+}
+function openAddUnit() {
+  const props = propNames();
+  if (!props.length) { S.sheet = `<h4>${t("addUnit")}</h4><p class="small t2" style="margin:0 0 12px">${t("needPropFirst")}</p>
+    <div class="btns"><button class="btn primary" data-act="addproperty">${ic("building-2")}${t("addProperty")}</button><button class="btn" id="closeSheet">${t("cancel")}</button></div>`; return; }
+  S.sheet = `<h4>${t("addUnit")}</h4><div class="stack" style="gap:12px">
+    <label class="field">${t("property")}<select id="auProp">${props.map(p => `<option ${S.auProp === p ? "selected" : ""}>${p}</option>`).join("")}</select></label>
+    <label class="field ${S.addErr ? "err" : ""}">${t("unitNo")}<input id="auNo" class="mono" placeholder="B-12-3">${S.addErr ? `<span class="errmsg">${t("unitNoErr")}</span>` : ""}</label>
+    <div class="btns"><button class="btn primary" data-act="saveunit">${t("save")}</button><button class="btn" id="closeSheet">${t("cancel")}</button></div></div>`;
+}
+function openAddProperty() {
+  const d = S.apDraft || {}, e = S.apErr || {};
+  const f = (id, key, label, extra = "") => `<label class="field ${e[key] ? "err" : ""}">${label}<input id="${id}" value="${d[key] || ""}" ${extra}>${e[key] ? `<span class="errmsg">${t(e[key])}</span>` : ""}</label>`;
+  S.sheet = `<h4>${t("addProperty")}</h4><div class="stack" style="gap:12px">
+    ${f("apName", "name", t("propName"), 'placeholder="Residensi Aman"')}
+    ${f("apAddr", "address", t("address"), 'placeholder="Jalan Bukit Bintang, Bukit Bintang"')}
+    <div class="grid2">${f("apPost", "postcode", t("postcode") + ` <span class="t3">· ${t("optional")}</span>`, 'class="mono" inputmode="numeric" maxlength="5" placeholder="55100"')}
+      ${f("apCity", "city", t("city") + ` <span class="t3">· ${t("optional")}</span>`, 'placeholder="Kuala Lumpur"')}</div>
+    <label class="field">${t("stateMy")}<select id="apState">${MY_STATES.map(x => `<option ${(d.state || "W.P. Kuala Lumpur") === x ? "selected" : ""}>${x}</option>`).join("")}</select></label>
+    <div class="btns"><button class="btn primary" data-act="saveproperty">${t("save")}</button><button class="btn" id="closeSheet">${t("cancel")}</button></div></div>`;
+}
+
+/* login + 2FA behaviour */
+function submitLogin() {
+  S.email = document.getElementById("email").value.trim(); S.pw = document.getElementById("pw").value;
+  S.fieldErr = { email: !S.email, pw: !S.pw }; S.loginErr = "";
+  if (S.fieldErr.email || S.fieldErr.pw) { render(); return; }
+  S.busy = true; render();
+  setTimeout(() => { S.busy = false;
+    if (S.pw === "wrong") { S.loginErr = t("badLogin"); S.pw = ""; render(); document.getElementById("pw")?.focus(); }
+    else { S.screen = "totp"; S.otpErr = false; S.recovery = false; render(); } }, 650);
+}
+function submitCode() {
+  const code = S.recovery ? (document.getElementById("recov")?.value || "").trim() : [...document.querySelectorAll("#otp input")].map(i => i.value).join("");
+  S.trust = !!document.getElementById("trust")?.checked;
+  if (!S.recovery && code.length < 6) { document.querySelector("#otp input:placeholder-shown, #otp input[value='']")?.focus(); return false; }
+  S.busy = true; S.otpErr = false; render();
+  setTimeout(() => { S.busy = false;
+    if (code === "000000" || (S.recovery && !code)) { S.otpErr = true; render(); const row = document.getElementById("otp"); if (row) { row.classList.add("shake"); } }
+    else { S.screen = "home"; S.booted = false; render(); } }, 650);
+  return false;
+}
+document.addEventListener("submit", e => { if (e.target.id === "loginForm") { e.preventDefault(); submitLogin(); } });
+document.addEventListener("keydown", e => {
+  if (e.target.id === "pw" || e.target.id === "email") { const on = e.getModifierState && e.getModifierState("CapsLock"); document.getElementById("caps")?.classList.toggle("on", !!on); }
+  const box = e.target.closest?.("#otp input"); if (!box) return;
+  const all = [...document.querySelectorAll("#otp input")], i = all.indexOf(box);
+  if (e.key === "Backspace" && !box.value && i > 0) { all[i - 1].value = ""; all[i - 1].classList.remove("filled"); all[i - 1].focus(); e.preventDefault(); }
+  if (e.key === "ArrowLeft" && i > 0) all[i - 1].focus();
+  if (e.key === "ArrowRight" && i < 5) all[i + 1].focus();
+  if (e.key === "Enter") submitCode();
+});
+document.addEventListener("input", e => {
+  if (e.target.id === "email") S.email = e.target.value;
+  if (e.target.id === "pw") S.pw = e.target.value;
+  if (e.target.id === "q") { S.q = e.target.value; S.focus = "q"; render(); }
+  const box = e.target.closest?.("#otp input"); if (!box) return;
+  const all = [...document.querySelectorAll("#otp input")], i = all.indexOf(box);
+  const digits = box.value.replace(/\D/g, "");
+  if (digits.length > 1) { digits.slice(0, 6 - i).split("").forEach((c, k) => { all[i + k].value = c; all[i + k].classList.add("filled"); }); }
+  else { box.value = digits; box.classList.toggle("filled", !!digits); }
+  document.getElementById("otp")?.classList.remove("err", "shake");
+  const next = all.find(x => !x.value); if (next && digits) next.focus();
+  if (all.every(x => x.value)) submitCode();
+});
+document.addEventListener("paste", e => {
+  const box = e.target.closest?.("#otp input"); if (!box) return;
+  const digits = (e.clipboardData.getData("text") || "").replace(/\D/g, "").slice(0, 6); if (!digits) return;
+  e.preventDefault(); const all = [...document.querySelectorAll("#otp input")];
+  digits.split("").forEach((c, k) => { if (all[k]) { all[k].value = c; all[k].classList.add("filled"); } });
+  if (digits.length === 6) submitCode(); else all[digits.length]?.focus();
+});
+document.addEventListener("change", e => {
+  if (e.target.id === "jump") { S.screen = e.target.value; S.sheet = null; render(); }
+  if (e.target.id === "profLang") { S.lang = e.target.value; render(); }
+  if (e.target.id === "fProp") { S.fProp = e.target.value; render(); }
+  if (e.target.id === "fStatus") { S.fStatus = e.target.value; render(); }
+  if (e.target.id === "pdfPick" && e.target.files[0]) { const u = unitById(S.unit); if (u) { u.agreementV = (u.agreementV || 0) + 1; u.agreementOn = "16/03/2027"; showToast(t("uploadDone", { f: e.target.files[0].name, n: u.agreementV })); } e.target.value = ""; render(); }
+  if (e.target.id === "imgPick" && e.target.files[0]) { S.receipt = e.target.files[0].name; e.target.value = ""; showToast(t("receiptAdded")); render(); }
+  if (e.target.dataset.filter !== undefined) S.scanPages[+e.target.dataset.filter].f = e.target.value;
+  if (e.target.id === "tStart" || e.target.id === "tMonths") { S.tStart = document.getElementById("tStart").value; S.tMonths = +document.getElementById("tMonths").value || 1; render(); }
+});
+render();
+</script>
+</body>
+</html>

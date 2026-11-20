@@ -1,0 +1,211 @@
+# API Design — UnitKeeper
+
+| Field | Value |
+|---|---|
+| Document | API Specification (SDLC Phase 3 — Design) |
+| Version | 1.0 — Approved 2026-11-21 (milestone M3) |
+| Date | 2026-11-20 |
+| Machine-readable sample | [openapi.yaml](openapi.yaml) (core endpoints, OpenAPI 3.1) |
+| Related | [Architecture](architecture.md) · [Database](database.md) · [Security Design](security-design.md) |
+
+> **What a full-stack developer does here:** the API is the **contract** between the frontend and the
+> backend. Designing it before coding means the React screens and the Fastify routes can be built
+> against the same agreed shapes — and the permission rules from the SRS get attached to every single
+> endpoint, in writing, before anyone can forget one. (Full phase guide: Project Plan §7.1.)
+
+In Phase 4 the full OpenAPI document is **generated** from the Zod schemas in `packages/shared`
+(ADR-003), so it can never fall out of date with the code. `openapi.yaml` here hand-writes the core
+endpoints to fix the conventions and teach the format.
+
+---
+
+## 1. Conventions
+
+| Topic | Rule |
+|---|---|
+| Base URL | `https://unitkeeper.<tailnet>.ts.net/api/v1` |
+| Format | JSON (`application/json`), UTF-8. Uploads use `multipart/form-data`. |
+| Naming | Plural nouns for collections (`/units`), kebab-case paths, camelCase JSON fields |
+| IDs | UUIDv7 strings |
+| Money | Integer **sen**: `{"amountSen": 180000}` = RM 1,800.00 |
+| Dates | Calendar dates `YYYY-MM-DD`; moments ISO-8601 with offset (`2027-03-20T14:00:00+08:00`). Display format (`DD/MM/YYYY`) is the client's job. |
+| Auth | Session cookie `uk_session` (HttpOnly, Secure, SameSite=Lax). Writes also need header `X-CSRF-Token`. |
+| Pagination | Cursor based: `?limit=50&cursor=<opaque>` → `{ "items": [...], "nextCursor": "…" \| null }`. Max limit 100. |
+| Filtering / sorting | Query params, e.g. `/units?propertyId=…&status=vacant&sort=unitNumber` |
+| Partial update | `PATCH` with only changed fields |
+| Idempotent creates | Optional `Idempotency-Key` header on `POST /payments` and uploads — a phone retrying on a bad connection never creates two payments |
+| Language | Server returns **message keys**, not sentences; the client translates. Emails use the user's stored language. |
+| Versioning | `/api/v1`; breaking changes → `/api/v2` |
+
+### 1.1 Error format
+
+```json
+{
+  "error": {
+    "code": "TENANCY_OVERLAP",
+    "message": "errors.tenancy.overlap",
+    "details": { "conflictingTenancyId": "0193…", "from": "2027-01-15", "to": "2028-01-14" }
+  }
+}
+```
+
+| HTTP | When | Example codes |
+|---|---|---|
+| 400 | Request fails Zod validation | `VALIDATION_FAILED` (with per-field `details`) |
+| 401 | Not logged in / session expired | `UNAUTHENTICATED`, `SESSION_EXPIRED` |
+| 403 | Logged in but CSRF missing, 2FA not enrolled, account locked | `CSRF_INVALID`, `TOTP_REQUIRED`, `ACCOUNT_LOCKED` |
+| 404 | Not found **or not allowed** (never reveal existence — FR-ACL-004) | `NOT_FOUND` |
+| 409 | Business rule conflict | `TENANCY_OVERLAP`, `UNIT_UNAVAILABLE`, `AMENDMENT_HAS_PAYMENTS`, `LAST_ADMIN` |
+| 413 | File too large | `FILE_TOO_LARGE` |
+| 415 | File type not allowed (magic bytes) | `FILE_TYPE_REJECTED` |
+| 422 | Valid but needs confirmation | `PAYMENT_EXCEEDS_REMAINING` (resend with `"confirm": true`) |
+| 429 | Rate limited | `TOO_MANY_ATTEMPTS` |
+
+Warnings that should not block (overlapping viewing, duplicate renter) come back in a successful
+response as `"warnings": [{ "code": "VIEWING_OVERLAP", … }]`.
+
+## 2. Endpoint catalogue
+
+Roles: **A** = Admin · **G** = Agent on assigned units · **S** = substitute (that viewing, that day) ·
+**Any** = any logged-in user · **Public** = no session (token-protected).
+
+### 2.1 Auth and profile
+
+| Method | Path | Who | Purpose | Requirements |
+|---|---|---|---|---|
+| POST | `/auth/invitations/{token}/accept` | Public | Set password → returns TOTP enrolment QR | FR-AUTH-002/003 |
+| POST | `/auth/totp/enrol` | Public (enrolment session) | Confirm first TOTP code → returns 10 recovery codes | FR-AUTH-004 |
+| POST | `/auth/login` | Public | Email + password → `totpRequired` or session (trusted device) | FR-AUTH-004/005/007 |
+| POST | `/auth/login/totp` | Public (pending login) | TOTP or recovery code, `trustDevice` flag → session | FR-AUTH-004/007 |
+| POST | `/auth/logout` | Any | End current session | — |
+| POST | `/auth/password-reset` | Public | Request reset email (always 202, never reveals if email exists) | FR-AUTH-008 |
+| POST | `/auth/password-reset/{token}` | Public | Set new password | FR-AUTH-008 |
+| GET | `/me` | Any | Profile, role, language, permissions summary | FR-AUTH-015 |
+| PATCH | `/me` | Any | Display name, phone, language, WhatsApp opt-in/number | FR-AUTH-014/015, FR-NOT-011 |
+
+### 2.2 Users and sessions (Admin)
+
+| Method | Path | Who | Purpose | Requirements |
+|---|---|---|---|---|
+| GET | `/users` | A | List users | — |
+| POST | `/users/invitations` | A | Invite email + role | FR-AUTH-001 |
+| PATCH | `/users/{id}` | A | Change role (last-admin guard) | FR-AUTH-012 |
+| POST | `/users/{id}/deactivate` | A | Deactivate; ends sessions; unassigns units; flags viewings | FR-AUTH-010/011 |
+| POST | `/users/{id}/reactivate` | A | Reactivate | — |
+| POST | `/users/{id}/reset-totp` | A | Force 2FA re-enrolment | FR-AUTH-013 |
+| GET | `/users/{id}/sessions` | A | Active sessions | FR-AUTH-009 |
+| DELETE | `/sessions/{id}` | A | Revoke a session | FR-AUTH-009 |
+
+### 2.3 Properties, units, assignments
+
+| Method | Path | Who | Purpose | Requirements |
+|---|---|---|---|---|
+| GET | `/properties` | A, G (only properties containing their units) | List | FR-PROP-001 |
+| POST / PATCH | `/properties`, `/properties/{id}` | A | Create / edit | FR-PROP-001 |
+| POST | `/properties/{id}/assign-all` | A | Assign an agent to all current units | FR-PROP-006 |
+| GET | `/units` | A, G | List with filters `propertyId`, `status`, `agentId`, `needsAssignment` | FR-PROP-007/009 |
+| POST | `/units` | A | Create | FR-PROP-002 |
+| GET | `/units/{id}` | A, G, S (limited fields) | Unit page bundle: details, status, current tenancy summary, agreement link, photo sets, this month's rent, upcoming viewings | FR-PROP-008 |
+| PATCH | `/units/{id}` | A, G | Edit details | FR-PROP-002 |
+| POST | `/units/{id}/status` | A, G | Manual status change + reason | FR-PROP-005 |
+| GET | `/units/{id}/status-history` | A, G | Status history | FR-PROP-005 |
+| PUT / DELETE | `/units/{id}/assignments/{userId}` | A | Assign / unassign agent | FR-PROP-006 |
+
+### 2.4 Renters
+
+| Method | Path | Who | Purpose | Requirements |
+|---|---|---|---|---|
+| GET | `/renters` | A, G | List (ID masked) | FR-RNT-004 |
+| POST | `/renters` | A, G | Create; returns `warnings` for duplicate phone/ID | FR-RNT-001–003 |
+| GET | `/renters/{id}` | A, G | Detail + tenancy history (scoped) — ID still masked | FR-RNT-005, FR-ACL-002 |
+| POST | `/renters/{id}/reveal-id` | A | Returns full ID number; audit-logged | FR-RNT-004, FR-ACL-006 |
+| PATCH | `/renters/{id}` | A, G | Edit | FR-RNT-001 |
+| POST | `/renters/{id}/archive` · `/unarchive` | A | Archive / restore | FR-RET-002 |
+| POST | `/renters/{id}/purge` | A | Body `{ "confirmName": "…" }` | FR-RET-003 |
+
+### 2.5 Tenancies, rent, payments, deposits
+
+| Method | Path | Who | Purpose | Requirements |
+|---|---|---|---|---|
+| POST | `/tenancies/preview` | A, G | Dry run: returns end date + rent periods without saving (powers the form preview) | FR-TEN-002, FR-RENT-002 |
+| POST | `/tenancies` | A, G | Create (incl. `paidUpTo` for migration) → generates periods | FR-TEN-001–005 |
+| GET | `/tenancies/{id}` | A, G | Detail incl. status, periods with status, deposits, photo sets; agreements for Admins only | FR-TEN-004, FR-ACL-006 |
+| PATCH | `/tenancies/{id}` | A, G | Edit notes/occupants (dates locked once payments exist) | FR-TEN-001 |
+| POST | `/tenancies/{id}/close` | A, G | `{ moveOutDate }` → cancels later periods, updates unit | FR-TEN-006 |
+| POST | `/tenancies/{id}/renew` | A, G | New linked tenancy | FR-TEN-008 |
+| POST | `/tenancies/{id}/amendments` | A, G | `{ effectivePeriodNo, monthlyRentSen }` | FR-TEN-009 |
+| GET | `/rent-periods?status=overdue&dueFrom=&dueTo=` | A, G | Cross-unit rent lists for dashboard | FR-RENT-005/007 |
+| POST | `/rent-periods/{id}/payments` | A, G | Record payment (multipart if receipt) | FR-RENT-003/004, FR-DOC-014 |
+| POST | `/payments/{id}/void` | A, G | `{ reason }` | FR-RENT-006 |
+| POST / PATCH | `/tenancies/{id}/deposits`, `/deposits/{id}` | A, G | Deposit entries (no totals returned) | FR-TEN-010 |
+
+### 2.6 Documents and photos
+
+| Method | Path | Who | Purpose | Requirements |
+|---|---|---|---|---|
+| POST | `/tenancies/{id}/agreements` | A | Upload PDF (`source=upload\|scan`) → next version | FR-DOC-001/002/009 |
+| GET | `/tenancies/{id}/agreements` | A | Version list | FR-DOC-001, FR-ACL-006 |
+| GET | `/files/{id}` | A (agreements); A, G (photos, receipts); S (unit photos only) | Stream file after permission check; agreements audit-logged | FR-DOC-003, FR-ACL-006 |
+| GET | `/files/{id}/thumb` | same as above | Thumbnail | FR-DOC-012 |
+| POST | `/tenancies/{id}/photo-sets/{kind}/photos` | A, G | Upload condition photos (`kind` = `move-in`\|`move-out`) | FR-DOC-011/012 |
+| POST | `/units/{id}/photos` | A, G | Upload unit photos | FR-DOC-013 |
+| PATCH / DELETE | `/photos/{id}` | A, G | Caption, order / remove | FR-DOC-011 |
+
+### 2.7 Viewings and calendar
+
+| Method | Path | Who | Purpose | Requirements |
+|---|---|---|---|---|
+| GET | `/viewings?unitId=&userId=&date=` | A, G (own) | List | FR-VIEW-011 |
+| POST | `/viewings` | A, G (assigned unit) | Create with prospect (new or existing) → `warnings` | FR-VIEW-001–004/008/009 |
+| GET | `/viewings/{id}` | A, G, S | Detail (S: unit basics, unit photos, prospect contact) | FR-ACL-003 |
+| PATCH | `/viewings/{id}` | A, G | Reschedule, duration, notes | FR-VIEW-001 |
+| POST | `/viewings/{id}/handover` | A, assigned person | `{ attendingUserId }` | FR-VIEW-006/007 |
+| POST | `/viewings/{id}/outcome` | A, G, S | `{ status }`; `converted` → `suggestUnitStatus: reserved` | FR-VIEW-005 |
+| POST | `/viewings/{id}/duplicate` | A, G | `{ unitId }` → follows the original | FR-VIEW-010 |
+| GET | `/calendar?from=&to=&types=&agentId=&propertyId=` | A (all), G (own) | Events: rent due/overdue, renewal, viewing (with assigned/attending names + role labels) | FR-CAL-001–006 |
+
+### 2.8 Search, dashboard, notifications, settings, audit, health
+
+| Method | Path | Who | Purpose | Requirements |
+|---|---|---|---|---|
+| GET | `/search?q=` | A, G (scoped) | Grouped results: units, renters, prospects | FR-SRCH-001/002 |
+| GET | `/dashboard` | A, G | Role-specific dashboard bundle | FR-DASH-001/002 |
+| GET | `/notifications?unread=true` | Any | In-app list | FR-NOT-014 |
+| POST | `/notifications/{id}/read` · `/notifications/read-all` | Any | Mark read | FR-NOT-014 |
+| GET / PATCH | `/settings` | A | Run time, lead times, retention years | FR-SET-001/002 |
+| POST | `/settings/whatsapp/link` | A | Start linking → returns QR (refreshes) | FR-NOT-010 |
+| DELETE | `/settings/whatsapp/link` | A | Unlink | FR-NOT-010 |
+| GET | `/audit?from=&to=&userId=&action=&entityId=` | A | Audit log (read-only — no write endpoints exist) | FR-AUD-004 |
+| GET | `/retention/prompts` | A | Renters past retention period | FR-RET-001 |
+| GET | `/health` | A | Last run, last backup, disk, WhatsApp, delivery problems | NFR-OPS-002 |
+
+## 3. Example: record a payment
+
+```http
+POST /api/v1/rent-periods/0193a1c2-…/payments
+Cookie: uk_session=…
+X-CSRF-Token: …
+Idempotency-Key: 6f1e…        (phone generates once per form submit)
+Content-Type: application/json
+
+{ "amountSen": 180000, "paidOn": "2027-03-16", "method": "duitnow_qr", "reference": "DN8812" }
+```
+
+```http
+201 Created
+{
+  "payment": { "id": "0193a1d0-…", "amountSen": 180000, "paidOn": "2027-03-16", "method": "duitnow_qr" },
+  "rentPeriod": { "id": "0193a1c2-…", "dueDate": "2027-03-15", "amountSen": 180000,
+                  "paidSen": 180000, "status": "paid", "daysOverdue": 0 }
+}
+```
+
+Server steps: session → CSRF → Zod (`PaymentCreate`) → load period → `can(user, "payment:create", period)`
+(scope: unit assigned?) → reject future `paidOn` (MYT) → if `amountSen` > remaining and no `confirm` → 422
+→ `BEGIN` → insert payment → insert audit → `COMMIT` → return recomputed status.
+
+## 4. Approval
+
+| Role | Name | Decision | Date |
+|---|---|---|---|
+| Project Owner / Sponsor | jcng1026 | ☑ Approved | 2026-11-21 |

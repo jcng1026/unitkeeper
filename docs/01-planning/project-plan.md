@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Document | Project Plan (SDLC Phase 1 — Planning) |
-| Version | 1.1 — Approved (baseline v1.0 approved 2026-11-20) |
+| Version | 1.3 — Approved (baseline v1.0 approved 2026-11-20) |
 | Date | 2026-11-20 |
 | Project owner / sole developer | Project Owner ("Owner") |
 | Companion documents | [Feasibility Study](feasibility-study.md) · [Change Log](../change-log.md) |
@@ -15,6 +15,8 @@
 | 0.1 | 2026-11-20 | First draft | — |
 | 1.0 | 2026-11-20 | Approved by Owner; app named **UnitKeeper** (editorial) | M1 |
 | 1.1 | 2026-11-20 | Agreement scanner added (Should); CSV export moved to next release; privacy-notice feature dropped; phase guide added (§7.1) | CR-001, CR-002, EC-001 |
+| 1.2 | 2026-11-20 | Substitute access lasts until the viewing ends if that is after 23:59 (BR-08) | CR-003 |
+| 1.3 | 2026-11-21 | Agreements and full ID numbers become Admin-only (§5.2) | CR-004 |
 
 > **Study note:** what a full-stack developer actually does in each SDLC phase — including this one — is
 > described in the **Phase guide (§7.1)**. Re-read the relevant entry at the start of every phase.
@@ -112,7 +114,8 @@ multi-company (multi-tenant SaaS) support.
 |---|---|---|---|
 | Manage users, assignments, settings | ✅ | ❌ | ❌ |
 | View/edit properties & units | ✅ all | ✅ assigned only | View unit details + photos only |
-| View/edit renters, tenancies, agreements | ✅ all | ✅ assigned only | ❌ |
+| View/edit renters and tenancies | ✅ all | ✅ assigned only | ❌ |
+| Agreements (upload, scan, view, download) and full ID numbers | ✅ | ❌ (CR-004) | ❌ |
 | Record payments, deposits | ✅ | ✅ assigned only | ❌ |
 | Create/edit viewings | ✅ | ✅ assigned only | View that viewing + prospect contact |
 | Delete (soft delete) / archive / purge | ✅ | ❌ | ❌ |
@@ -132,7 +135,7 @@ Agents are assigned **per unit**, with an "assign all units in this property" sh
 | BR-05 | Rent reminders go to the **assigned agent(s)**; Admin receives **one daily digest**. |
 | BR-06 | Viewing scenarios: (1) Admin brings the prospect; (2) assigned/originating Agent attends; (3) assigned Agent cannot attend and someone else (any Agent or Admin) attends instead. |
 | BR-07 | A viewing shows **both** names: assigned person in **red**, attending person in **blue**, each with a text label ("Assigned" / "Attending") for colour-blind users. |
-| BR-08 | Substitute attendee gets temporary, read-only access to that viewing's unit details, photos and prospect contact, until end of the viewing day. No agreements or current renter data. Both people are notified. |
+| BR-08 | Substitute attendee gets temporary, read-only access to that viewing's unit details, photos and prospect contact, until the viewing ends or 23:59 on the viewing day, whichever is later (CR-003). No agreements or current renter data. Both people are notified. |
 | BR-09 | Deposits (security, utility, booking, other) are entered manually with a note. The system performs **no** deposit calculation. |
 | BR-10 | Move-in and move-out photo sets are both **optional**. |
 | BR-11 | Retention: ended tenancies and renter data kept 7 years after tenancy end, then Admin is prompted to archive or purge. Admin may archive or purge manually at any time. |

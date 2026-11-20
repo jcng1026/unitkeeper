@@ -1,0 +1,416 @@
+openapi: 3.1.0
+info:
+  title: UnitKeeper API
+  version: 0.1.0-design
+  summary: Core endpoints, hand-written in Phase 3 to fix conventions.
+  description: |
+    The complete specification is generated from the Zod schemas in packages/shared during Phase 4.
+    Money is integer sen. Calendar dates are YYYY-MM-DD in Malaysia time (Asia/Kuala_Lumpur).
+    A request for a record the caller may not access returns 404, never 403 (FR-ACL-004).
+servers:
+  - url: https://unitkeeper.example-tailnet.ts.net/api/v1
+    description: Production (private network only)
+  - url: http://localhost:5173/api/v1
+    description: Local development
+
+security:
+  - session: []
+
+tags:
+  - name: auth
+  - name: units
+  - name: tenancies
+  - name: rent
+  - name: viewings
+
+paths:
+  /auth/login:
+    post:
+      tags: [auth]
+      summary: Step 1 of login — email and password (FR-AUTH-004/005/007)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, minLength: 12 }
+      responses:
+        '200':
+          description: Password correct. Either a TOTP code is required, or a trusted device skipped it.
+          headers:
+            Set-Cookie:
+              description: uk_pending (short-lived) when totpRequired, otherwise uk_session.
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [totpRequired]
+                properties:
+                  totpRequired: { type: boolean }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/TooManyAttempts' }
+
+  /auth/login/totp:
+    post:
+      tags: [auth]
+      summary: Step 2 of login — TOTP or recovery code (FR-AUTH-004/007)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                code: { type: string, pattern: '^[0-9]{6}$' }
+                recoveryCode: { type: string }
+                trustDevice: { type: boolean, default: false }
+              oneOf:
+                - required: [code]
+                - required: [recoveryCode]
+      responses:
+        '200':
+          description: Logged in. Sets uk_session (and uk_trusted if trustDevice).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Me' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '429': { $ref: '#/components/responses/TooManyAttempts' }
+
+  /units:
+    get:
+      tags: [units]
+      summary: List units visible to the caller (FR-PROP-009, FR-ACL-001)
+      parameters:
+        - { name: propertyId, in: query, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/UnitStatus' } }
+        - { name: agentId, in: query, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: needsAssignment, in: query, schema: { type: boolean } }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Page of units
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/UnitSummary' }
+                  nextCursor: { type: [string, 'null'] }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+
+  /units/{unitId}:
+    get:
+      tags: [units]
+      summary: Unit page bundle (FR-PROP-008). Substitutes receive only basics, unit photos and their viewing.
+      parameters:
+        - { name: unitId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '200':
+          description: Unit detail
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UnitDetail' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /tenancies/preview:
+    post:
+      tags: [tenancies]
+      summary: Dry run — compute end date and rent periods without saving (FR-TEN-002, FR-RENT-002)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TenancyInput' }
+      responses:
+        '200':
+          description: Computed schedule
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [endDate, periods]
+                properties:
+                  endDate: { type: string, format: date }
+                  periods:
+                    type: array
+                    items: { $ref: '#/components/schemas/RentPeriod' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+
+  /tenancies:
+    post:
+      tags: [tenancies]
+      summary: Create a tenancy and generate its rent periods (FR-TEN-001 to -005)
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TenancyInput' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Tenancy' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /rent-periods/{periodId}/payments:
+    post:
+      tags: [rent]
+      summary: Record a payment (FR-RENT-003/004)
+      parameters:
+        - { name: periodId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+        - $ref: '#/components/parameters/CsrfToken'
+        - name: Idempotency-Key
+          in: header
+          description: Same key within 24 h returns the original result instead of creating a second payment.
+          schema: { type: string, maxLength: 64 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PaymentInput' }
+      responses:
+        '201':
+          description: Recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [payment, rentPeriod]
+                properties:
+                  payment: { $ref: '#/components/schemas/Payment' }
+                  rentPeriod: { $ref: '#/components/schemas/RentPeriod' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422':
+          description: Amount exceeds remaining — resend with confirm=true (FR-RENT-004)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /viewings/{viewingId}/handover:
+    post:
+      tags: [viewings]
+      summary: Set the attending person (substitute) — assigned person or Admin only (FR-VIEW-006)
+      parameters:
+        - { name: viewingId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [attendingUserId]
+              properties:
+                attendingUserId: { $ref: '#/components/schemas/Id' }
+      responses:
+        '200':
+          description: Handed over; both people notified
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Viewing' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: uk_session
+
+  parameters:
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+    Cursor:
+      name: cursor
+      in: query
+      schema: { type: string }
+    CsrfToken:
+      name: X-CSRF-Token
+      in: header
+      required: true
+      schema: { type: string }
+
+  responses:
+    ValidationFailed:
+      description: Request body or parameters invalid
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Unauthenticated:
+      description: Not logged in or session expired
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Forbidden:
+      description: CSRF invalid, account locked, or 2FA enrolment required
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    NotFound:
+      description: Does not exist OR caller may not access it (indistinguishable on purpose)
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Conflict:
+      description: Business rule conflict (e.g. TENANCY_OVERLAP, UNIT_UNAVAILABLE)
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    TooManyAttempts:
+      description: Rate limited
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+
+  schemas:
+    Id:
+      type: string
+      format: uuid
+      description: UUIDv7
+    Sen:
+      type: integer
+      minimum: 0
+      description: Amount in sen (RM 1.00 = 100)
+    UnitStatus:
+      type: string
+      enum: [vacant, reserved, occupied, notice_given, unavailable]
+    RentStatus:
+      type: string
+      enum: [upcoming, due, partial, overdue, paid, cancelled]
+    Warning:
+      type: object
+      required: [code]
+      properties:
+        code: { type: string, examples: [VIEWING_OVERLAP, DUPLICATE_RENTER] }
+        details: { type: object }
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string, examples: [TENANCY_OVERLAP] }
+            message: { type: string, description: i18n key, examples: [errors.tenancy.overlap] }
+            details: { type: object }
+    Me:
+      type: object
+      required: [id, displayName, role, language]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        displayName: { type: string }
+        role: { type: string, enum: [admin, agent] }
+        language: { type: string, enum: [en, zh-CN] }
+    UnitSummary:
+      type: object
+      required: [id, propertyId, propertyName, unitNumber, status]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        propertyId: { $ref: '#/components/schemas/Id' }
+        propertyName: { type: string }
+        unitNumber: { type: string }
+        status: { $ref: '#/components/schemas/UnitStatus' }
+        currentRentStatus: { oneOf: [ { $ref: '#/components/schemas/RentStatus' }, { type: 'null' } ] }
+        assignedAgents:
+          type: array
+          items: { type: object, properties: { id: { $ref: '#/components/schemas/Id' }, displayName: { type: string } } }
+    UnitDetail:
+      allOf:
+        - $ref: '#/components/schemas/UnitSummary'
+        - type: object
+          properties:
+            floor: { type: [string, 'null'] }
+            bedrooms: { type: [integer, 'null'] }
+            askingRentSen: { oneOf: [ { $ref: '#/components/schemas/Sen' }, { type: 'null' } ] }
+            currentTenancy: { oneOf: [ { $ref: '#/components/schemas/Tenancy' }, { type: 'null' } ] }
+            accessLevel: { type: string, enum: [full, substitute] }
+    TenancyInput:
+      type: object
+      required: [unitId, renterId, startDate, durationMonths, monthlyRentSen]
+      properties:
+        unitId: { $ref: '#/components/schemas/Id' }
+        renterId: { $ref: '#/components/schemas/Id' }
+        startDate: { type: string, format: date }
+        durationMonths: { type: integer, minimum: 1, maximum: 120 }
+        monthlyRentSen: { type: integer, minimum: 1 }
+        paidUpTo:
+          type: [string, 'null']
+          format: date
+          description: Migration — periods due on or before this date are marked paid (FR-TEN-005)
+        occupantsNote: { type: string }
+        notes: { type: string }
+    Tenancy:
+      type: object
+      required: [id, unitId, renterId, startDate, durationMonths, endDate, status]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        unitId: { $ref: '#/components/schemas/Id' }
+        renterId: { $ref: '#/components/schemas/Id' }
+        startDate: { type: string, format: date }
+        durationMonths: { type: integer }
+        endDate: { type: string, format: date }
+        status: { type: string, enum: [upcoming, active, expired, closed] }
+        moveOutDate: { type: [string, 'null'], format: date }
+        renewedFromId: { oneOf: [ { $ref: '#/components/schemas/Id' }, { type: 'null' } ] }
+    RentPeriod:
+      type: object
+      required: [periodNo, dueDate, amountSen, status]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        periodNo: { type: integer, minimum: 1 }
+        dueDate: { type: string, format: date }
+        amountSen: { $ref: '#/components/schemas/Sen' }
+        paidSen: { $ref: '#/components/schemas/Sen' }
+        status: { $ref: '#/components/schemas/RentStatus' }
+        daysOverdue: { type: integer, minimum: 0 }
+        isMigrated: { type: boolean }
+    PaymentInput:
+      type: object
+      required: [amountSen, paidOn, method]
+      properties:
+        amountSen: { type: integer, minimum: 1 }
+        paidOn: { type: string, format: date, description: Not in the future (MYT) }
+        method: { type: string, enum: [cash, bank_transfer, duitnow_qr, cheque, other] }
+        methodNote: { type: string, description: Required when method = other }
+        reference: { type: string }
+        confirm: { type: boolean, default: false, description: Accept amount above remaining }
+    Payment:
+      type: object
+      required: [id, amountSen, paidOn, method]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        amountSen: { $ref: '#/components/schemas/Sen' }
+        paidOn: { type: string, format: date }
+        method: { type: string }
+        voidedAt: { type: [string, 'null'], format: date-time }
+    Viewing:
+      type: object
+      required: [id, unitId, startsAt, durationMin, assigned, attending, status]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        unitId: { $ref: '#/components/schemas/Id' }
+        startsAt: { type: string, format: date-time }
+        durationMin: { type: integer, minimum: 15, maximum: 240, multipleOf: 15 }
+        assigned:
+          description: Shown in red, labelled "Assigned"
+          type: object
+          properties: { id: { $ref: '#/components/schemas/Id' }, displayName: { type: string } }
+        attending:
+          description: Shown in blue, labelled "Attending"
+          type: object
+          properties: { id: { $ref: '#/components/schemas/Id' }, displayName: { type: string } }
+        status:
+          type: string
+          enum: [scheduled, completed_interested, completed_not_interested, no_show, cancelled, converted]
+        prospect:
+          type: object
+          properties: { name: { type: string }, phone: { type: string } }

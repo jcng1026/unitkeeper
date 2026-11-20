@@ -94,7 +94,7 @@ the scenario.
 ### US-10 Unit page — M
 *As an* Agent at a viewing *I want* everything about a unit on one page *so that* I can answer questions on the spot.
 **Delivers:** FR-PROP-008, NFR-USE-002
-- **Given** I am on the dashboard on my phone **when** I tap a unit (via search or list) **then** in ≤ 3 taps I can see status, current renter, current agreement, photo sets, this month's rent status, upcoming viewings and history.
+- **Given** I am on the dashboard on my phone **when** I tap a unit (via search or list) **then** in ≤ 3 taps I can see status, current renter, current agreement (Admins only), photo sets, this month's rent status, upcoming viewings and history.
 
 ## Epic E3 — Renters and tenancies (Sprints 2–3)
 
@@ -103,7 +103,8 @@ the scenario.
 **Delivers:** FR-RNT-001 to -004
 - **Given** I enter an NRIC with 11 digits **then** I get a validation error.
 - **Given** a renter with phone `012-3456789` already exists **when** I add a new renter with the same phone **then** I am warned and offered to open the existing record.
-- **Given** a renter list **then** ID numbers show as `******-**-1234`; **when** I tap "Show" on the detail page **then** the full number appears and an audit entry is written.
+- **Given** a renter list **then** ID numbers show as `******-**-1234`; **given** I am an Admin **when** I tap "Show" on the detail page **then** the full number appears and an audit entry is written.
+- **Given** I am an Agent **then** there is no "Show" button and the API never returns the full number. *(CR-004)*
 
 ### US-12 Create a tenancy — M
 *As an* Agent *I want* to create a tenancy by entering start date, duration and rent *so that* the end date and rent schedule are worked out for me.
@@ -139,15 +140,16 @@ the scenario.
 ## Epic E4 — Agreements and photos (Sprint 3)
 
 ### US-16 Upload an agreement PDF — M
-*As an* Agent *I want* to attach the signed agreement to the tenancy *so that* anyone allowed can open it in seconds.
+*As an* Admin *I want* to attach the signed agreement to the tenancy *so that* I can open it in seconds, and agents never see it. *(CR-004)*
 **Delivers:** FR-DOC-001 to -003
 - **Given** a 5 MB PDF **when** uploaded **then** it is version 1, with my name and date.
 - **Given** a `.pdf` file that is actually an image or executable **when** uploaded **then** it is rejected.
 - **Given** a re-signed copy **when** uploaded **then** it becomes version 2 and version 1 is still downloadable.
 - **Given** I open the agreement **then** an audit entry records who opened it and when.
+- **Given** I am an Agent **when** I open a tenancy **then** there is no agreement section, and requesting the agreement list or file returns "not found". *(CR-004)*
 
 ### US-17 Scan an agreement with my phone — S (CR-001)
-*As an* Agent with a paper agreement *I want* to photograph each page and get one straight, readable PDF *so that* I don't need a scanner.
+*As an* Admin with a paper agreement *I want* to photograph each page and get one straight, readable PDF *so that* I don't need a scanner.
 **Delivers:** FR-DOC-004 to -009, NFR-PERF-003
 - **Given** I tap "Scan agreement" **when** the camera opens and I capture page 1 photographed at an angle **then** the page is shown flattened into a rectangle within 3 s.
 - **Given** the detected outline is wrong (e.g. white paper on a white table) **when** I drag the corner handles and tap "Apply" **then** the page is re-straightened using my corners.
@@ -244,6 +246,7 @@ the scenario.
 - **Given** I am the assigned person **when** I set Lim as attending person **then** Lim and I are both notified and the change is audit-logged.
 - **Given** Lim is not assigned to B-12-3 **when** Lim opens the viewing on 20/03/2027 **then** Lim sees unit details, unit photos and prospect contact — but not the agreement, renter data or move-in photos.
 - **Given** it is 21/03/2027 00:00 **when** Lim opens the viewing link **then** access is denied.
+- **Given** a viewing handed to Lim on 20/03/2027 at 23:45 for 60 minutes **when** Lim opens it at 00:30 on 21/03 **then** access is still allowed; **at** 00:46 it is denied. *(CR-003)*
 - **Given** I am an Agent who is **not** the assigned person **when** I try to hand over the viewing **then** the action is unavailable.
 - **Given** Lim attended **when** Lim records the outcome "Completed – Interested" **then** it is saved.
 
@@ -285,7 +288,7 @@ the scenario.
 ### US-35 Audit log — M
 *As an* Admin *I want* a tamper-proof record of who did what *so that* I can investigate problems and show accountability.
 **Delivers:** FR-AUD-001 to -005
-- **Given** Agent Tan downloaded the B-12-3 agreement **when** I filter the audit log by Tan and "Agreement viewed" **then** I see the entry with time and device.
+- **Given** Admin Wong downloaded the B-12-3 agreement **when** I filter the audit log by Wong and "Agreement viewed" **then** I see the entry with time and device.
 - **Given** any user **then** no screen or API exists to edit or delete audit entries; **and** a direct `DELETE` on the audit table using the application's database account fails.
 - **Given** I am an Agent **when** I open the audit log URL **then** access is denied.
 

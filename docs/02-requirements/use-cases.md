@@ -46,6 +46,7 @@ flowchart LR
     Admin --- UC1 & UC2 & UC11 & UC12 & UC13
     Admin --- UC3 & UC5 & UC7 & UC8 & UC10
     Agent --- UC3 & UC5 & UC7 & UC8 & UC9 & UC10
+    Admin --- UC4
     Sub --- UC9
     Clock --- UC6
     UC3 -.->|includes, optional| UC4
@@ -61,7 +62,7 @@ Admins can do everything an Agent can, on all units. An Agent is limited to assi
 
 | Item | Detail |
 |---|---|
-| Actors | Agent (assigned to unit) or Admin |
+| Actors | Agent (assigned to unit) or Admin; only an Admin attaches the agreement (CR-004) |
 | Preconditions | User logged in; unit not `Unavailable`; renter exists or is created in the flow |
 | Trigger | User taps "New tenancy" on a unit page |
 | Requirements | FR-TEN-001–005, FR-RENT-001–002, FR-DOC-001–009, FR-TEN-010 |
@@ -70,7 +71,7 @@ Admins can do everything an Agent can, on all units. An Agent is limited to assi
 1. User selects or creates the renter (UC: record renter).
 2. User enters start date, duration (months) and monthly rent.
 3. System shows the computed end date and the first three due dates for confirmation.
-4. User attaches the agreement: uploads a PDF **or** scans it (UC-04).
+4. An Admin attaches the agreement: uploads a PDF **or** scans it (UC-04). An Agent skips this step.
 5. User optionally adds deposit entries and a move-in photo set.
 6. User saves. System creates the tenancy, rent periods and agreement version 1, writes audit entries,
    and — if the start date is today or earlier — sets the unit to `Occupied`.
@@ -78,7 +79,7 @@ Admins can do everything an Agent can, on all units. An Agent is limited to assi
 **Alternative flows**
 - **3a. Start date in the past** → continue with UC-13 (migration: "paid up to").
 - **3b. Dates overlap another tenancy** → system rejects with the conflicting tenancy's dates; return to step 2.
-- **4a. Agreement not available yet** → user may save without it; the tenancy shows "Agreement missing" until one is attached.
+- **4a. Agreement not available yet, or the user is an Agent** → the tenancy is saved without it and shows "Agreement missing" to Admins until one is attached.
 - **4b. File is not a real PDF** → rejected; return to step 4.
 
 **Postconditions:** tenancy and rent periods exist; reminders will be selected by UC-06.
@@ -87,7 +88,7 @@ Admins can do everything an Agent can, on all units. An Agent is limited to assi
 
 | Item | Detail |
 |---|---|
-| Actors | Agent or Admin |
+| Actors | Admin (CR-004) |
 | Preconditions | Inside UC-03 step 4 or on an existing tenancy; camera permission granted (or image files chosen) |
 | Requirements | FR-DOC-004–010, NFR-PERF-003 |
 
@@ -172,13 +173,13 @@ sequenceDiagram
 
     A->>UK: Open viewing, choose "Hand over", pick B
     UK->>UK: Check A is assigned person (or Admin), B is active
-    UK->>UK: Set attending = B; grant B read-only access until 23:59 on viewing date
+    UK->>UK: Set attending = B; grant B read-only access until the viewing ends or 23:59 that day, whichever is later
     UK->>UK: Audit entry "handover A → B"
     UK-->>A: Confirmation; viewing shows A (red, Assigned) + B (blue, Attending)
     UK-->>B: Notification (in-app + email): unit, date, time
     B->>UK: On the day: open viewing → unit details, unit photos, prospect contact
     B->>UK: Record outcome
-    Note over UK,B: After 23:59 on the viewing date, B's access to the unit ends.
+    Note over UK,B: After the later of the viewing's end and 23:59 that day, B's access ends (CR-003).
 ```
 
 **Alternative flows:** A changes mind → hands back to self; B's access is removed immediately ·

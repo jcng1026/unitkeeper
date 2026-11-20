@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Document | Software Requirements Specification (SDLC Phase 2 — Requirements) |
-| Version | 1.0 — Approved 2026-11-20 (milestone M2) |
+| Version | 1.2 — Approved 2026-11-20 (M2); v1.1 applies CR-003, v1.2 applies CR-004 (2026-11-21) |
 | Date | 2026-11-20 |
 | Structure | Based on ISO/IEC/IEEE 29148 (requirements engineering) |
 | Related | [Project Plan](../01-planning/project-plan.md) · [User Stories](user-stories.md) · [Use Cases](use-cases.md) · [Traceability](traceability.md) · [Change Log](../change-log.md) |
@@ -133,10 +133,11 @@ Currency MYR only. Data stored only on the home server and its USB backup.
 | FR-ACL-003 | A substitute shall receive time-boxed, read-only access (FR-VIEW-007) to that viewing's unit details, unit photos (not tenancy condition photos), and prospect contact — nothing else. | M |
 | FR-ACL-004 | A request for data the user may not access shall return "not found / forbidden" without revealing whether the record exists, and shall be audit-logged as a denied access. | M |
 | FR-ACL-005 | Removing an Agent's assignment shall take effect on their next request (no cached access). | M |
+| FR-ACL-006 | Tenancy agreements (upload, scan, version list, view, download) and renters' full ID numbers shall be available to **Admins only**. API responses to Agents shall contain neither agreement file IDs nor full ID numbers, and Agent requests for them shall be treated as FR-ACL-004 denials. *(Added by CR-004.)* | M |
 
 **Final permission matrix** (✅ allowed · 👁 read-only · ❌ denied)
 
-| Capability | Admin | Agent — assigned units | Agent — other units | Substitute (that viewing, until 23:59 of viewing day) |
+| Capability | Admin | Agent — assigned units | Agent — other units | Substitute (that viewing, until it ends or 23:59 that day, whichever is later) |
 |---|---|---|---|---|
 | Invite / deactivate users, reset 2FA, view sessions | ✅ | ❌ | ❌ | ❌ |
 | Settings (reminder timings, WhatsApp sender link) | ✅ | ❌ | ❌ | ❌ |
@@ -146,9 +147,9 @@ Currency MYR only. Data stored only on the home server and its USB backup.
 | View unit details and unit photos | ✅ | ✅ | ❌ | 👁 |
 | Assign / unassign agents | ✅ | ❌ | ❌ | ❌ |
 | Create / edit renters | ✅ | ✅ (via their tenancies) | ❌ | ❌ |
-| View full ID number (audit-logged) | ✅ | ✅ | ❌ | ❌ |
+| View full ID number (audit-logged) | ✅ | ❌ (CR-004) | ❌ | ❌ |
 | Create / edit / renew / amend / close tenancies | ✅ | ✅ | ❌ | ❌ |
-| Upload / scan agreements, view & download agreements | ✅ | ✅ | ❌ | ❌ |
+| Upload / scan agreements, view & download agreements | ✅ | ❌ (CR-004) | ❌ | ❌ |
 | Upload / view condition photo sets | ✅ | ✅ | ❌ | ❌ |
 | Record / edit deposits | ✅ | ✅ | ❌ | ❌ |
 | Record / edit / void payments | ✅ | ✅ | ❌ | ❌ |
@@ -173,7 +174,7 @@ Currency MYR only. Data stored only on the home server and its USB backup.
 | FR-PROP-005 | Users may set `Reserved`, `Notice Given` and `Unavailable` **manually**, and return a unit from those to the status implied by its tenancies. Every change shall record who, when, and an optional reason. | M |
 | FR-PROP-006 | An Admin shall assign one or more Agents to a unit, and shall be able to assign an Agent to all units of a property in one action (later-added units of that property are **not** auto-assigned). | M |
 | FR-PROP-007 | The system shall show a **"Needs assignment"** list of units with no assigned Agent. | M |
-| FR-PROP-008 | A unit page shall show, within ≤ 3 taps from the dashboard: status, current tenancy and renter, current agreement, photo sets, rent status of the current month, upcoming viewings, and tenancy history. | M |
+| FR-PROP-008 | A unit page shall show, within ≤ 3 taps from the dashboard: status, current tenancy and renter, current agreement (Admins only, FR-ACL-006), photo sets, rent status of the current month, upcoming viewings, and tenancy history. | M |
 | FR-PROP-009 | Units shall be listable and filterable by property, status and assigned agent. | M |
 
 ### 3.4 Renters (RNT)
@@ -183,7 +184,7 @@ Currency MYR only. Data stored only on the home server and its USB backup.
 | FR-RNT-001 | A renter record shall require: full name, ID type (NRIC / passport), ID number, phone. Optional: email, nationality, emergency contact name and phone, employer, notes. | M |
 | FR-RNT-002 | NRIC numbers shall be validated as 12 digits (displayed `YYMMDD-PB-###G`); passport numbers as 5–20 alphanumeric characters. | M |
 | FR-RNT-003 | The system shall warn (not block) when a new renter's ID number or phone matches an existing renter, offering to open that record instead. | M |
-| FR-RNT-004 | ID numbers shall be masked everywhere except the renter detail page (e.g. `******-**-1234`); revealing the full number shall require a tap and be audit-logged. | M |
+| FR-RNT-004 | ID numbers shall be masked everywhere except the renter detail page (e.g. `******-**-1234`); revealing the full number shall require a tap, be audit-logged, and be available to Admins only (FR-ACL-006). | M |
 | FR-RNT-005 | A renter page shall list the renter's full tenancy history across units (subject to FR-ACL-002), with payment record per tenancy. | M |
 
 ### 3.5 Tenancies and deposits (TEN)
@@ -205,7 +206,7 @@ Currency MYR only. Data stored only on the home server and its USB backup.
 
 | ID | Requirement | Pri |
 |---|---|---|
-| FR-DOC-001 | Each tenancy shall accept an agreement as a **PDF** (≤ 20 MB). Uploading a new agreement creates a new version; earlier versions are kept, listed with uploader and date, and remain downloadable. | M |
+| FR-DOC-001 | Each tenancy shall accept an agreement as a **PDF** (≤ 20 MB). Uploading a new agreement creates a new version; earlier versions are kept, listed with uploader and date, and remain downloadable. Only Admins can upload, scan, view or download agreements (FR-ACL-006); an Agent creating a tenancy saves it without one. | M |
 | FR-DOC-002 | The server shall verify uploaded files by content (file signature), not just extension, and reject anything else. | M |
 | FR-DOC-003 | Every view or download of an agreement shall be audit-logged. Files shall only be served through the API after a permission check; there shall be no public file URLs. | M |
 | FR-DOC-004 | **Scanner — capture (CR-001):** on a device with a camera, the user shall be able to scan an agreement page by page using an in-app viewfinder (rear camera). | S |
@@ -283,7 +284,7 @@ Currency MYR only. Data stored only on the home server and its USB backup.
 | FR-VIEW-004 | Every viewing shall have exactly one assigned person and one attending person (may be the same). When an Agent creates a viewing, both default to that Agent; when an Admin creates one, both default to the Admin and may be changed. | M |
 | FR-VIEW-005 | Viewing status: `Scheduled` → `Completed – Interested` / `Completed – Not interested` / `No-show` / `Cancelled` / `Converted` (booking made). Converting shall offer to set the unit to `Reserved`. | M |
 | FR-VIEW-006 | **Handover:** the assigned person or an Admin may set the attending person to any active user. Both the assigned and new attending person shall be notified (FR-NOT-007), and the change audit-logged. | M |
-| FR-VIEW-007 | A substitute's access (FR-ACL-003) starts at handover and ends at 23:59 MYT on the viewing date, or when the handover is reversed. | M |
+| FR-VIEW-007 | A substitute's access (FR-ACL-003) starts at handover and ends at the **later** of the viewing's scheduled end time (start + duration) and 23:59 MYT on the viewing date, or immediately when the handover is reversed. If the viewing is rescheduled, the window moves with it. *(Changed by CR-003.)* | M |
 | FR-VIEW-008 | The system shall **warn** (not block) when the attending person or the unit already has an overlapping viewing. | M |
 | FR-VIEW-009 | The system shall warn (not block) when scheduling a viewing for a unit that is `Occupied` (without `Notice Given`) or `Unavailable`. | S |
 | FR-VIEW-010 | A "Duplicate for another unit" action shall copy prospect and time details to a new viewing (time shifted to follow the original). | S |
@@ -456,7 +457,7 @@ State diagrams for Unit, Tenancy, Rent period and Viewing are in [use-cases.md �
 | BR-05 | Reminders to assigned agents; Admins if none; Admin digest daily | FR-NOT-004/005 |
 | BR-06 | Three viewing scenarios | FR-VIEW-003 |
 | BR-07 | Assigned = red + label, attending = blue + label | FR-CAL-005 |
-| BR-08 | Substitute access: read-only, until 23:59 of viewing day | FR-VIEW-007, FR-ACL-003 |
+| BR-08 | Substitute access: read-only, until the viewing ends or 23:59 on the viewing day, whichever is later | FR-VIEW-007, FR-ACL-003, CR-003 |
 | BR-09 | Deposits entered manually, no calculation | FR-TEN-010 |
 | BR-10 | Photo sets optional | FR-DOC-011 |
 | BR-11 | 7-year retention prompt; manual archive/purge any time | FR-RET-001–003 |
