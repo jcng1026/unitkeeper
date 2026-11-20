@@ -11,9 +11,9 @@ in [Project Plan §7.1](docs/01-planning/project-plan.md).
 
 | Phase | Document | Status |
 |---|---|---|
-| 1. Planning | [Project Plan](docs/01-planning/project-plan.md) | Approved v1.2 |
+| 1. Planning | [Project Plan](docs/01-planning/project-plan.md) | Approved v1.3 (CR-004) |
 | 1. Planning | [Feasibility Study](docs/01-planning/feasibility-study.md) | Approved v1.0 |
-| 2. Requirements | [Software Requirements Specification](docs/02-requirements/srs.md) | Approved v1.1 (CR-003) |
+| 2. Requirements | [Software Requirements Specification](docs/02-requirements/srs.md) | Approved v1.2 (CR-003, CR-004) |
 | 2. Requirements | [User Stories](docs/02-requirements/user-stories.md) | Approved v1.0 |
 | 2. Requirements | [Use Cases & State Models](docs/02-requirements/use-cases.md) | Approved v1.0 |
 | 2. Requirements | [Traceability Matrix](docs/02-requirements/traceability.md) | Approved v1.1 (test IDs added) |
@@ -25,3 +25,23 @@ in [Project Plan §7.1](docs/01-planning/project-plan.md).
 | 3. Design | [Security Design](docs/03-design/security-design.md) | Approved v1.0 |
 | 3. Design | [Test Plan](docs/03-design/test-plan.md) | Approved v1.0 |
 | — | [Change Log](docs/change-log.md) | Ongoing |
+| 4. Implementation | Sprint 0 — walking skeleton (`apps/`, `packages/`) | In progress |
+
+## Development
+
+Requirements: **Node.js 26** (see `.nvmrc`) and npm 11. Docker Desktop is needed from the database step on.
+
+```powershell
+npm ci                      # install all workspaces
+npm run dev:api             # API on http://127.0.0.1:3000/api/v1/health
+npm run dev:web             # web app on http://127.0.0.1:5173 (proxies /api to the API)
+npm run check               # lint, format check, type check, unit tests
+npm run e2e                 # Playwright, phone + desktop (first run: npx playwright install chromium)
+```
+
+| Folder | What it is |
+|---|---|
+| `apps/web` | React + Vite PWA (EN / 简体中文) |
+| `apps/api` | Fastify REST API |
+| `apps/worker` | Background jobs (reminders, digest, email) |
+| `packages/shared` | Rules and formatting used by all three, e.g. rent due dates |

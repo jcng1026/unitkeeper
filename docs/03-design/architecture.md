@@ -92,9 +92,9 @@ flowchart LR
 | Container | Technology | Responsibility | Talks to |
 |---|---|---|---|
 | `web` | Vite build of React app served by Caddy | Deliver the PWA; reverse-proxy `/api` to the API | `api` |
-| `api` | Node.js 22 LTS, Fastify, Drizzle, Zod | All reads/writes, authentication, permission checks, file upload/streaming, audit entries | `db`, file volume |
-| `worker` | Node.js 22 LTS, pg-boss, Nodemailer | Scheduled jobs and outgoing email | `db`, Gmail |
-| `wa` | Node.js 22 LTS, Baileys | Sends WhatsApp messages queued by `worker`; holds the linked-device session | `db`, WhatsApp |
+| `api` | Node.js 26 LTS, Fastify, Drizzle, Zod | All reads/writes, authentication, permission checks, file upload/streaming, audit entries | `db`, file volume |
+| `worker` | Node.js 26 LTS, pg-boss, Nodemailer | Scheduled jobs and outgoing email | `db`, Gmail |
+| `wa` | Node.js 26 LTS, Baileys | Sends WhatsApp messages queued by `worker`; holds the linked-device session | `db`, WhatsApp |
 | `db` | PostgreSQL 16 | Data, audit log, job queue | — |
 | `tailscale` | Tailscale container | Joins the tailnet; Tailscale Serve terminates HTTPS with a valid `*.ts.net` certificate | `web` |
 | `backup` | restic + `pg_dump` in a small container with cron | Nightly encrypted snapshot to USB; reports success/failure to `db` | `db`, files, USB |
@@ -282,6 +282,7 @@ secrets: .env (git-ignored), mode 600, owned by root
 | ADR-013 | HTTPS via Tailscale Serve (`*.ts.net` certificate) | Accepted | Camera API needs a secure context; no domain needed | Self-signed cert (browsers warn, camera blocked) |
 | ADR-014 | App-shell-only offline cache | Accepted (Phase 3 Q6) | Lost phone doesn't leak data | Offline data cache |
 | ADR-015 | Separate `wa` container behind a Compose profile | Accepted (D-14) | Off unless enabled; failure isolated | WhatsApp inside worker |
+| ADR-016 | Node.js 26 LTS (was 22) and TypeScript 6.0 (not 7) | Accepted (Sprint 0, EC-002) | Node 26 entered LTS in Oct 2026 and is supported to Apr 2029. TypeScript 7 (native compiler) is not yet supported by typescript-eslint, which requires < 6.1 | Node 22 (maintenance only), TypeScript 7 |
 
 ## 10. Approval
 

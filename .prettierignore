@@ -1,0 +1,8 @@
+# SDLC documents and the design prototype are hand-formatted
+docs/
+package-lock.json
+dist/
+coverage/
+playwright-report/
+test-results/
+README.md
