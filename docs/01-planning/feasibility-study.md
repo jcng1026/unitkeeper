@@ -1,9 +1,9 @@
-# Feasibility Study — Property Management System (PMS)
+# Feasibility Study — UnitKeeper
 
 | Field | Value |
 |---|---|
 | Document | Feasibility Study (SDLC Phase 1 — Planning) |
-| Version | 0.1 (Draft — awaiting owner sign-off) |
+| Version | 1.0 — Approved 2026-11-20 (post-approval changes: see [Change Log](../change-log.md), CR-002) |
 | Date | 2026-11-20 |
 | Companion document | [Project Plan](project-plan.md) |
 
@@ -157,9 +157,9 @@ likely covers the annual cost.
 
 ## 6. Operational feasibility — **Feasible, with onboarding effort**
 
-### 6.1 PIECES analysis (current situation → with the PMS)
+### 6.1 PIECES analysis (current situation → with UnitKeeper)
 
-| Dimension | Today | With PMS |
+| Dimension | Today | With UnitKeeper |
 |---|---|---|
 | **P**erformance | Retrieval depends on memory and chat search | ≤ 3 taps to any unit's documents |
 | **I**nformation | Scattered, no single source of truth | One database; history by unit and by renter |
@@ -260,7 +260,7 @@ Likelihood (L) and Impact (I): 1 = low, 3 = high. Score = L × I.
 
 ## 10. Conclusion
 
-The PMS is **technically, economically, operationally, legally and schedule feasible** as Option E.
+UnitKeeper is **technically, economically, operationally, legally and schedule feasible** as Option E.
 Proceed to **Phase 2 — Requirements** after the Owner signs off this study and the Project Plan, with
 the four conditions in §1 recorded as go-live gates.
 
@@ -283,4 +283,4 @@ notice, and define notification message templates containing no renter personal 
 
 | Role | Name | Decision | Date |
 |---|---|---|---|
-| Project Owner / Sponsor | | ☐ Go ☐ Go with conditions ☐ No-go | |
+| Project Owner / Sponsor | jcng1026 | ☑ Go with conditions (§1) | 2026-11-20 |

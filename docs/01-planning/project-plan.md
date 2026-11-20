@@ -1,17 +1,23 @@
-# Project Plan — Property Management System (PMS)
+# Project Plan — UnitKeeper
 
 | Field | Value |
 |---|---|
 | Document | Project Plan (SDLC Phase 1 — Planning) |
-| Version | 0.1 (Draft — awaiting owner sign-off) |
+| Version | 1.1 — Approved (baseline v1.0 approved 2026-11-20) |
 | Date | 2026-11-20 |
 | Project owner / sole developer | Project Owner ("Owner") |
-| Companion document | [Feasibility Study](feasibility-study.md) |
+| Companion documents | [Feasibility Study](feasibility-study.md) · [Change Log](../change-log.md) |
 
-> **Study note — what a full-stack developer does in Phase 1:** before any code, you pin down *why* the
-> system exists, *what* is in and out of scope, *how* it will be built and delivered, *when*, with *what
-> resources*, and *what could go wrong*. The output is a plan someone can approve or reject. Every later
-> phase is measured against this document, so changes to it go through change control (§15).
+### Revision history
+
+| Version | Date | Change | Reference |
+|---|---|---|---|
+| 0.1 | 2026-11-20 | First draft | — |
+| 1.0 | 2026-11-20 | Approved by Owner; app named **UnitKeeper** (editorial) | M1 |
+| 1.1 | 2026-11-20 | Agreement scanner added (Should); CSV export moved to next release; privacy-notice feature dropped; phase guide added (§7.1) | CR-001, CR-002, EC-001 |
+
+> **Study note:** what a full-stack developer actually does in each SDLC phase — including this one — is
+> described in the **Phase guide (§7.1)**. Re-read the relevant entry at the start of every phase.
 
 ---
 
@@ -72,14 +78,17 @@ rent reminders, a calendar, and every tenancy document one tap away.
 - Admin daily digest of everything due/overdue
 - Dashboard (units by status, rent due this week, overdue, today's viewings)
 - Data retention: prompt at 7 years after tenancy end + manual archive/purge at any time
+- **Agreement scanner** (CR-001): multi-page camera capture → auto edge detection and perspective
+  correction → manual corner adjustment → retake / delete / reorder / add page → document filter →
+  combined into one PDF on the device → upload
 
 **Could have**
 - WhatsApp reminders (experimental, off by default, opt-in per user — see D-14)
-- CSV export of units / tenancies / payments
 
 **Won't have (this release)** — candidates for a later release
 - Renter self-service portal · public viewing-booking page · online payment gateway ·
-  accounting / invoicing · native iOS/Android/desktop apps · room-level letting
+  accounting / invoicing · native iOS/Android/desktop apps · room-level letting ·
+  CSV export (moved out by CR-001) · PDPA privacy-notice template and tracking (CR-002)
 
 ### 4.2 Out of scope
 Utility billing, maintenance work orders, tenancy agreement generation, stamp-duty handling,
@@ -97,7 +106,7 @@ multi-company (multi-tenant SaaS) support.
 | Renters | Data subjects (do **not** log in) | Their personal data is protected (PDPA) |
 | Prospects | Data subjects for viewings | Name/phone handled lawfully |
 
-### 5.2 Permission matrix (summary — refined in Phase 2)
+### 5.2 Permission matrix (summary — final version in [SRS §3.2](../02-requirements/srs.md))
 
 | Capability | Admin | Agent (assigned units) | Substitute attendee (that viewing, that day) |
 |---|---|---|---|
@@ -139,13 +148,108 @@ every sprint and again as a dedicated phase.
 
 | Phase | Key deliverables | What the full-stack developer is doing |
 |---|---|---|
-| 1. Planning *(this phase)* | Project Plan, Feasibility Study | Defining scope, choosing approach, checking it is worth doing |
+| 1. Planning | Project Plan, Feasibility Study | Defining scope, choosing approach, checking it is worth doing |
 | 2. Requirements | Software Requirements Specification (SRS), user stories with acceptance criteria, use-case diagrams, permission matrix (final) | Turning wishes into testable statements |
 | 3. Design | Architecture doc, ERD / database schema, API specification (OpenAPI), wireframes (EN + 中文), security design, test plan | Deciding *how* before writing code |
 | 4. Implementation | Working code in sprints, unit tests, PRs with CI passing | Building frontend, backend, database, jobs |
 | 5. Testing | System test report, UAT checklist signed, security checklist, bug log | Proving it works and is safe |
 | 6. Deployment | Server build runbook, backup & restore runbook, user onboarding guide | Getting it running reliably for real users |
 | 7. Maintenance | Patch schedule, monitoring checklist, change log | Keeping it running, secure and improving |
+
+### 7.1 Phase guide — what a full-stack developer does in each phase
+
+Each entry follows the same shape: **what you are really doing**, a **concrete UnitKeeper example**, the
+**hats you wear**, the **question the phase answers**, its **outputs**, and **when it is done**.
+
+#### Phase 1 — Planning
+> **What a full-stack developer does here:** decides *whether* to build and *how* to deliver, before a
+> single line of code. Phase 1 turned "I need a property system" into two roles, a MoSCoW scope, a tech
+> stack, a 20-week schedule and a risk register — and the feasibility research found that Tailscale's free
+> plan is non-commercial only, which changed the go-live plan. A cheap discovery on paper beats an
+> expensive one in production.
+
+- **Hats:** product owner, project manager, architect, analyst.
+- **Question answered:** *Is this worth building, and what exactly are we committing to?*
+- **Outputs:** Project Plan, Feasibility Study, decision log.
+- **Done when:** the sponsor signs off (milestone M1). Changes after that go through the change log.
+
+#### Phase 2 — Requirements
+> **What a full-stack developer does here:** turns the Phase 1 decisions into **testable statements**.
+> Phase 1 said "remind the user before rent is due". Phase 2 has to say exactly what happens when a
+> tenancy starts on the 31st, when an existing tenant is entered mid-tenancy, and when rent is still
+> unpaid 5 days after the due date. Every requirement gets an ID (`FR-RENT-003`), and every user story
+> gets Given/When/Then acceptance criteria that will later become automated tests.
+
+- **Hats:** business analyst, product owner, tester (thinking "how would I prove this works?").
+- **Question answered:** *What must the system do, and how will we know it does it?*
+- **Outputs:** SRS, user stories with acceptance criteria, use cases and state diagrams, final
+  permission matrix, traceability matrix.
+- **Done when:** every requirement is unambiguous and testable, every Must item traces to a story, and
+  the Owner signs off (milestone M2).
+
+#### Phase 3 — Design
+> **What a full-stack developer does here:** decides *how* each requirement will be built, before
+> building it. "An Agent sees only assigned units" becomes a `unit_assignments` table, one permission
+> function every API route must call, and a test that tries to break it. "Rent is due on the 31st"
+> becomes a specific Postgres date expression. Screens are sketched phone-first in both English and
+> 中文, so you find the long Chinese labels and cramped layouts on paper, not in code.
+
+- **Hats:** software architect, database designer, UX designer, security engineer.
+- **Question answered:** *How will the pieces fit together, and what could go wrong with them?*
+- **Outputs:** architecture document, ERD and database schema, API specification (OpenAPI), wireframes,
+  security design (threat model, breach-response procedure), test plan.
+- **Done when:** every Must requirement maps to a design element and the Owner signs off (M3).
+
+#### Phase 4 — Implementation
+> **What a full-stack developer does here:** builds the system in **vertical slices** — one user story
+> at a time through every layer. "Record a payment" is one branch and one pull request containing: a
+> database migration for the `payments` table, a `POST /payments` route with Zod validation and a
+> permission check, a React form with EN/中文 strings, a Vitest test proving the month flips to `Paid`,
+> and a Playwright test that does it on a phone-sized screen. The daily loop is: pick story → branch →
+> code → test → PR → CI green → merge. Each 2-week sprint ends with a demo and a retrospective.
+
+- **Hats:** frontend developer, backend developer, database developer, DevOps engineer.
+- **Question answered:** *Does each story work end to end, with tests to prove it?*
+- **Outputs:** working code on `main`, tests, merged PRs, sprint review and retrospective notes.
+- **Done when:** every story meets the Definition of Done (§14) and all sprints are complete (M6).
+
+#### Phase 5 — Testing
+> **What a full-stack developer does here:** stops building and **tries to break it**. Unit tests
+> already passed in Phase 4; now you test whole journeys: create a tenancy starting 31 January and check
+> that a reminder arrives on 21 February for rent due 28 February. Log in as Agent A and paste the URL of
+> a unit only Agent B may see — the answer must be "403 Forbidden", not the data. Switch the language to
+> 中文 halfway through a form. Then the Owner runs UAT (user acceptance testing) as a real user would.
+
+- **Hats:** QA engineer, security tester, end user.
+- **Question answered:** *Does the whole system work, and is it safe enough to put real data in?*
+- **Outputs:** system test report, bug log, security checklist, signed UAT checklist.
+- **Done when:** no open critical/high bugs and UAT is signed (M7).
+
+#### Phase 6 — Deployment
+> **What a full-stack developer does here:** gets the system running **reliably for real users**.
+> Install Ubuntu with full-disk encryption on the spare PC, bring the stack up with Docker Compose, put
+> Tailscale (or the go-live access method) in front, schedule the nightly backup — then *prove* the
+> backup works by restoring it onto another machine. Write runbooks so "the server died, what now?" has
+> a step-by-step answer, and onboard users: 2FA setup and installing the PWA on their phones.
+
+- **Hats:** DevOps / site-reliability engineer, trainer.
+- **Question answered:** *Can real people use it every day, and can we recover when something breaks?*
+- **Outputs:** deployed system tagged `v1.0.0`, server build runbook, backup & restore runbook,
+  bilingual onboarding guide.
+- **Done when:** users are onboarded, a restore drill has succeeded, and go-live gates in the
+  feasibility study are met (M8).
+
+#### Phase 7 — Maintenance
+> **What a full-stack developer does here:** keeps the system **alive, secure and improving**. Every
+> month: apply OS and dependency security updates, run `npm audit`, test-restore a backup, check disk and
+> USB space. Bugs reported by users go through the same branch → PR → CI flow as features. New ideas —
+> a renter portal, the official WhatsApp API — arrive as change requests and each runs a small SDLC of
+> its own: requirement → design → build → test → deploy.
+
+- **Hats:** maintainer, support, product owner (prioritising the next release).
+- **Question answered:** *Is it still working, still safe, and still what the users need?*
+- **Outputs:** patch log, change log, monthly restore-test record, next-release backlog.
+- **Done when:** never — it ends only when the system is retired.
 
 ## 8. Technology stack (decision D-15)
 
@@ -219,15 +323,20 @@ if a sprint slips, "Could" items are cut first, then "Should" items.
 | 6 | 28 Dec – 3 Jan | Sprint 0 | Repo, CI, Docker Compose, server OS + Tailscale, "hello world" end-to-end | M4 Walking skeleton |
 | 7–8 | 4 Jan – 17 Jan | Sprint 1 | Auth, 2FA, invites, roles, i18n shell, audit-log foundation | |
 | 9–10 | 18 Jan – 31 Jan | Sprint 2 | Properties, units, statuses, assignments, renters | |
-| 11–12 | 1 Feb – 14 Feb | Sprint 3 | Tenancies, agreement upload, photo sets, deposits, secure file access | |
+| 11–12 | 1 Feb – 14 Feb | Sprint 3 | Tenancies, agreement upload, **agreement scanner (CR-001)**, photo sets, deposits, secure file access | |
 | 13–14 | 15 Feb – 28 Feb | Sprint 4 | Rent schedule, payments, reminder engine, email, dashboard | **M5 Core rent loop works** |
 | 15–16 | 1 Mar – 14 Mar | Sprint 5 | Calendar, viewings (3 scenarios + substitute), renewal reminders, Admin digest | |
-| 17–18 | 15 Mar – 28 Mar | Sprint 6 | Retention/archive/purge, CSV export, WhatsApp worker (if time), hardening | M6 Feature complete |
+| 17–18 | 15 Mar – 28 Mar | Sprint 6 | Retention/archive/purge, WhatsApp worker (if time), hardening | M6 Feature complete |
 | 19 | 29 Mar – 4 Apr | Phase 5 Testing | System test, UAT, security checklist, bug fixes | **M7 UAT signed** |
 | 20 | 5 Apr – 11 Apr | Phase 6 Deployment | Production deploy, backup + restore drill, onboarding | **M8 Go-live** |
 | 21+ | from 12 Apr 2027 | Phase 7 Maintenance | Monthly patching, restore test, change requests | |
 
 > Holiday note: weeks 5–6 and early February (Chinese New Year 2027) may lose hours — use the buffer.
+>
+> **CR-001 impact:** the scanner adds ≈ 12–18 h; dropping CSV export frees ≈ 4–6 h. The net ≈ 8–12 h
+> comes out of the ≈ 20 h sprint buffer. Sprint 3 also falls over Chinese New Year, so it is the sprint
+> most at risk — if it slips, the manual corner adjustment ships first and auto edge detection follows
+> in Sprint 6.
 
 ## 12. Resources and budget
 
@@ -268,7 +377,7 @@ if a sprint slips, "Could" items are cut first, then "Should" items.
 - Git: `main` always deployable; one `feature/<short-name>` branch per story; merge via PR after CI passes.
 - Commits follow **Conventional Commits** (`feat:`, `fix:`, `docs:`, `chore:`, `refactor:`).
 - Versioning: semantic versions tagged at each milestone (`v0.1.0` = walking skeleton … `v1.0.0` = go-live).
-- **Change requests** after M2 are logged in `docs/change-log.md` with impact on scope/schedule and
+- **Change requests** after M1 are logged in `docs/change-log.md` with impact on scope/schedule and
   an accept/reject decision — this is how real teams stop scope creep.
 
 ## 16. Communication and reporting (solo project)
@@ -283,7 +392,7 @@ if a sprint slips, "Could" items are cut first, then "Should" items.
 **Constraints:** solo developer · RM 0 recurring budget · ≈ 10 h/week · Malaysia (PDPA 2010 as amended
 2024, MYR, `Asia/Kuala_Lumpur`) · whole units only · spare PC available as server.
 
-**Assumptions (to confirm in Phase 2):**
+**Assumptions** (all resolved in Phase 2 — see [SRS §2.5](../02-requirements/srs.md)):
 - A1 — The tenancy **start date is the move-in date** and also the first rent due date.
 - A2 — If a tenancy is entered fewer than 7 days before a due date, the reminder fires immediately.
 - A3 — Rent amount is fixed for the tenancy (a rent change = new tenancy or an amendment record).
@@ -324,9 +433,15 @@ if a sprint slips, "Could" items are cut first, then "Should" items.
 | D-26 | Retention 7 years after tenancy end + manual archive/purge any time. |
 | D-27 | Backups: nightly encrypted restic to a single USB drive. Off-site copy declined; risk R-07 accepted. |
 | D-28 | Hybrid SDLC: document-gated Phases 1–3, 2-week sprints in Phase 4. |
+| D-29 | PDPA privacy-notice template and tracking dropped for now (CR-002). All other PDPA safeguards stay: ID masking, audit log, no personal data in notifications, retention/purge, 2FA. |
+| D-30 | Agreement scanner added as a Should-have in Sprint 3; CSV export moved to next release (CR-001). |
+| D-31 | App named **UnitKeeper**; repository at `C:\dev\unitkeeper` (EC-001). |
+
+Requirement-level decisions made during Phase 2 (overdue reminders daily, 09:00 send time, etc.) are
+recorded in the [SRS](../02-requirements/srs.md), not here.
 
 ## 19. Approval
 
 | Role | Name | Decision | Date |
 |---|---|---|---|
-| Project Owner / Sponsor | | ☐ Approved ☐ Approved with changes ☐ Rejected | |
+| Project Owner / Sponsor | jcng1026 | ☑ Approved | 2026-11-20 |
