@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Document | Requirements Traceability Matrix (RTM) |
-| Version | 0.1 (Phase 2 — test IDs added in Phase 3, results in Phase 5) |
+| Version | 1.0 — Approved 2026-11-20 (M2); test IDs added in Phase 3, results in Phase 5 |
 | Date | 2026-11-20 |
 | Related | [SRS](srs.md) · [User Stories](user-stories.md) · [Project Plan §3 objectives](../01-planning/project-plan.md) |
 

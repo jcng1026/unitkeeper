@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Document | Software Requirements Specification (SDLC Phase 2 — Requirements) |
-| Version | 0.1 (Draft — awaiting owner sign-off, milestone M2) |
+| Version | 1.0 — Approved 2026-11-20 (milestone M2) |
 | Date | 2026-11-20 |
 | Structure | Based on ISO/IEC/IEEE 29148 (requirements engineering) |
 | Related | [Project Plan](../01-planning/project-plan.md) · [User Stories](user-stories.md) · [Use Cases](use-cases.md) · [Traceability](traceability.md) · [Change Log](../change-log.md) |
@@ -98,7 +98,7 @@ Currency MYR only. Data stored only on the home server and its USB backup.
 | A5 | Spare PC ≥ 8 GB RAM, SSD | **Owner confirmed a spare PC exists**; specs verified in Sprint 0. | — |
 | A6 | Prospects never log in | **Confirmed.** | FR-VIEW-002 |
 | A7 | One assigned + one attending person per viewing | **Confirmed.** | FR-VIEW-004 |
-| A8 *(new)* | A unit may have several assigned agents | **Assumed** — allows a team on one unit at no extra cost. Owner to confirm at sign-off. | FR-PROP-006 |
+| A8 *(new)* | A unit may have several assigned agents | **Confirmed by Owner at sign-off (M2)** — allows a team on one unit. | FR-PROP-006 |
 
 ---
 
@@ -493,4 +493,4 @@ recorded in [traceability.md](traceability.md) and refined into test cases in th
 
 | Role | Name | Decision | Date |
 |---|---|---|---|
-| Project Owner / Sponsor | | ☐ Approved ☐ Approved with changes ☐ Rejected | |
+| Project Owner / Sponsor | jcng1026 | ☑ Approved | 2026-11-20 |

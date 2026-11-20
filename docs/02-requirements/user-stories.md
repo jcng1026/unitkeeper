@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Document | User Stories with Acceptance Criteria (SDLC Phase 2 — Requirements) |
-| Version | 0.1 (Draft — awaiting owner sign-off, milestone M2) |
+| Version | 1.0 — Approved 2026-11-20 (milestone M2) |
 | Date | 2026-11-20 |
 | Related | [SRS](srs.md) · [Use Cases](use-cases.md) · [Traceability](traceability.md) |
 
