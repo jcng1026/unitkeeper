@@ -12,7 +12,7 @@ import {
 import type { Db } from "../../db/client.ts";
 import { invitations, recoveryCodes, users } from "../../db/schema/index.ts";
 import type { Clock } from "../../lib/clock.ts";
-import { AppError } from "../../lib/errors.ts";
+import { AppError, passwordCommon, totpInvalid } from "../../lib/errors.ts";
 import { hashSecret, isCommonPassword } from "../../lib/passwords.ts";
 import { open, seal } from "../../lib/secret-box.ts";
 import { newId } from "../../lib/security.ts";
@@ -34,9 +34,7 @@ export async function acceptInvitation(deps: EnrolDeps, token: string, password:
   const { user } = await checkInvitation(deps.db, deps.clock, token);
   if (user.status !== "invited") throw new AppError(404, "INVITATION_INVALID", "errors.invite.invalid");
   if (isCommonPassword(password)) {
-    throw new AppError(400, "PASSWORD_COMMON", "errors.auth.passwordCommon", {
-      fields: [{ path: "password", code: "common" }],
-    });
+    throw passwordCommon();
   }
 
   const secret = newTotpSecret();
@@ -68,9 +66,7 @@ export async function completeEnrolment(
     throw new AppError(401, "ENROLMENT_EXPIRED", "errors.auth.enrolmentExpired");
   }
   if (!verifyTotp(open(deps.totpKey, user.totpSecretEnc, user.id), code, deps.clock)) {
-    throw new AppError(400, "TOTP_INVALID", "errors.auth.totpInvalid", {
-      fields: [{ path: "code", code: "invalid" }],
-    });
+    throw totpInvalid();
   }
 
   // Hash before the transaction: ten Argon2 hashes take about a second, and a transaction shouldn't wait on that.

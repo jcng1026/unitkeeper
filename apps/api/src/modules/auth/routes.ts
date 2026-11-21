@@ -1,17 +1,50 @@
-import { InvitationAccept, TotpEnrol } from "@unitkeeper/shared";
-import type { FastifyInstance } from "fastify";
-import { clearPendingCookie, readPending, setPendingCookie, setSessionCookie } from "../../auth/cookies.ts";
+import {
+  InvitationAccept,
+  LoginRequest,
+  LoginTotp,
+  PasswordResetConfirm,
+  PasswordResetRequest,
+  TotpEnrol,
+} from "@unitkeeper/shared";
+import { eq } from "drizzle-orm";
+import type { FastifyInstance, preHandlerAsyncHookHandler } from "fastify";
+import { audit } from "../../audit/write.ts";
+import {
+  TRUSTED_COOKIE,
+  clearPendingCookie,
+  clearSessionCookie,
+  readPending,
+  setPendingCookie,
+  setSessionCookie,
+  setTrustedCookie,
+} from "../../auth/cookies.ts";
+import { sessions } from "../../db/schema/index.ts";
 import { AppError } from "../../lib/errors.ts";
+import type { Mailer } from "../../mail/mailer.ts";
 import { type EnrolDeps, acceptInvitation, completeEnrolment } from "./enrolment.ts";
+import { checkPassword, checkSecondFactor, finishLogin } from "./login.ts";
+import { confirmPasswordReset, requestPasswordReset } from "./password-reset.ts";
+
+export interface RateLimit {
+  max: number;
+  timeWindow: number;
+}
 
 interface RouteDeps extends EnrolDeps {
   appUrl: string;
+  mailer: Mailer;
+  requireUser: preHandlerAsyncHookHandler;
+  /** NFR-SEC-004: per-IP limit on every public /auth endpoint. */
+  rateLimit: RateLimit;
 }
 
 export function authRoutes(app: FastifyInstance, deps: RouteDeps) {
+  const limited = { config: { rateLimit: deps.rateLimit } };
+
   // FR-AUTH-002/003: set a password; the answer is the QR code to scan, plus a short-lived pending cookie.
   app.post<{ Params: { token: string } }>(
     "/api/v1/auth/invitations/:token/accept",
+    limited,
     async (request, reply) => {
       const { password } = InvitationAccept.parse(request.body);
       const { userId, totp } = await acceptInvitation(deps, request.params.token, password);
@@ -21,7 +54,7 @@ export function authRoutes(app: FastifyInstance, deps: RouteDeps) {
   );
 
   // FR-AUTH-004: confirm the first code; the answer is the ten recovery codes, and the user is signed in.
-  app.post("/api/v1/auth/totp/enrol", async (request, reply) => {
+  app.post("/api/v1/auth/totp/enrol", limited, async (request, reply) => {
     const { code } = TotpEnrol.parse(request.body);
     const userId = readPending(request, "enrol", deps.clock);
     if (!userId) throw new AppError(401, "ENROLMENT_EXPIRED", "errors.auth.enrolmentExpired");
@@ -30,5 +63,96 @@ export function authRoutes(app: FastifyInstance, deps: RouteDeps) {
     clearPendingCookie(reply);
     setSessionCookie(reply, session.token, deps.appUrl);
     return { recoveryCodes, csrfToken: session.csrfToken };
+  });
+
+  // Login step 1: email + password. A trusted device goes straight in; otherwise the TOTP step comes next.
+  app.post("/api/v1/auth/login", limited, async (request, reply) => {
+    const { email, password } = LoginRequest.parse(request.body);
+    const { user, trusted } = await checkPassword(
+      deps,
+      { email, password, trustedToken: request.cookies[TRUSTED_COOKIE] },
+      request,
+    );
+    if (!trusted) {
+      setPendingCookie(reply, user.id, "login", deps.clock, deps.appUrl);
+      return { totpRequired: true };
+    }
+    const { session } = await finishLogin(
+      deps,
+      user.id,
+      { method: "trusted-device", trustDevice: false },
+      request,
+    );
+    setSessionCookie(reply, session.token, deps.appUrl);
+    return { totpRequired: false, csrfToken: session.csrfToken };
+  });
+
+  // Login step 2: TOTP or recovery code, and optionally "Trust this device" (FR-AUTH-004/007).
+  app.post("/api/v1/auth/login/totp", limited, async (request, reply) => {
+    const body = LoginTotp.parse(request.body);
+    const userId = readPending(request, "login", deps.clock);
+    if (!userId) throw new AppError(401, "LOGIN_EXPIRED", "errors.auth.loginExpired");
+
+    const method = await checkSecondFactor(deps, userId, body, request);
+    const { session, trustedToken } = await finishLogin(
+      deps,
+      userId,
+      { method, trustDevice: body.trustDevice },
+      request,
+    );
+    clearPendingCookie(reply);
+    setSessionCookie(reply, session.token, deps.appUrl);
+    if (trustedToken) setTrustedCookie(reply, trustedToken, deps.appUrl);
+    return { csrfToken: session.csrfToken };
+  });
+
+  app.post("/api/v1/auth/logout", { preHandler: deps.requireUser }, async (request, reply) => {
+    const auth = request.auth;
+    if (auth) {
+      await deps.db
+        .update(sessions)
+        .set({ revokedAt: deps.clock.now() })
+        .where(eq(sessions.id, auth.sessionId));
+      await audit(deps.db, { action: "auth.logout", userId: auth.id, request });
+    }
+    clearSessionCookie(reply);
+    reply.code(204);
+  });
+
+  // FR-AUTH-008: always 202, whether or not the email has an account.
+  app.post("/api/v1/auth/password-reset", limited, async (request, reply) => {
+    const { email } = PasswordResetRequest.parse(request.body);
+    await requestPasswordReset(deps, email, {
+      request,
+      onMailError: (err) => request.log.error(err, "password reset mail failed"),
+    });
+    reply.code(202);
+    return { accepted: true };
+  });
+
+  app.post<{ Params: { token: string } }>(
+    "/api/v1/auth/password-reset/:token",
+    limited,
+    async (request, reply) => {
+      const { password } = PasswordResetConfirm.parse(request.body);
+      await confirmPasswordReset(deps, request.params.token, password, request);
+      reply.code(204);
+    },
+  );
+
+  // The signed-in user, and the CSRF token the web app sends back on writes (security design §4.2).
+  app.get("/api/v1/me", { preHandler: deps.requireUser }, async (request) => {
+    const auth = request.auth;
+    if (!auth) throw new AppError(401, "UNAUTHENTICATED", "errors.auth.unauthenticated");
+    return {
+      user: {
+        id: auth.id,
+        email: auth.email,
+        displayName: auth.displayName,
+        role: auth.role,
+        language: auth.language,
+      },
+      csrfToken: auth.csrfToken,
+    };
   });
 }

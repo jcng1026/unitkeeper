@@ -19,3 +19,13 @@ export const totpRequired = () => new AppError(403, "TOTP_REQUIRED", "errors.aut
 export const csrfInvalid = () => new AppError(403, "CSRF_INVALID", "errors.auth.csrfInvalid");
 /** Used for "doesn't exist" and "not allowed" alike, so a denial never reveals that a record exists (FR-ACL-004). */
 export const notFound = () => new AppError(404, "NOT_FOUND", "errors.notFound");
+export const invalidCredentials = () =>
+  new AppError(401, "INVALID_CREDENTIALS", "errors.auth.invalidCredentials");
+export const totpInvalid = () =>
+  new AppError(400, "TOTP_INVALID", "errors.auth.totpInvalid", {
+    fields: [{ path: "code", code: "invalid" }],
+  });
+export const passwordCommon = () =>
+  new AppError(400, "PASSWORD_COMMON", "errors.auth.passwordCommon", {
+    fields: [{ path: "password", code: "common" }],
+  });

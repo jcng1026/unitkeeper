@@ -1,4 +1,5 @@
 import cookie from "@fastify/cookie";
+import rateLimit from "@fastify/rate-limit";
 import Fastify, { type FastifyInstance } from "fastify";
 import type pg from "pg";
 import { ZodError } from "zod";
@@ -8,7 +9,7 @@ import { createDb, pingDb } from "./db/client.ts";
 import { type Clock, systemClock } from "./lib/clock.ts";
 import { AppError } from "./lib/errors.ts";
 import { type Mailer, memoryMailer } from "./mail/mailer.ts";
-import { authRoutes } from "./modules/auth/routes.ts";
+import { type RateLimit, authRoutes } from "./modules/auth/routes.ts";
 import { userRoutes } from "./modules/users/routes.ts";
 
 export interface AppOptions {
@@ -24,6 +25,14 @@ export interface AppOptions {
   totpKey?: Buffer;
   /** Signs short-lived sign-in cookies (SESSION_SECRET). Required with a pool. */
   cookieSecret?: string;
+  /** NFR-SEC-004: requests per IP per window on the public /auth endpoints. Default 10 a minute. */
+  authRateLimit?: RateLimit;
+  /**
+   * Behind Caddy (architecture §7) every request arrives from the proxy, so the real client address must be
+   * read from X-Forwarded-For; otherwise all users share one rate limit and the audit log records Caddy's IP.
+   * Set TRUST_PROXY to the proxy's address in production. Off by default: a forged header must not be believed.
+   */
+  trustProxy?: boolean | string;
 }
 
 /**
@@ -32,6 +41,7 @@ export interface AppOptions {
  */
 export function buildApp(options: AppOptions = {}): FastifyInstance {
   const app = Fastify({
+    trustProxy: options.trustProxy ?? false,
     logger: options.logger
       ? {
           // NFR-PRIV-004: personal data and secrets never reach the logs.
@@ -48,6 +58,14 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
   });
 
   void app.register(cookie, { secret: options.cookieSecret });
+  // Only routes that opt in (the /auth ones) are limited; the answer uses the normal error shape.
+  void app.register(rateLimit, {
+    global: false,
+    errorResponseBuilder: (_request, context) =>
+      new AppError(429, "RATE_LIMITED", "errors.rateLimited", {
+        retryAfterSeconds: Math.ceil(context.ttl / 1000),
+      }),
+  });
 
   // Every API response is private and never cached (architecture §6.6, security design §4.5).
   app.addHook("onSend", async (_request, reply) => {
@@ -97,9 +115,22 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
     const db = createDb(options.pool);
     const clock = options.clock ?? systemClock;
     const appUrl = options.appUrl ?? "http://127.0.0.1:5173";
-    const { requireAdmin } = sessionGuards(db, clock);
-    userRoutes(app, { db, clock, mailer: options.mailer ?? memoryMailer(), appUrl, requireAdmin });
-    authRoutes(app, { db, clock, appUrl, totpKey: options.totpKey });
+    const mailer = options.mailer ?? memoryMailer();
+    const totpKey = options.totpKey;
+    const { requireUser, requireAdmin } = sessionGuards(db, clock);
+    // Registered as a plugin so it loads after the rate limiter, which must see these routes being added.
+    void app.register(async (api) => {
+      userRoutes(api, { db, clock, mailer, appUrl, requireAdmin });
+      authRoutes(api, {
+        db,
+        clock,
+        mailer,
+        appUrl,
+        totpKey,
+        requireUser,
+        rateLimit: options.authRateLimit ?? { max: 10, timeWindow: 60_000 },
+      });
+    });
   }
 
   return app;
