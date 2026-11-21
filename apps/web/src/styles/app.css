@@ -97,14 +97,29 @@ h2 {
   display: flex;
   align-items: center;
   gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
   font-size: 13px;
   line-height: 20px;
   color: var(--text-2);
 }
+.stepper li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.stepper li + li {
+  flex: 1;
+}
 .stepper .line {
   flex: 1;
+  min-width: 12px;
   height: 1px;
   background: var(--line-strong);
+}
+.stepper .line.on {
+  background: var(--accent);
 }
 .stepper .current {
   color: var(--text);
@@ -126,6 +141,10 @@ h2 {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--on-accent);
+}
+.step-dot.done {
+  background: var(--raised);
+  color: var(--text-2);
 }
 
 .segs {
@@ -236,6 +255,12 @@ h2 {
   padding: 0;
   font-size: 13px;
   cursor: pointer;
+  align-self: flex-start;
+  text-align: left;
+  text-decoration: none;
+}
+.text-link:hover {
+  text-decoration: underline;
 }
 .help {
   font-size: 12px;
@@ -255,6 +280,197 @@ h2 {
   color: var(--text-2);
 }
 
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.mono {
+  font-family: var(--mono);
+}
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 16px;
+}
+.btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.btn.secondary {
+  background: var(--card);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+.spin {
+  width: 16px;
+  height: 16px;
+  border-radius: 8px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  animation: spin 0.6s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.formerr {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--neg);
+  background: color-mix(in srgb, var(--neg) 8%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--neg) 24%, transparent);
+}
+.formerr svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.caps {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--warn);
+}
+.check {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 14px;
+  color: var(--text-2);
+}
+.check input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.check-help {
+  margin: -12px 0 0 26px;
+}
+.note svg {
+  flex-shrink: 0;
+}
+
+/* 2FA code boxes: six digits, a gap after the third so it reads like the app's "482 913" */
+.otp-row {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+}
+.otp-row input {
+  height: 56px;
+  width: 100%;
+  min-width: 0;
+  text-align: center;
+  font: 500 24px/1 var(--mono);
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--text);
+  transition:
+    border-color 0.15s var(--ease),
+    box-shadow 0.15s var(--ease);
+}
+.otp-row input:nth-child(3) {
+  margin-right: 8px;
+}
+.otp-row input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.otp-row input.filled {
+  border-color: var(--text-3);
+}
+.otp-row.err input {
+  border-color: var(--neg);
+}
+
+/* invitation: QR code, setup key, recovery codes */
+.qr {
+  align-self: center;
+  padding: 12px;
+  border-radius: 12px;
+  background: #fff; /* scanners need a light quiet zone, also in dark mode */
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.qr img {
+  display: block;
+}
+.secret {
+  display: block;
+  margin-top: 4px;
+  font: 500 14px/20px var(--mono);
+  letter-spacing: 0.04em;
+  color: var(--text);
+  word-break: break-all;
+}
+.codes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 16px;
+  margin: 0;
+  padding: 14px 16px;
+  list-style: none;
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.gsteps {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.gstep {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+
+/* signed-in placeholder home */
+.home {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 20px 24px;
+}
+.home-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 32px;
+}
+.home h1 {
+  margin: 0 0 16px;
+  font-size: 28px;
+  line-height: 32px;
+  font-weight: 500;
+}
+.page-status {
+  padding: 24px;
+}
+
+/* narrow phones: only the current step keeps its label */
+@media (max-width: 479px) {
+  .stepper li > span:last-child:not(.current) {
+    display: none;
+  }
+}
+
 @media (hover: hover) and (pointer: fine) {
   .btn:hover {
     background: color-mix(in srgb, var(--accent) 88%, var(--text));
@@ -262,10 +478,16 @@ h2 {
   .icon-btn:hover {
     background: var(--raised);
   }
+  .btn.secondary:hover {
+    background: var(--raised);
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .btn:active {
     transform: none;
+  }
+  .spin {
+    animation-duration: 1.5s;
   }
 }
 
@@ -273,6 +495,9 @@ h2 {
 @media (min-width: 900px) {
   .auth {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .auth.solo {
+    grid-template-columns: minmax(0, 1fr);
   }
   .auth-task {
     padding: 32px 48px;
