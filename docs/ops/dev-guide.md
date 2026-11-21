@@ -168,7 +168,7 @@ Tick each line. If something behaves differently, write down the step number and
 | 4 | A good password (12+ characters, e.g. a short sentence) | Step 2: a QR code |
 | 5 | Scan the QR code with your phone's authenticator app; or use *Can't scan?* and type the key | An entry *UnitKeeper (your email)* appears in the app |
 | 6 | Type the 6 digits from the app, Verify | Step 3: ten recovery codes |
-| 7 | *Copy codes*, store them safely; tick *I have saved my recovery codes*; Open UnitKeeper | "Hello, *your name*" (button disabled until ticked) |
+| 7 | *Copy codes*, store them safely; tick *I have saved my recovery codes*; Open UnitKeeper | The button changes to *Copied*, or, if the browser blocks copying, a message asks you to copy them by hand (one click on the list selects all codes). Then "Hello, *your name*" (button disabled until ticked) |
 | 8 | Open the invitation link again | "This link was already used or is not valid." |
 
 ### 6.2 Sign-in (US-03)
@@ -179,10 +179,10 @@ Tick each line. If something behaves differently, write down the step number and
 | 10 | Sign out | Back on the sign-in page |
 | 11 | Your email and a wrong password | "Email or password is incorrect…", password box emptied |
 | 12 | The right password | Step 2: six code boxes |
-| 13 | Type `000000`, Verify | "That code did not work…", boxes emptied |
+| 13 | Type `000000`, Verify | "That code did not work…", boxes emptied, cursor back in the first box |
 | 14 | The real code from the app | Home page |
 | 15 | Sign out; sign in; on step 2 choose *Use a recovery code* and type one of your codes | Home page |
-| 16 | Sign out, sign in again with your password, and try that same recovery code | "That code did not work…" (each works once) |
+| 16 | Sign out, sign in again with your password, and try that same recovery code | "That recovery code did not work…" (each works once) |
 | 17 | Sign in with *Trust this device for 30 days* ticked; sign out; sign in again | The second time only the password is asked |
 
 ### 6.3 Password reset (US-03)
@@ -193,14 +193,14 @@ Tick each line. If something behaves differently, write down the step number and
 | 19 | The same with your email | An email *Reset your UnitKeeper password* in Mailpit (http://127.0.0.1:8025) |
 | 20 | Open the link, set a new password | Sign-in page: "Password changed…" |
 | 21 | Sign in with the new password | The code **is** asked again: a reset forgets trusted devices |
-| 22 | Open the same reset link again | "This reset link was already used or is not valid." |
+| 22 | Open the same reset link again | Straight away, without a form: "This reset link can't be used", "…already used or is not valid", and *Ask for a new link* |
 
 ### 6.4 Lockout and rate limit (do these last: they lock you out for a while)
 
 | # | Do | Expect |
 |---|---|---|
 | 23 | 5 wrong passwords in a row, then the right one | "Too many wrong attempts. This account is locked for 15 minutes." |
-| 24 | More than 10 sign-in attempts within one minute | "Too many attempts from this device. Wait a minute and try again." |
+| 24 | More than 10 sign-in attempts within one minute | "Too many attempts from this device. Wait a minute and try again." The limit counts in fixed one-minute blocks, so it can take a few more than 11 quick tries |
 
 To get back in sooner than 15 minutes during testing, reset the database (§4).
 
@@ -209,7 +209,7 @@ To get back in sooner than 15 minutes during testing, reset the database (§4).
 | # | Do | Expect |
 |---|---|---|
 | 25 | Press 中文 on each page above | Every text changes, including error messages |
-| 26 | F12, then Ctrl+Shift+M, choose an iPhone or Pixel size | Everything fits, no sideways scrolling; the desktop guide panel is replaced by a hint card |
+| 26 | F12, then Ctrl+Shift+M, choose an iPhone or Pixel size; also type 320 as the width (the narrowest phones) | Everything fits, no sideways scrolling; the desktop guide panel is replaced by a hint card; step names stay on one line; the setup key wraps only between its 4-letter groups |
 
 Not yet possible, by design: inviting people from the screen and managing sessions (US-04); remembering the
 chosen language after a reload (US-05).

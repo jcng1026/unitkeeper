@@ -192,6 +192,10 @@ describe.skipIf(!url)("US-03 log in securely", () => {
     expect((await post("password-reset", { email: u.email })).statusCode).toBe(202);
     expect(mailer.sent.at(-1)).toMatchObject({ to: u.email, subject: "Reset your UnitKeeper password" });
     const token = mailer.sent.at(-1)?.text.match(/\/reset\/([\w-]+)/)?.[1] ?? "";
+    const checkLink = (t: string) => app.inject({ method: "GET", url: `/api/v1/auth/password-reset/${t}` });
+    // The page checks the link when it opens.
+    expect((await checkLink(token)).json()).toEqual({ valid: true });
+    expect((await checkLink("not-a-real-token")).json().error.code).toBe("RESET_INVALID");
 
     expect((await post(`password-reset/${token}`, { password: "password123456" })).json().error.code).toBe(
       "PASSWORD_COMMON",
@@ -202,6 +206,8 @@ describe.skipIf(!url)("US-03 log in securely", () => {
     expect((await post(`password-reset/${token}`, { password: "another-new-password!" })).statusCode).toBe(
       404,
     );
+    // A used link looks exactly like an unknown one.
+    expect((await checkLink(token)).json()).toEqual((await checkLink("not-a-real-token")).json());
 
     expect((await me(oldSession)).statusCode).toBe(401);
     expect((await login(u.email, u.password)).statusCode).toBe(401);
@@ -212,6 +218,7 @@ describe.skipIf(!url)("US-03 log in securely", () => {
     await post("password-reset", { email: u.email });
     const late = mailer.sent.at(-1)?.text.match(/\/reset\/([\w-]+)/)?.[1] ?? "";
     clock.advance(hours(1) + 1);
+    expect((await checkLink(late)).statusCode).toBe(410);
     const expired = await app.inject({
       method: "POST",
       url: `/api/v1/auth/password-reset/${late}`,

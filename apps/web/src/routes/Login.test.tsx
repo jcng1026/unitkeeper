@@ -90,7 +90,7 @@ test("password accepted → code step; a pasted code is sent with 'trust this de
   });
 });
 
-test("a wrong code shows the message and empties the boxes", async () => {
+test("a wrong code shows the message, empties the boxes and puts the cursor back in the first", async () => {
   fakeApi({
     "POST /auth/login/totp": () => ({ status: 400, json: { error: { code: "TOTP_INVALID" } } }),
   });
@@ -102,9 +102,10 @@ test("a wrong code shows the message and empties the boxes", async () => {
     "That code did not work. Enter the newest code from your app.",
   );
   expect((screen.getByLabelText("Digit 1") as HTMLInputElement).value).toBe("");
+  expect(document.activeElement).toBe(screen.getByLabelText("Digit 1"));
 });
 
-test("a recovery code can be used instead", async () => {
+test("a recovery code can be used instead; a wrong one gets its own message", async () => {
   const calls = fakeApi({
     "POST /auth/login/totp": () => ({ status: 400, json: { error: { code: "TOTP_INVALID" } } }),
   });
@@ -112,7 +113,9 @@ test("a recovery code can be used instead", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Use a recovery code" }));
   type("Recovery code", " abcde-fghjk ");
   fireEvent.click(screen.getByRole("button", { name: "Verify" }));
-  await screen.findByRole("alert");
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "That recovery code did not work. Check it, or try another: each one works only once.",
+  );
   expect(calls.at(-1)?.body).toEqual({ recoveryCode: "abcde-fghjk", trustDevice: false });
 });
 

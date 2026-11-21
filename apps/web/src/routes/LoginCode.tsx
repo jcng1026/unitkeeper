@@ -71,7 +71,14 @@ export function LoginCode() {
       {email && <p className="lead">{t("signedInAs", { email })}</p>}
 
       <form noValidate onSubmit={onSubmit} className="stack">
-        {verify.error && <FormError>{errorMessage(t, verify.error)}</FormError>}
+        {verify.error && (
+          <FormError>
+            {/* The API answers TOTP_INVALID for both kinds of code; the message must match what was typed. */}
+            {useRecovery && verify.error instanceof ApiError && verify.error.code === "TOTP_INVALID"
+              ? t("err_RECOVERY_INVALID")
+              : errorMessage(t, verify.error)}
+          </FormError>
+        )}
         {useRecovery ? (
           <>
             <div className="note phone-only">

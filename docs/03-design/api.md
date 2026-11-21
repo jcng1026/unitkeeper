@@ -79,6 +79,7 @@ Roles: **A** = Admin · **G** = Agent on assigned units · **S** = substitute (t
 | POST | `/auth/login/totp` | Public (pending login) | TOTP or recovery code, `trustDevice` flag → session | FR-AUTH-004/007 |
 | POST | `/auth/logout` | Any | End current session | — |
 | POST | `/auth/password-reset` | Public | Request reset email (always 202, never reveals if email exists) | FR-AUTH-008 |
+| GET | `/auth/password-reset/{token}` | Public | Check a reset link before showing the form: 200, 404 `RESET_INVALID` (used or unknown, same answer) or 410 `RESET_EXPIRED` | FR-AUTH-008 |
 | POST | `/auth/password-reset/{token}` | Public | Set new password | FR-AUTH-008 |
 | GET | `/me` | Any | Profile, role, language, permissions summary | FR-AUTH-015 |
 | PATCH | `/me` | Any | Display name, phone, language, WhatsApp opt-in/number | FR-AUTH-014/015, FR-NOT-011 |

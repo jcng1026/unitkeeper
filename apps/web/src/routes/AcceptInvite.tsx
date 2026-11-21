@@ -208,7 +208,18 @@ function CodesStep({ codes }: { codes: string[] }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [saved, setSaved] = useState(false);
-  const [copied, setCopied] = useState(false);
+  // "failed" happens when the browser refuses clipboard access: say so, never pretend the codes were copied.
+  const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle");
+
+  async function copyCodes() {
+    try {
+      if (!navigator.clipboard) throw new Error("no clipboard");
+      await navigator.clipboard.writeText(codes.join("\n"));
+      setCopy("copied");
+    } catch {
+      setCopy("failed");
+    }
+  }
 
   return (
     <>
@@ -219,16 +230,11 @@ function CodesStep({ codes }: { codes: string[] }) {
           <li key={c}>{c}</li>
         ))}
       </ol>
-      <button
-        type="button"
-        className="btn secondary"
-        onClick={() => {
-          void navigator.clipboard?.writeText(codes.join("\n")).then(() => setCopied(true));
-        }}
-      >
+      <button type="button" className="btn secondary" onClick={() => void copyCodes()}>
         <Copy size={16} strokeWidth={1.5} aria-hidden="true" />
-        {t(copied ? "copied" : "copyCodes")}
+        {t(copy === "copied" ? "copied" : "copyCodes")}
       </button>
+      {copy === "failed" && <FormError>{t("copyFailed")}</FormError>}
       <div className="note">
         <KeyRound size={20} strokeWidth={1.5} aria-hidden="true" />
         <span>{t("codesWhere")}</span>

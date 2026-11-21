@@ -1,4 +1,4 @@
-import { type ClipboardEvent, type KeyboardEvent, useRef } from "react";
+import { type ClipboardEvent, type KeyboardEvent, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 /**
@@ -23,6 +23,12 @@ export function OtpInput({
   const boxes = useRef<(HTMLInputElement | null)[]>([]);
   const digits = Array.from({ length: 6 }, (_, i) => value[i] ?? "");
   const focus = (i: number) => boxes.current[Math.max(0, Math.min(5, i))]?.focus();
+
+  // After a wrong code the boxes empty; put the cursor back in the first one, so the next code can be typed
+  // straight away. The boxes are disabled while checking, which is what took the cursor away.
+  useEffect(() => {
+    if (invalid && !disabled) boxes.current[0]?.focus();
+  }, [invalid, disabled]);
 
   function setFrom(index: number, typed: string) {
     const clean = typed.replace(/\D/g, "");

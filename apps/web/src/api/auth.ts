@@ -47,6 +47,8 @@ export const authApi = {
     ),
   enrol: (code: string) => api<{ recoveryCodes: string[] }>("POST", "/auth/totp/enrol", { code }),
   requestReset: (email: string) => api<{ accepted: true }>("POST", "/auth/password-reset", { email }),
+  checkReset: (token: string) =>
+    api<{ valid: true }>("GET", `/auth/password-reset/${encodeURIComponent(token)}`),
   confirmReset: (token: string, password: string) =>
     api<void>("POST", `/auth/password-reset/${encodeURIComponent(token)}`, { password }),
 };

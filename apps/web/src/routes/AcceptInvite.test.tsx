@@ -1,5 +1,5 @@
 import { fireEvent, screen } from "@testing-library/react";
-import { beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import i18n from "../i18n.ts";
 import { fakeApi, renderAt } from "../test-utils.tsx";
 
@@ -39,6 +39,19 @@ test("US-02: password → QR and first code → ten recovery codes, saved before
 
   expect(await screen.findByRole("heading", { name: "Save your recovery codes" })).toBeTruthy();
   expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual(expect.arrayContaining(codes));
+  // No clipboard (or access refused): say so instead of pretending the codes were copied.
+  fireEvent.click(screen.getByRole("button", { name: "Copy codes" }));
+  expect(
+    await screen.findByText(
+      "Couldn't copy. Select the codes above and copy them by hand, or write them down.",
+    ),
+  ).toBeTruthy();
+  const writeText = vi.fn(() => Promise.resolve());
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  fireEvent.click(screen.getByRole("button", { name: "Copy codes" }));
+  expect(await screen.findByRole("button", { name: "Copied" })).toBeTruthy();
+  expect(writeText).toHaveBeenCalledWith(codes.join("\n"));
+
   const open = screen.getByRole("button", { name: "Open UnitKeeper" }) as HTMLButtonElement;
   expect(open.disabled).toBe(true);
   fireEvent.click(screen.getByLabelText("I have saved my recovery codes"));

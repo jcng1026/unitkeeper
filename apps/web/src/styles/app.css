@@ -108,6 +108,7 @@ h2 {
   display: flex;
   align-items: center;
   gap: 8px;
+  white-space: nowrap;
 }
 .stepper li + li {
   flex: 1;
@@ -240,6 +241,9 @@ h2 {
 }
 .btn:active {
   transform: scale(0.98);
+}
+a.btn {
+  text-decoration: none;
 }
 .row-links {
   display: flex;
@@ -413,7 +417,8 @@ h2 {
   font: 500 14px/20px var(--mono);
   letter-spacing: 0.04em;
   color: var(--text);
-  word-break: break-all;
+  /* wrap only between the 4-letter groups, never inside one: the key is typed by hand */
+  word-break: keep-all;
 }
 .codes {
   display: grid;
@@ -427,6 +432,8 @@ h2 {
   box-shadow: inset 0 0 0 1px var(--line-strong);
   font-size: 15px;
   line-height: 22px;
+  /* one tap or click selects every code, for copying by hand when the Copy button can't */
+  user-select: all;
 }
 
 .gsteps {

@@ -1,9 +1,10 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { MailCheck } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams } from "react-router";
 import { authApi } from "../api/auth.ts";
+import { ApiError } from "../api/client.ts";
 import { AuthShell, FormError } from "../components/AuthShell.tsx";
 import { PasswordField } from "../components/PasswordField.tsx";
 import { errorMessage, fieldFailed } from "../lib/errors.ts";
@@ -73,6 +74,13 @@ export function ResetPassword() {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [local, setLocal] = useState<{ password?: string; confirm?: string }>({});
+  // Check the link as soon as the page opens, so nobody types a new password twice into a dead link.
+  const link = useQuery({
+    queryKey: ["reset-link", token],
+    queryFn: () => authApi.checkReset(token),
+    retry: false,
+    staleTime: Infinity,
+  });
   const reset = useMutation({
     mutationFn: () => authApi.confirmReset(token, password),
     onSuccess: () => navigate("/login", { replace: true, state: { notice: "resetDone" } }),
@@ -86,6 +94,37 @@ export function ResetPassword() {
     };
     setLocal(next);
     if (!next.password && !next.confirm) reset.mutate();
+  }
+
+  // A link can also run out while the page is open (1 hour): then the answer comes when the form is sent.
+  const linkError =
+    link.error ??
+    (reset.error instanceof ApiError && ["RESET_INVALID", "RESET_EXPIRED"].includes(reset.error.code)
+      ? reset.error
+      : null);
+
+  if (link.isPending) {
+    return (
+      <AuthShell>
+        <p className="help" role="status">
+          {t("checkingLink")}
+        </p>
+      </AuthShell>
+    );
+  }
+  if (linkError) {
+    return (
+      <AuthShell>
+        <h2>{t("resetProblem")}</h2>
+        <FormError>{errorMessage(t, linkError)}</FormError>
+        <Link className="btn" to="/forgot">
+          {t("newResetLink")}
+        </Link>
+        <Link className="text-link" to="/login">
+          {t("toSignIn")}
+        </Link>
+      </AuthShell>
+    );
   }
 
   const serverPwError = fieldFailed(reset.error, "password") ? errorMessage(t, reset.error) : undefined;
