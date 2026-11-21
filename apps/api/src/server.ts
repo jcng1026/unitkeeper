@@ -1,6 +1,7 @@
 import { buildApp } from "./app.ts";
 import { createPool } from "./db/client.ts";
 import { loadEnv } from "./env.ts";
+import { keyFromBase64 } from "./lib/secret-box.ts";
 import { smtpMailer } from "./mail/mailer.ts";
 
 loadEnv();
@@ -18,7 +19,14 @@ const mailer = process.env.SMTP_HOST
     })
   : undefined;
 
-const app = buildApp({ logger: true, pool, mailer, appUrl: process.env.APP_URL });
+const app = buildApp({
+  logger: true,
+  pool,
+  mailer,
+  appUrl: process.env.APP_URL,
+  totpKey: process.env.TOTP_KEY ? keyFromBase64(process.env.TOTP_KEY, "TOTP_KEY") : undefined,
+  cookieSecret: process.env.SESSION_SECRET || undefined,
+});
 app.addHook("onClose", async () => {
   await pool?.end();
 });

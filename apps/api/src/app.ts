@@ -8,6 +8,7 @@ import { createDb, pingDb } from "./db/client.ts";
 import { type Clock, systemClock } from "./lib/clock.ts";
 import { AppError } from "./lib/errors.ts";
 import { type Mailer, memoryMailer } from "./mail/mailer.ts";
+import { authRoutes } from "./modules/auth/routes.ts";
 import { userRoutes } from "./modules/users/routes.ts";
 
 export interface AppOptions {
@@ -19,6 +20,10 @@ export interface AppOptions {
   clock?: Clock;
   /** Public address of the web app, used in emailed links. */
   appUrl?: string;
+  /** 32-byte key that encrypts 2FA secrets (TOTP_KEY). Required with a pool. */
+  totpKey?: Buffer;
+  /** Signs short-lived sign-in cookies (SESSION_SECRET). Required with a pool. */
+  cookieSecret?: string;
 }
 
 /**
@@ -42,7 +47,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
       : false,
   });
 
-  void app.register(cookie);
+  void app.register(cookie, { secret: options.cookieSecret });
 
   // Every API response is private and never cached (architecture §6.6, security design §4.5).
   app.addHook("onSend", async (_request, reply) => {
@@ -86,16 +91,15 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
   });
 
   if (options.pool) {
+    if (!options.totpKey || !options.cookieSecret) {
+      throw new Error("TOTP_KEY and SESSION_SECRET must be set (see .env.example).");
+    }
     const db = createDb(options.pool);
     const clock = options.clock ?? systemClock;
+    const appUrl = options.appUrl ?? "http://127.0.0.1:5173";
     const { requireAdmin } = sessionGuards(db, clock);
-    userRoutes(app, {
-      db,
-      clock,
-      mailer: options.mailer ?? memoryMailer(),
-      appUrl: options.appUrl ?? "http://127.0.0.1:5173",
-      requireAdmin,
-    });
+    userRoutes(app, { db, clock, mailer: options.mailer ?? memoryMailer(), appUrl, requireAdmin });
+    authRoutes(app, { db, clock, appUrl, totpKey: options.totpKey });
   }
 
   return app;

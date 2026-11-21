@@ -15,6 +15,7 @@ export class AppError extends Error {
 
 export const unauthenticated = () => new AppError(401, "UNAUTHENTICATED", "errors.auth.unauthenticated");
 export const sessionExpired = () => new AppError(401, "SESSION_EXPIRED", "errors.auth.sessionExpired");
+export const totpRequired = () => new AppError(403, "TOTP_REQUIRED", "errors.auth.totpRequired");
 export const csrfInvalid = () => new AppError(403, "CSRF_INVALID", "errors.auth.csrfInvalid");
 /** Used for "doesn't exist" and "not allowed" alike, so a denial never reveals that a record exists (FR-ACL-004). */
 export const notFound = () => new AppError(404, "NOT_FOUND", "errors.notFound");
