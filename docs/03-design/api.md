@@ -55,11 +55,11 @@ endpoints to fix the conventions and teach the format.
 | 401 | Not logged in / session expired | `UNAUTHENTICATED`, `SESSION_EXPIRED` |
 | 403 | Logged in but CSRF missing, 2FA not enrolled, account locked | `CSRF_INVALID`, `TOTP_REQUIRED`, `ACCOUNT_LOCKED` |
 | 404 | Not found **or not allowed** (never reveal existence — FR-ACL-004) | `NOT_FOUND` |
-| 409 | Business rule conflict | `TENANCY_OVERLAP`, `UNIT_UNAVAILABLE`, `AMENDMENT_HAS_PAYMENTS`, `LAST_ADMIN` |
+| 409 | Business rule conflict | `TENANCY_OVERLAP`, `UNIT_UNAVAILABLE`, `AMENDMENT_HAS_PAYMENTS`, `LAST_ADMIN`, `USER_NOT_ACTIVE` |
 | 413 | File too large | `FILE_TOO_LARGE` |
 | 415 | File type not allowed (magic bytes) | `FILE_TYPE_REJECTED` |
 | 422 | Valid but needs confirmation | `PAYMENT_EXCEEDS_REMAINING` (resend with `"confirm": true`) |
-| 429 | Rate limited | `TOO_MANY_ATTEMPTS` |
+| 429 | Rate limited | `RATE_LIMITED` (with `retryAfterSeconds`) |
 
 Warnings that should not block (overlapping viewing, duplicate renter) come back in a successful
 response as `"warnings": [{ "code": "VIEWING_OVERLAP", … }]`.
@@ -75,7 +75,7 @@ Roles: **A** = Admin · **G** = Agent on assigned units · **S** = substitute (t
 |---|---|---|---|---|
 | POST | `/auth/invitations/{token}/accept` | Public | Set password → returns TOTP enrolment QR | FR-AUTH-002/003 |
 | POST | `/auth/totp/enrol` | Public (enrolment session) | Confirm first TOTP code → returns 10 recovery codes | FR-AUTH-004 |
-| POST | `/auth/login` | Public | Email + password → `totpRequired` or session (trusted device) | FR-AUTH-004/005/007 |
+| POST | `/auth/login` | Public | Email + password → `totpRequired`, session (trusted device), or `enrolmentRequired` with a new QR code after an Admin reset the user's 2FA (finish with `/auth/totp/enrol`) | FR-AUTH-004/005/007/013 |
 | POST | `/auth/login/totp` | Public (pending login) | TOTP or recovery code, `trustDevice` flag → session | FR-AUTH-004/007 |
 | POST | `/auth/logout` | Any | End current session | — |
 | POST | `/auth/password-reset` | Public | Request reset email (always 202, never reveals if email exists) | FR-AUTH-008 |
@@ -88,12 +88,12 @@ Roles: **A** = Admin · **G** = Agent on assigned units · **S** = substitute (t
 
 | Method | Path | Who | Purpose | Requirements |
 |---|---|---|---|---|
-| GET | `/users` | A | List users | — |
+| GET | `/users` | A | List users: role, status, 2FA set up, active sessions, last seen | FR-AUTH-009 |
 | POST | `/users/invitations` | A | Invite email + role | FR-AUTH-001 |
 | PATCH | `/users/{id}` | A | Change role (last-admin guard) | FR-AUTH-012 |
-| POST | `/users/{id}/deactivate` | A | Deactivate; ends sessions; unassigns units; flags viewings | FR-AUTH-010/011 |
-| POST | `/users/{id}/reactivate` | A | Reactivate | — |
-| POST | `/users/{id}/reset-totp` | A | Force 2FA re-enrolment | FR-AUTH-013 |
+| POST | `/users/{id}/deactivate` | A | Deactivate; ends sessions and trusted devices; cancels a pending invitation; unassigns units and flags viewings (that part arrives with assignments, US-07) | FR-AUTH-010/011 |
+| POST | `/users/{id}/reactivate` | A | Reactivate: back to active, or to invited if they never finished their invitation | — |
+| POST | `/users/{id}/reset-totp` | A | Force 2FA re-enrolment: secret and recovery codes stop working, signed out everywhere | FR-AUTH-013 |
 | GET | `/users/{id}/sessions` | A | Active sessions | FR-AUTH-009 |
 | DELETE | `/sessions/{id}` | A | Revoke a session | FR-AUTH-009 |
 

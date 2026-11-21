@@ -21,7 +21,7 @@ import {
 import { sessions } from "../../db/schema/index.ts";
 import { AppError } from "../../lib/errors.ts";
 import type { Mailer } from "../../mail/mailer.ts";
-import { type EnrolDeps, acceptInvitation, completeEnrolment } from "./enrolment.ts";
+import { type EnrolDeps, acceptInvitation, completeEnrolment, startReenrolment } from "./enrolment.ts";
 import { checkPassword, checkSecondFactor, finishLogin } from "./login.ts";
 import { checkPasswordReset, confirmPasswordReset, requestPasswordReset } from "./password-reset.ts";
 
@@ -68,11 +68,17 @@ export function authRoutes(app: FastifyInstance, deps: RouteDeps) {
   // Login step 1: email + password. A trusted device goes straight in; otherwise the TOTP step comes next.
   app.post("/api/v1/auth/login", limited, async (request, reply) => {
     const { email, password } = LoginRequest.parse(request.body);
-    const { user, trusted } = await checkPassword(
+    const { user, trusted, enrolmentRequired } = await checkPassword(
       deps,
       { email, password, trustedToken: request.cookies[TRUSTED_COOKIE] },
       request,
     );
+    if (enrolmentRequired) {
+      // FR-AUTH-013: same finishing step as a new user, POST /auth/totp/enrol with the pending "enrol" cookie.
+      const totp = await startReenrolment(deps, user);
+      setPendingCookie(reply, user.id, "enrol", deps.clock, deps.appUrl);
+      return { totpRequired: false, enrolmentRequired: true, totp };
+    }
     if (!trusted) {
       setPendingCookie(reply, user.id, "login", deps.clock, deps.appUrl);
       return { totpRequired: true };

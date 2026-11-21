@@ -4,7 +4,7 @@
 |---|---|
 | Purpose | Every command needed to run UnitKeeper locally, start over with a clean database, and test it by hand and automatically |
 | Machine | The development PC (Windows 11, PowerShell 5.1), **not** the server. The server has its own [runbook](server-runbook.md) |
-| Status | Current for Sprint 1: invitation, 2FA setup, sign-in, password reset (US-01 to US-03) |
+| Status | Current for Sprint 1: invitation, 2FA setup, sign-in, password reset (US-01 to US-03). US-04 (managing users) works in the API; its screens and hand-test rows come with the Users page |
 | Keep it current | When a command changes or a new one appears, update this page in the same pull request |
 
 > **What a full-stack developer does here:** keeps one page that takes anyone from a fresh clone to a
