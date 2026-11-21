@@ -25,13 +25,18 @@ in [Project Plan §7.1](docs/01-planning/project-plan.md).
 | 3. Design | [Security Design](docs/03-design/security-design.md) | Approved v1.0 |
 | 3. Design | [Test Plan](docs/03-design/test-plan.md) | Approved v1.0 |
 | — | [Change Log](docs/change-log.md) | Ongoing |
-| 4. Implementation | Sprint 0 — walking skeleton (`apps/`, `packages/`) | In progress |
+| 4. Implementation | Sprint 0 — walking skeleton (`apps/`, `packages/`) | Done |
+| 4. Implementation | Sprint 1 — accounts, sign-in, 2FA, audit log | In progress |
+| 4. Implementation | [Developer guide — run, reset, test (all commands)](docs/ops/dev-guide.md) | Current |
 | 4. Implementation | [Server runbook 1 — preparing the spare PC (Windows)](docs/ops/server-runbook.md) | Done 2026-11-21 |
 
 ## Development
 
-Requirements: **Node.js 26** (see `.nvmrc`), npm 11 and Docker Desktop. First time: copy `.env.example` to `.env`
-and change the passwords.
+Requirements: **Node.js 26** (see `.nvmrc`), npm 11 and Docker Desktop. First time: copy `.env.example` to `.env`,
+change the passwords and generate the two keys.
+
+**The full list of commands, how to start over with an empty database, and the step-by-step hand-test
+checklist are in the [Developer guide](docs/ops/dev-guide.md).** The summary:
 
 ```powershell
 npm ci                      # install all workspaces

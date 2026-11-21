@@ -1,0 +1,240 @@
+# Developer Guide — running, resetting and testing UnitKeeper on the development PC
+
+| Field | Value |
+|---|---|
+| Purpose | Every command needed to run UnitKeeper locally, start over with a clean database, and test it by hand and automatically |
+| Machine | The development PC (Windows 11, PowerShell 5.1), **not** the server. The server has its own [runbook](server-runbook.md) |
+| Status | Current for Sprint 1: invitation, 2FA setup, sign-in, password reset (US-01 to US-03) |
+| Keep it current | When a command changes or a new one appears, update this page in the same pull request |
+
+> **What a full-stack developer does here:** keeps one page that takes anyone from a fresh clone to a
+> working app and a passing test run. If you ever had to work something out that isn't written here, add it:
+> the next person to need it is usually you, three months later.
+
+Run every command in PowerShell from the repository folder, `C:\dev\unitkeeper`, unless a step says otherwise.
+
+---
+
+## 1. First-time setup (once per PC)
+
+Needs **Node.js 26** (see `.nvmrc`), npm 11, Git and **Docker Desktop**.
+
+1. Install the packages for all workspaces:
+
+   ```powershell
+   npm ci
+   ```
+
+2. Create your private settings file. `.env` is git-ignored and must never be committed:
+
+   ```powershell
+   Copy-Item .env.example .env
+   ```
+
+3. Open `.env` and change `POSTGRES_PASSWORD` and `UK_APP_PASSWORD`, plus the two copies of each inside the
+   `DATABASE_URL…` lines.
+4. Generate the two keys. Run this **twice**, and paste the first result after `TOTP_KEY=` and the second after
+   `SESSION_SECRET=` in `.env`:
+
+   ```powershell
+   node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+   ```
+
+   - `TOTP_KEY` encrypts everyone's 2FA secrets in the database. **If you lose or change it, every user has
+     to set up 2FA again.**
+   - `SESSION_SECRET` signs the short-lived sign-in cookies. Changing it only interrupts sign-ins in progress.
+   - Leave `TRUST_PROXY` empty on the development PC.
+5. Install the browser Playwright uses for the end-to-end tests:
+
+   ```powershell
+   npx playwright install chromium
+   ```
+
+## 2. Every day: start the app
+
+1. **Start Docker Desktop** from the Start menu and wait until it says *Engine running*.
+2. Start the database and the Mailpit email inbox:
+
+   ```powershell
+   docker compose -f compose.dev.yaml up -d
+   ```
+
+   | Service | Address | What it is |
+   |---|---|---|
+   | PostgreSQL 16 | `127.0.0.1:5433` | Databases `unitkeeper` (development) and `unitkeeper_test` (automated tests only) |
+   | Mailpit | http://127.0.0.1:8025 | Catches **every** email the app sends in development: invitations, password resets. Nothing reaches a real inbox |
+
+3. Apply any new database migrations (safe to run every time; it does nothing when up to date):
+
+   ```powershell
+   npm run db:migrate -w @unitkeeper/api
+   ```
+
+4. Start the API in one terminal and the web app in a second one. Both keep running and reload when you
+   save a file:
+
+   ```powershell
+   npm run dev:api
+   ```
+
+   ```powershell
+   npm run dev:web
+   ```
+
+   - API: http://127.0.0.1:3000/api/v1/health should answer `"status":"ok"`.
+   - Web app: **http://127.0.0.1:5173**
+
+5. To stop: press Ctrl+C in both terminals, then:
+
+   ```powershell
+   docker compose -f compose.dev.yaml stop
+   ```
+
+## 3. Create the first Admin
+
+UnitKeeper has no public sign-up. The very first Admin is created with a command that prints a one-time
+invitation link (valid 72 hours). After that, Admins invite people from inside the app.
+
+```powershell
+npm run create-admin -w @unitkeeper/api -- --email you@example.com --name "Your Name"
+```
+
+- Add `--lang zh-CN` for a Chinese account.
+- Any email address works in development: the link is printed, not emailed.
+- It refuses with *"An active Admin already exists"* once an Admin has finished setting up. To start over,
+  reset the database (§4).
+
+## 4. Start over with an empty database
+
+This deletes **all development data**: users, sessions and the audit log. The automated-test database is
+recreated too. Only ever do this on the development PC.
+
+```powershell
+docker compose -f compose.dev.yaml down -v
+```
+
+```powershell
+docker compose -f compose.dev.yaml up -d
+```
+
+```powershell
+npm run db:migrate -w @unitkeeper/api
+```
+
+Then create the first Admin again (§3). `down -v` removes the database volume. Use plain `down` (without
+`-v`) if you only want to stop the containers and keep the data.
+
+Also reset when the automated tests fail with *database "unitkeeper_test" does not exist*: that database is
+created only when the volume is new.
+
+## 5. Automated tests
+
+| Command | What it runs | Needs |
+|---|---|---|
+| `npm run check` | Lint, formatting check, type check, then all unit and database tests (shared, API, web) | Docker running (the API tests use the real PostgreSQL, in `unitkeeper_test`) |
+| `npm run e2e` | Playwright in Chromium, phone (Pixel 7) and desktop sizes | Starts the web app by itself if it isn't running |
+| `npm run build` | Production build of all workspaces | — |
+| `npm audit --audit-level=high` | Known vulnerabilities in dependencies; CI fails on high or critical | — |
+| `npm run format` | Fixes formatting (Prettier) when `check` complains about code style | — |
+
+Run one test file while you work on it, for example:
+
+```powershell
+npx vitest run src/modules/auth/login.int.test.ts --root apps/api
+```
+
+The tests never touch your development data: they use the separate `unitkeeper_test` database and move time
+with a fake clock instead of waiting (for example, 72 hours for an invitation to expire).
+
+GitHub Actions runs `check`, the audit, the build and `e2e` on every pull request, with its own throwaway
+database.
+
+## 6. Testing by hand
+
+Use your browser on the PC and an authenticator app on your phone (Google Authenticator, Microsoft
+Authenticator or similar). The development servers listen only on the PC itself, so the phone is just the
+authenticator, not a second screen for the app. Start from an empty database (§4) and a fresh first-Admin
+link (§3).
+
+Tick each line. If something behaves differently, write down the step number and what you saw.
+
+### 6.1 Invitation and 2FA setup (US-01, US-02)
+
+| # | Do | Expect |
+|---|---|---|
+| 1 | Open the link from §3 | "Welcome, *your name*", step 1 of 3 |
+| 2 | Password `password123456`, same again, Continue | "This password is too common. Choose another." |
+| 3 | A password under 12 characters; or two different ones | "Use at least 12 characters" / "The two passwords are different" (nothing is sent) |
+| 4 | A good password (12+ characters, e.g. a short sentence) | Step 2: a QR code |
+| 5 | Scan the QR code with your phone's authenticator app; or use *Can't scan?* and type the key | An entry *UnitKeeper (your email)* appears in the app |
+| 6 | Type the 6 digits from the app, Verify | Step 3: ten recovery codes |
+| 7 | *Copy codes*, store them safely; tick *I have saved my recovery codes*; Open UnitKeeper | "Hello, *your name*" (button disabled until ticked) |
+| 8 | Open the invitation link again | "This link was already used or is not valid." |
+
+### 6.2 Sign-in (US-03)
+
+| # | Do | Expect |
+|---|---|---|
+| 9 | Reload the page | Still signed in |
+| 10 | Sign out | Back on the sign-in page |
+| 11 | Your email and a wrong password | "Email or password is incorrect…", password box emptied |
+| 12 | The right password | Step 2: six code boxes |
+| 13 | Type `000000`, Verify | "That code did not work…", boxes emptied |
+| 14 | The real code from the app | Home page |
+| 15 | Sign out; sign in; on step 2 choose *Use a recovery code* and type one of your codes | Home page |
+| 16 | Sign out, sign in again with your password, and try that same recovery code | "That code did not work…" (each works once) |
+| 17 | Sign in with *Trust this device for 30 days* ticked; sign out; sign in again | The second time only the password is asked |
+
+### 6.3 Password reset (US-03)
+
+| # | Do | Expect |
+|---|---|---|
+| 18 | Sign out, *Forgot password*, an email that has **no** account | "If … has an account, a link is on its way" (same answer either way, on purpose); nothing in Mailpit |
+| 19 | The same with your email | An email *Reset your UnitKeeper password* in Mailpit (http://127.0.0.1:8025) |
+| 20 | Open the link, set a new password | Sign-in page: "Password changed…" |
+| 21 | Sign in with the new password | The code **is** asked again: a reset forgets trusted devices |
+| 22 | Open the same reset link again | "This reset link was already used or is not valid." |
+
+### 6.4 Lockout and rate limit (do these last: they lock you out for a while)
+
+| # | Do | Expect |
+|---|---|---|
+| 23 | 5 wrong passwords in a row, then the right one | "Too many wrong attempts. This account is locked for 15 minutes." |
+| 24 | More than 10 sign-in attempts within one minute | "Too many attempts from this device. Wait a minute and try again." |
+
+To get back in sooner than 15 minutes during testing, reset the database (§4).
+
+### 6.5 Language and phone size
+
+| # | Do | Expect |
+|---|---|---|
+| 25 | Press 中文 on each page above | Every text changes, including error messages |
+| 26 | F12, then Ctrl+Shift+M, choose an iPhone or Pixel size | Everything fits, no sideways scrolling; the desktop guide panel is replaced by a hint card |
+
+Not yet possible, by design: inviting people from the screen and managing sessions (US-04); remembering the
+chosen language after a reload (US-05).
+
+## 7. Useful extras
+
+| Task | Command / place |
+|---|---|
+| See every email the app sent | http://127.0.0.1:8025 |
+| Look inside the development database | `docker compose -f compose.dev.yaml exec db psql -U uk_owner -d unitkeeper`, then e.g. `select email, status, role from users;` and `\q` to leave |
+| Read the audit log | In psql: `select at, action, user_id, details from audit_entries order by at desc limit 20;` |
+| Generate a migration after changing `apps/api/src/db/schema/` | `npm run db:generate -w @unitkeeper/api -- --name what_changed`, then `npm run db:migrate -w @unitkeeper/api` |
+| See which containers are running | `docker compose -f compose.dev.yaml ps` |
+
+## 8. When something goes wrong
+
+| Symptom | Cause and fix |
+|---|---|
+| `failed to connect to the docker API` / `ECONNREFUSED 127.0.0.1:5433` | Docker Desktop isn't running. Start it (§2.1) and wait for *Engine running* |
+| API stops at start: *TOTP_KEY and SESSION_SECRET must be set* | Keys missing in `.env` (§1.4) |
+| API stops at start: *TOTP_KEY must be 32 random bytes* | The key was cut off when pasting; generate it again |
+| Web page says *Can't reach UnitKeeper* | The API terminal isn't running, or crashed: look at its output |
+| `create-admin` says *An active Admin already exists* | Expected after the first Admin; reset (§4) to start over |
+| Tests fail: *database "unitkeeper_test" does not exist* | Database volume older than the test database; reset (§4) |
+| `check` fails on *Code style issues* | `npm run format`, then check again |
+| Port 5173 or 3000 already in use | A dev server is still running in another terminal; stop it with Ctrl+C |
+| `docker` not found in **Git Bash** (PowerShell is fine) | Git Bash doesn't see the per-user Docker install: `export PATH="/c/Users/$USER/AppData/Local/Programs/DockerDesktop/resources/bin:$PATH"` |
+| Authenticator codes always rejected | The phone's clock is off. Turn on automatic date and time on the phone |
