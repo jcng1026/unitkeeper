@@ -11,9 +11,9 @@ in [Project Plan §7.1](docs/01-planning/project-plan.md).
 
 | Phase | Document | Status |
 |---|---|---|
-| 1. Planning | [Project Plan](docs/01-planning/project-plan.md) | Approved v1.3 (CR-004) |
-| 1. Planning | [Feasibility Study](docs/01-planning/feasibility-study.md) | Approved v1.0 |
-| 2. Requirements | [Software Requirements Specification](docs/02-requirements/srs.md) | Approved v1.2 (CR-003, CR-004) |
+| 1. Planning | [Project Plan](docs/01-planning/project-plan.md) | Approved v1.4 (CR-004, CR-005) |
+| 1. Planning | [Feasibility Study](docs/01-planning/feasibility-study.md) | Approved v1.1 (CR-005) |
+| 2. Requirements | [Software Requirements Specification](docs/02-requirements/srs.md) | Approved v1.3 (CR-003, CR-004, CR-005) |
 | 2. Requirements | [User Stories](docs/02-requirements/user-stories.md) | Approved v1.0 |
 | 2. Requirements | [Use Cases & State Models](docs/02-requirements/use-cases.md) | Approved v1.0 |
 | 2. Requirements | [Traceability Matrix](docs/02-requirements/traceability.md) | Approved v1.1 (test IDs added) |
@@ -26,7 +26,7 @@ in [Project Plan §7.1](docs/01-planning/project-plan.md).
 | 3. Design | [Test Plan](docs/03-design/test-plan.md) | Approved v1.0 |
 | — | [Change Log](docs/change-log.md) | Ongoing |
 | 4. Implementation | Sprint 0 — walking skeleton (`apps/`, `packages/`) | In progress |
-| 4. Implementation | [Server runbook 1 — preparing the spare PC](docs/ops/server-runbook.md) | Ready to follow |
+| 4. Implementation | [Server runbook 1 — preparing the spare PC (Windows)](docs/ops/server-runbook.md) | Ready to follow |
 
 ## Development
 

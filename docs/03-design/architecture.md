@@ -19,6 +19,24 @@ describe software architecture at increasing zoom levels. Significant decisions 
 **Architecture Decision Records (ADRs)** in §9 — short notes that say what was decided and why, so
 that in a year you (or a new developer) don't undo a decision without knowing its reason.
 
+## Stack at a glance
+
+> **UnitKeeper is a full-stack TypeScript app: a React front end built with Vite, a Node.js + Fastify back
+> end, a PostgreSQL database, all running in Docker containers and reachable only through Tailscale.**
+
+```
+FRONT END          INTEGRATION                    BACK END
+TypeScript         REST API (HTTPS)               TypeScript
+React              packages/shared  + Zod         Node.js 26
+Vite               OpenAPI                        Fastify
+i18next            Tailscale · Caddy              PostgreSQL + Drizzle
+CSS · lucide       Docker Compose                 pg-boss · Nodemailer
+                   Gmail (SMTP) · restic
+```
+
+Details and reasons: §3 (containers), §5 (shared package) and the ADRs in §9. Not all of these are built
+yet; Zod, Caddy, pg-boss, Nodemailer and restic arrive in later sprints and Phase 6.
+
 ---
 
 ## 1. Goals and constraints that shape the design
@@ -30,6 +48,38 @@ that in a year you (or a new developer) don't undo a decision without knowing it
 | Solo developer learning full-stack | Explicit, conventional layers (UI → API → DB); one language (TypeScript); shared validation package |
 | Phone-first, bilingual | React PWA, mobile layouts first, all text via translation keys |
 | Reminders must never be missed or doubled | Daily run recorded in the database; per-delivery uniqueness constraint; catch-up on boot |
+
+### 1.1 Architectural style
+
+C4 (sections 2–4) is a way of *drawing* the architecture. The architecture itself is described by its
+**architectural styles** (also called patterns): well-known shapes that many systems share.
+
+**In one sentence:** UnitKeeper is a **client–server web app**: a **single-page PWA** talking to a
+**REST API**, built as a **modular monolith** with a **layered** inside, a separate **background worker**, and
+everything **self-hosted** on one server.
+
+| Style | What it means | Where it shows in UnitKeeper |
+|---|---|---|
+| **Client–server** | Users' devices (clients) ask; one central machine (server) answers and holds the data | Phones and PCs are clients; the spare PC is the server |
+| **Single-page application (SPA) / PWA** | The browser loads the app once, then only fetches data, not whole new pages | The React app in `apps/web`, installable on phones |
+| **REST API** | The client talks to the server through simple web addresses and verbs such as `GET /units` or `POST /payments` | `apps/api`, documented in [api.md](api.md) |
+| **Modular monolith** | All the business logic lives in **one** program (the API), split into tidy modules (units, payments, viewings…) | `apps/api/src/modules/…` |
+| **Layered architecture** | Each request passes through layers in a fixed order, each with one job | Session → validation → permission check → database (§4) |
+| **Background worker / job queue** | Slow or scheduled work runs in a separate program, so users never wait for it | `apps/worker` with pg-boss: the 09:00 reminders and emails (§6.1) |
+| **Self-hosted, single-node** | Everything runs on one machine you own, not in the cloud | Docker Compose on the spare PC (§7) |
+
+**Styles deliberately not used**
+
+| Alternative | What it is | Why not |
+|---|---|---|
+| **Microservices** | Many small, separate programs, each with its own database | Built for large teams and huge traffic; for one developer it means far more to build, run and debug, with no benefit at this size |
+| **Serverless** | Code runs as small functions on a cloud provider, which runs the servers for you | Needs a cloud budget, and an always-on WhatsApp sender doesn't fit ([Feasibility Study](../01-planning/feasibility-study.md) option D) |
+| **Server-rendered multi-page app** | The server builds every page; each click reloads the whole page | Installing it as a phone app and a smooth phone experience are harder |
+
+A modular monolith is the usual recommendation for a new product with a small team. Because it is already
+split into clean modules, one module could later move into its own service if it ever needed to grow on its
+own; starting with microservices brings the costs of a big system long before its problems. The reasons for
+each individual choice are in the ADRs (§9).
 
 ## 2. Level 1 — System context
 
@@ -63,7 +113,7 @@ flowchart LR
         pwa["<b>web</b> — React PWA<br/>UI, i18n, scanner (OpenCV.js + pdf-lib)<br/>caches app shell only"]
     end
 
-    subgraph server["Home server — Ubuntu 24.04 LTS, LUKS, Docker Compose"]
+    subgraph server["Home server — Windows 11, BitLocker, Docker Desktop + Compose"]
         tsd["<b>tailscale</b> sidecar<br/>Tailscale Serve → HTTPS<br/>https://unitkeeper.&lt;tailnet&gt;.ts.net"]
         caddy["<b>web</b> — static file server<br/>serves built PWA, proxies /api"]
         api["<b>api</b> — Node.js + Fastify<br/>auth, permissions, business rules,<br/>file streaming, audit writes"]
@@ -234,20 +284,26 @@ banner; no data is available offline (decision Q6, Phase 3).
 ## 7. Deployment view
 
 ```
-docker-compose.yml
-├─ tailscale   image: tailscale/tailscale   TS_SERVE_CONFIG → https :443 → web:80
-├─ web         image: caddy                 /srv = built PWA; /api/* → api:3000
-├─ api         build: apps/api              env: DATABASE_URL, SESSION_SECRET, FILES_DIR, TOTP_KEY
-├─ worker      build: apps/worker           env: DATABASE_URL, SMTP_USER, SMTP_APP_PASSWORD
-├─ wa          build: apps/wa               profile: whatsapp  (not started unless enabled)
-├─ db          image: postgres:16           volume: pgdata
-└─ backup      build: ops/backup            volumes: pgdata (ro), files (ro), /mnt/usb
-volumes: pgdata, files, wa-session
-secrets: .env (git-ignored), mode 600, owned by root
+Windows 11 host (spare PC, BitLocker, CR-005)
+├─ Tailscale for Windows (unattended)   tailscale serve: https :443 → http://127.0.0.1:8080
+└─ Docker Desktop (WSL2), account uk-server
+   docker-compose.yml
+   ├─ web      image: caddy             127.0.0.1:8080 only; /srv = built PWA; /api/* → api:3000
+   ├─ api      build: apps/api          env: DATABASE_URL, SESSION_SECRET, FILES_DIR, TOTP_KEY
+   ├─ worker   build: apps/worker       env: DATABASE_URL, SMTP_USER, SMTP_APP_PASSWORD
+   ├─ wa       build: apps/wa           profile: whatsapp  (not started unless enabled)
+   ├─ db       image: postgres:16       volume: pgdata (no published port)
+   └─ backup   build: ops/backup        volumes: pgdata (ro), files (ro), USB drive (e.g. E:\ → /mnt/usb)
+   volumes: pgdata, files, wa-session
+   secrets: .env (git-ignored) in the uk-server profile, readable by that account only
 ```
 
 - All services: `restart: unless-stopped` (NFR-AVL-001).
-- Only the `tailscale` container is reachable from outside the host, and only from the tailnet.
+- Only Tailscale Serve on the Windows host is reachable from outside, and only from the tailnet; containers
+  publish to `127.0.0.1` only, so nothing reaches them from the local network (CR-005).
+- Docker Desktop has no supported way to run without a signed-in user, so the dedicated standard account
+  `uk-server` signs in automatically at boot, a task locks the screen at once, and Docker Desktop starts at
+  sign-in (ADR-017, risk R-15). Everyday use of the PC happens in a separate account (R-14).
 - **Environments:** `dev` (developer PC, Docker Compose without tailscale, seeded fake data),
   `ci` (GitHub Actions, Postgres service container), `prod` (home server).
 
@@ -267,7 +323,7 @@ secrets: .env (git-ignored), mode 600, owned by root
 
 | ADR | Decision | Status | Rationale (short) | Alternatives rejected |
 |---|---|---|---|---|
-| ADR-001 | Self-host on home server with Docker Compose | Accepted (D-13) | RM 0, full data control | Free cloud tiers, VPS |
+| ADR-001 | Self-host on home server with Docker Compose | Accepted (D-13; host OS changed by ADR-017) | RM 0, full data control | Free cloud tiers, VPS |
 | ADR-002 | React PWA instead of native apps | Accepted (D-06) | One codebase, installable, private | Flutter / Electron |
 | ADR-003 | REST + OpenAPI 3.1 generated from Zod | Accepted (Phase 3 Q8) | Teaches HTTP; industry standard; one schema source | tRPC, GraphQL |
 | ADR-004 | Server-side sessions, not JWT | Accepted | Instant revocation (FR-AUTH-009/010) | JWT access + refresh tokens |
@@ -279,10 +335,11 @@ secrets: .env (git-ignored), mode 600, owned by root
 | ADR-010 | Audit log immutability enforced in the database | Accepted | Survives application bugs | App-only enforcement |
 | ADR-011 | Image preparation in the browser, normalisation on server with `sharp` | Accepted | Smaller uploads from phones; server still strips metadata. Prebuilt `sharp` cannot decode iPhone HEIC, so HEIC → JPEG happens in the browser | Server-only processing |
 | ADR-012 | Scanner fully client-side (OpenCV.js + pdf-lib) | Accepted (CR-001) | Privacy (no raw photos uploaded), no server CPU | Server-side OpenCV |
-| ADR-013 | HTTPS via Tailscale Serve (`*.ts.net` certificate) | Accepted | Camera API needs a secure context; no domain needed | Self-signed cert (browsers warn, camera blocked) |
+| ADR-013 | HTTPS via Tailscale Serve (`*.ts.net` certificate), run by Tailscale for Windows on the host (CR-005) | Accepted | Camera API needs a secure context; no domain needed | Self-signed cert (browsers warn, camera blocked) |
 | ADR-014 | App-shell-only offline cache | Accepted (Phase 3 Q6) | Lost phone doesn't leak data | Offline data cache |
 | ADR-015 | Separate `wa` container behind a Compose profile | Accepted (D-14) | Off unless enabled; failure isolated | WhatsApp inside worker |
 | ADR-016 | Node.js 26 LTS (was 22) and TypeScript 6.0 (not 7) | Accepted (Sprint 0, EC-002) | Node 26 entered LTS in Oct 2026 and is supported to Apr 2029. TypeScript 7 (native compiler) is not yet supported by typescript-eslint, which requires < 6.1 | Node 22 (maintenance only), TypeScript 7 |
+| ADR-017 | Spare PC keeps Windows 11; Docker Desktop (WSL2) under an auto-signed-in, locked `uk-server` account; BitLocker; Tailscale for Windows | Accepted (CR-005) | The Owner still uses the PC every day. Docker Desktop is the simplest reliable Docker on Windows, but needs a signed-in user | Ubuntu Server (PC no longer usable normally); Docker Engine inside WSL2 started by Task Scheduler (reported unreliable without a signed-in user) |
 
 ## 10. Approval
 

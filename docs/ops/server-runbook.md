@@ -1,186 +1,194 @@
-# Server Runbook 1 — Preparing the spare PC (Sprint 0)
+# Server Runbook 1 — Preparing the spare PC (Sprint 0, Windows)
 
 | Field | Value |
 |---|---|
-| Purpose | Turn the spare PC into the UnitKeeper server: Ubuntu Server 24.04 LTS, encrypted disk that unlocks with the TPM (SD-01), private access over Tailscale, Docker ready |
-| Who | The Owner, at the machine (keyboard + screen needed until SSH works) |
-| Time | About 2 hours |
-| Related | [Architecture §7](../03-design/architecture.md) · [Security design §4.5–4.6, SD-01/SD-02](../03-design/security-design.md) |
+| Purpose | Make the spare PC the UnitKeeper server **while keeping Windows for everyday use** (CR-005): BitLocker, a dedicated server account, Docker Desktop, private access over Tailscale |
+| Who | The Owner, at the machine |
+| Time | About 1½–2 hours, including one encryption pass that runs in the background |
+| Related | [Architecture §7, ADR-017](../03-design/architecture.md) · [Security design §4.5–4.6, SD-01/SD-02, T21](../03-design/security-design.md) · Feasibility risks R-14, R-15 |
 | Next | Runbook 2 (Phase 6): the app stack, Tailscale Serve HTTPS, nightly backups and the restore drill |
 
 > **What a full-stack developer does here:** prepares the machine the code will run on, and writes down
-> every step so the server can be rebuilt from scratch by following this page. If you have to improvise a
-> step, add it here afterwards: a runbook only helps if it matches reality.
+> every step so the server can be rebuilt by following this page. If you have to improvise a step, add it
+> here afterwards: a runbook only helps if it matches reality.
 
-Tick each box as you go. Commands run on the **server** unless marked *(dev PC)*.
+**The plan in one picture.** One Windows PC, three accounts:
+
+| Account | Type | Used for |
+|---|---|---|
+| `uk-admin` | Administrator | Installing and changing things. Nothing else, no browsing |
+| `uk-server` | **Standard** | Runs Docker Desktop and UnitKeeper. Signs in by itself at boot and locks at once. Never used by hand |
+| Your everyday account | **Standard** | Normal use of the PC: browsing, documents, downloads |
+
+Docker Desktop only runs while a user is signed in, so `uk-server` stays signed in in the background while
+you use your own account (Windows' "Switch user"). A standard account can't read another account's files, so
+your everyday browsing can't reach the renter data (risks R-14, R-15).
+
+Tick each box as you go.
 
 ---
 
 ## 0. Before you start
 
-- [ ] Copy anything you want to keep off the spare PC. **The disk will be wiped.**
-- [ ] Check it has a TPM 2.0 chip: while it still runs Windows, press Win+R, type `tpm.msc`. It should say
-      *"The TPM is ready for use"* and *Specification Version: 2.0*. **No TPM 2.0:** stop and tell me; SD-01
-      then falls back to typing a passphrase at boot.
-- [ ] At least 8 GB RAM and an SSD (System → About in Windows). Note the RAM, disk size and CPU here: ______
-- [ ] An Ethernet cable to your router (more reliable than Wi-Fi for a server).
-- [ ] A USB stick of at least 4 GB for the installer, and paper and a pen. You'll write down one passphrase.
+- [ ] **Which Windows edition?** Settings → System → About → *Windows specifications* → **Edition**:
+      ______ (Windows 11 **Pro** is needed for BitLocker in §4. **Home**: see the note in §4.)
+- [ ] **TPM 2.0:** press Win+R, type `tpm.msc`. Expect *"The TPM is ready for use"* and *Specification Version 2.0*.
+      Not there → stop and tell me (SD-01).
+- [ ] RAM ______ GB (8 GB minimum, 16 GB comfortable) and an SSD (Settings → System → Storage).
+- [ ] Back up anything important on the PC before encrypting it.
+- [ ] An Ethernet cable to the router if possible, and paper and a pen for one recovery key.
 
-## 1. Make the installer USB *(dev PC)*
+## 1. Firmware (BIOS/UEFI) settings
 
-- [ ] Download **Ubuntu Server 24.04.x LTS** (64-bit) from `ubuntu.com/download/server`.
-- [ ] Check the download against the SHA256 checksum published on the same page:
-  ```powershell
-  Get-FileHash .\ubuntu-24.04*-live-server-amd64.iso -Algorithm SHA256
-  ```
-- [ ] Write it to the USB stick with a tool such as Rufus or balenaEtcher (your choice; install it yourself).
+Open the firmware setup at power-on (often F2, Del or F10).
 
-## 2. Firmware (BIOS/UEFI) settings on the spare PC
-
-Open the firmware setup at power-on (often F2, Del or F10; it varies by maker).
-
-- [ ] **TPM / PTT / fTPM: Enabled.**
-- [ ] **Secure Boot: Enabled.** The TPM unlock is tied to Secure Boot (PCR 7), so booting another operating
-      system from USB cannot unlock the disk.
-- [ ] **Restore on AC power loss: Power On** (sometimes "After power failure"). The server comes back by
+- [ ] **TPM / PTT / fTPM: Enabled.** **Secure Boot: Enabled.**
+- [ ] **Restore on AC power loss: Power On** (sometimes "After power failure"), so the server comes back by
       itself after a power cut (NFR-AVL-001).
-- [ ] **Firmware/supervisor password: set** (security design SD-01 mitigations). Store it in your password manager.
-- [ ] Boot order: USB first for now.
+- [ ] **Firmware/supervisor password: set**, saved in your password manager.
 
-## 3. Install Ubuntu Server
+## 2. Accounts
 
-Boot from the USB and follow the installer:
+Signed in with your current account (it is probably an administrator):
 
-- [ ] Language and keyboard: English (keyboard to match yours).
-- [ ] Network: the Ethernet connection should get an address automatically (DHCP).
-- [ ] Storage: **Use an entire disk** → tick **Set up this disk as an LVM group** → tick
-      **Encrypt the LVM group with LUKS** → enter a long **recovery passphrase**.
-  - [ ] **Write the recovery passphrase on paper** and keep it with the backup password (SD-02), away from
-        the server. Without it, a failed TPM unlock means the data is gone.
-- [ ] Profile: your name, server name **`unitkeeper-server`**, a username, and a strong password (save it in
-      your password manager).
-- [ ] Ubuntu Pro: skip. **Install OpenSSH server: yes.** Don't import SSH keys. Featured snaps: none.
-- [ ] Reboot when asked, remove the USB, and type the LUKS passphrase at the prompt (this time only).
+- [ ] Settings → Accounts → **Other users** → *Add account* → *I don't have this person's sign-in information* →
+      *Add a user without a Microsoft account* → name **`uk-admin`**, strong password. Then *Change account type*
+      → **Administrator**.
+- [ ] Same steps for **`uk-server`** (strong password, kept in your password manager), type **Standard user**.
+- [ ] Sign out, sign in as `uk-admin`, then change **your everyday account** to **Standard user**
+      (Settings → Accounts → Other users → your account → *Change account type*).
+      From now on, installs ask for the `uk-admin` password: that prompt is the protection working.
 
-## 4. First login: updates
+## 3. Always on, and updates at night
 
-```bash
-sudo apt update && sudo apt full-upgrade -y
-sudo dpkg-reconfigure --priority=low unattended-upgrades   # answer Yes: automatic security updates (NFR-OPS-003)
-timedatectl                                                # "System clock synchronized: yes", time zone UTC is correct
-```
-
-The server deliberately stays on UTC; the app does all business dates in Malaysia time itself
-(architecture §8).
-
-## 5. Unlock the disk with the TPM (SD-01)
-
-Ubuntu 24.04's boot system (initramfs-tools) unlocks LUKS with the TPM through **Clevis**.
-
-```bash
-sudo apt install -y clevis clevis-luks clevis-tpm2 clevis-initramfs
-lsblk -f                      # find the partition whose FSTYPE is crypto_LUKS, e.g. nvme0n1p3 or sda3
-```
-
-```bash
-# Replace /dev/nvme0n1p3 with the crypto_LUKS partition from lsblk. It asks for the recovery passphrase.
-sudo clevis luks bind -d /dev/nvme0n1p3 tpm2 '{"pcr_ids":"7"}'
-sudo update-initramfs -u -k all
-sudo reboot
-```
-
-- [ ] The server boots **without** asking for the passphrase.
-- [ ] Check the binding: `sudo clevis luks list -d /dev/nvme0n1p3` shows a `tpm2` entry.
-
-> If a firmware update or a Secure Boot change makes it ask for the passphrase again, that is the
-> protection working: type the paper passphrase, then rerun the `clevis luks bind` and `update-initramfs` lines.
-
-## 6. Tailscale (private access)
-
-Follow Tailscale's official Linux install instructions (tailscale.com/download/linux; Ubuntu uses their apt
-repository). Then:
-
-```bash
-sudo tailscale up            # opens a login link: sign in with your Tailscale account
-tailscale ip -4              # note the 100.x.y.z address: ______
-```
-
-- [ ] In the Tailscale admin console: name the machine `unitkeeper-server`, **disable key expiry** for it
-      (a server must not drop off the network after 180 days), enable **MagicDNS** and **HTTPS certificates**
-      (Phase 6 uses these for `https://unitkeeper-server.<tailnet>.ts.net`, ADR-013).
-- [ ] Install Tailscale on your dev PC and phone with the same account; check `ping unitkeeper-server` works
-      from the dev PC.
-
-## 7. SSH with a key, over Tailscale only
-
-*(dev PC)* create a key once and copy it to the server:
+As `uk-admin`, in **Terminal (Admin)**:
 
 ```powershell
-ssh-keygen -t ed25519 -C "unitkeeper-admin"
+powercfg /change standby-timeout-ac 0     # never sleep on mains power
+powercfg /hibernate off                  # no hibernation
+powercfg /change monitor-timeout-ac 10   # the screen may still turn off
 ```
 
-```powershell
-type $env:USERPROFILE\.ssh\id_ed25519.pub | ssh <username>@unitkeeper-server "mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys"
-```
+- [ ] Laptop? Control Panel → Power Options → *Choose what closing the lid does* → **Do nothing** (plugged in).
+- [ ] Settings → Windows Update → install everything pending and restart once.
+- [ ] Restart window, so updates never restart the PC during the 09:00 reminder run or the 02:00 backup:
+  - **Pro:** `gpedit.msc` → Computer Configuration → Administrative Templates → Windows Components → Windows
+    Update → Manage end user experience → **Configure Automatic Updates** → Enabled, option **4 – Auto
+    download and schedule the install**, every day at **03:00**.
+  - **Home:** Settings → Windows Update → Advanced options → **Active hours** → Manually, **05:00 to 23:00**.
+    (Restarts can then happen 23:00–05:00; a backup interrupted at 02:00 is reported and retried the next night.)
 
-- [ ] `ssh <username>@unitkeeper-server` logs in **without** asking for the password.
+## 4. Disk encryption with TPM (SD-01)
 
-Then on the server, turn off password logins:
+**Windows 11 Pro: BitLocker**
 
-```bash
-sudo tee /etc/ssh/sshd_config.d/10-unitkeeper.conf >/dev/null <<'EOF'
-PasswordAuthentication no
-KbdInteractiveAuthentication no
-PermitRootLogin no
-EOF
-sudo sshd -t && sudo systemctl reload ssh
-```
+- [ ] As `uk-admin`: Control Panel → System and Security → **BitLocker Drive Encryption** → *Turn on BitLocker* for C:.
+- [ ] Save the **recovery key**: *Print* it (or write the 48 digits on paper) **and** save a copy in your
+      password manager. Keep the paper with the backup password (SD-02), away from the PC. Without it, a
+      failed TPM unlock means the data is gone.
+- [ ] Choose *Encrypt entire drive* and *New encryption mode*. Let it finish in the background.
+- [ ] Check in **Terminal (Admin)**:
+  ```powershell
+  manage-bde -status C:
+  ```
+  Expect *Protection Status: Protection On* and *Key Protectors: TPM* and *Numerical Password*.
 
-- [ ] From a **new** dev-PC terminal, `ssh` still works with the key. (Keep your first session open until it does.)
+**Windows 11 Home:** look for Settings → Privacy & security → **Device encryption**. If it's there, turn it on;
+the recovery key is saved to your Microsoft account automatically. Also copy it to paper from
+`account.microsoft.com/devices/recoverykey`. **If Device encryption isn't listed**, stop here and tell me:
+the options are upgrading to Pro (BitLocker) or accepting an unencrypted server, which the security design
+doesn't allow for renter data.
 
-## 8. Firewall: nothing in except over Tailscale
+## 5. Docker Desktop for the `uk-server` account
 
-```bash
-sudo ufw default deny incoming
-sudo ufw default allow outgoing
-sudo ufw allow in on tailscale0
-sudo ufw enable
-sudo ufw status verbose
-```
+As `uk-admin`:
 
-- [ ] `status` shows *deny (incoming)* and *ALLOW IN on tailscale0*.
-- [ ] Your router has **no** port forwarding to this PC (security design §4.6).
+- [ ] Download Docker Desktop for Windows from docker.com and install it **for all users**, keeping
+      *Use WSL 2 instead of Hyper-V* ticked. Restart if asked.
+- [ ] Let `uk-server` use Docker, in **Terminal (Admin)**:
+  ```powershell
+  net localgroup docker-users uk-server /add
+  ```
 
-## 9. Docker Engine
+Sign out of `uk-admin`, then sign in as **`uk-server`** (the only time you'll use it by hand):
 
-Install Docker Engine from Docker's official apt repository, following **docs.docker.com → Install Docker
-Engine on Ubuntu** (the "Install using the apt repository" section). Then:
+- [ ] Open Docker Desktop, accept the terms, skip sign-in.
+- [ ] Settings → General → tick **Start Docker Desktop when you sign in to your computer**.
+- [ ] Keep Docker from taking all the RAM: in `uk-server`, create `%USERPROFILE%\.wslconfig` with
+  ```ini
+  [wsl2]
+  memory=4GB
+  ```
+  (Use 6GB if the PC has 16 GB.) Then in Terminal: `wsl --shutdown`, and restart Docker Desktop.
+- [ ] Test in Terminal: `docker run --rm hello-world` prints "Hello from Docker!".
 
-```bash
-sudo usermod -aG docker $USER      # log out and back in afterwards
-docker run --rm hello-world
-docker compose version
-```
+## 6. Sign in automatically, then lock at once (ADR-017, R-15)
+
+As `uk-admin`:
+
+- [ ] Download **Autologon** from Microsoft Sysinternals (learn.microsoft.com → Sysinternals → Autologon) and run
+      it: user **`uk-server`**, its password, *Enable*. Autologon stores the password encrypted by Windows
+      instead of in plain text.
+- [ ] Open **Task Scheduler** → *Create Task*:
+  - General: name `Lock after auto sign-in`; *Change User or Group* → `uk-server`; *Run only when user is logged on*.
+  - Triggers: *At log on* → *Specific user* `uk-server`.
+  - Actions: *Start a program* → `rundll32.exe`, arguments `user32.dll,LockWorkStation`.
+- [ ] **Test:** restart the PC. It should sign `uk-server` in by itself and land on the lock screen within a
+      few seconds. Then sign in as your everyday account from that lock screen. `uk-server` keeps running.
+
+## 7. Tailscale (private access)
+
+As `uk-admin`:
+
+- [ ] Install **Tailscale for Windows** from tailscale.com/download and sign in with your Tailscale account.
+- [ ] Tailscale tray icon → Preferences → tick **Run unattended**, so it stays connected whoever is signed in.
+- [ ] In the Tailscale admin console: rename the machine **`unitkeeper-server`**, **disable key expiry** for it,
+      turn on **MagicDNS** and **HTTPS certificates** (Phase 6 serves `https://unitkeeper-server.<tailnet>.ts.net`, ADR-013).
+- [ ] From your dev PC (also on Tailscale): `ping unitkeeper-server` answers.
+
+## 8. Firewall and remote administration
+
+- [ ] Settings → Privacy & security → Windows Security → Firewall & network protection: **on** for Domain,
+      Private and Public networks. Mark your home network as **Private**.
+- [ ] Your router has **no** port forwarding to this PC.
+- [ ] Remote Desktop **off** (Settings → System → Remote Desktop), unless you decide to use it, in which case
+      only from Tailscale addresses, as below.
+- [ ] *Optional, recommended:* remote administration with SSH over Tailscale. As `uk-admin` in **Terminal (Admin)**:
+  ```powershell
+  Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0
+  Set-Service sshd -StartupType Automatic; Start-Service sshd
+  # Only accept SSH from Tailscale addresses
+  Set-NetFirewallRule -Name "OpenSSH-Server-In-TCP" -RemoteAddress 100.64.0.0/10
+  ```
+  Then from the dev PC: `ssh uk-admin@unitkeeper-server`. Key-only login comes in Phase 6.
+
+## 9. Everyday-use rules (R-14)
+
+- [ ] Use **your everyday (standard) account** for browsing, documents and downloads.
+- [ ] To leave `uk-server` running, use Start → your picture → **Switch user**. Never **Sign out** of `uk-server`:
+      that stops Docker and UnitKeeper. Restarting is fine; it signs back in by itself.
+- [ ] Use `uk-admin` only to install or change things, then sign out of it.
+- [ ] Keep Windows Security (antivirus) on.
 
 ## 10. The backup USB drive (prepare only)
 
-- [ ] Plug in the USB backup drive. `lsblk -f` shows it, e.g. `sdb1`.
-- [ ] Phase 6 formats it, mounts it at `/mnt/usb` and sets up nightly encrypted **restic** backups (NFR-BAK-001).
-      Nothing to do now beyond checking the server sees it.
+- [ ] Plug in the USB backup drive and note its drive letter: ____ . Phase 6 sets up nightly encrypted
+      **restic** backups to it (NFR-BAK-001).
 
 ## 11. Done: record and report
 
-- [ ] Paper (kept away from the server): LUKS recovery passphrase. Later: restic password (SD-02).
-- [ ] Password manager: server user password, firmware password, Tailscale account.
-- [ ] Tell me the results of the checks in sections 5, 6, 7 and 8, plus anything you had to do differently.
-      I'll update this runbook so it matches what you actually did.
+- [ ] Paper (away from the PC): BitLocker recovery key. Later: restic password (SD-02).
+- [ ] Password manager: `uk-admin`, `uk-server` and firmware passwords, BitLocker recovery key, Tailscale account.
+- [ ] Tell me: the edition (§0), the `manage-bde` result (§4), whether the restart test in §6 worked, the ping
+      in §7, and anything you did differently. I'll update this runbook to match.
 
 ## Troubleshooting
 
 | Symptom | Likely cause | What to do |
 |---|---|---|
-| Asks for the LUKS passphrase at every boot | TPM binding missing, or PCR 7 changed | Type the paper passphrase; rerun section 5 |
-| `clevis luks bind` fails with a TPM error | TPM disabled in firmware | Section 2: enable TPM/PTT/fTPM |
-| Can't `ssh` after section 7 | Key not in `authorized_keys`, or typo in the config | Use the server keyboard; `sudo rm /etc/ssh/sshd_config.d/10-unitkeeper.conf`, reload ssh, redo section 7 |
-| Can't reach the server at all after section 8 | ufw enabled before Tailscale was up | At the keyboard: `sudo ufw disable`, check `tailscale status`, redo section 8 |
-| Server stays off after a power cut | Firmware setting | Section 2: Restore on AC power loss → Power On |
+| BitLocker asks for the recovery key at boot | Firmware/Secure Boot setting changed, or a BIOS update | Type the 48-digit key; BitLocker re-seals to the TPM on its own |
+| After a restart, UnitKeeper is down | `uk-server` didn't sign in, or someone signed it out | Check Autologon (§6); sign in as `uk-server` once from the lock screen |
+| Docker Desktop doesn't start in `uk-server` | Not in `docker-users`, or the auto-start box unticked | §5: rerun the `net localgroup` line as `uk-admin`; tick the setting again |
+| The PC feels slow during everyday use | WSL using too much memory | Lower `memory=` in `uk-server`'s `.wslconfig` (§5) |
+| Can't reach the PC from the dev PC | Tailscale not running unattended, or key expired | §7: *Run unattended* on; key expiry disabled in the admin console |
+| The PC stays off after a power cut | Firmware setting | §1: Restore on AC power loss → Power On |

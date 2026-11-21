@@ -49,7 +49,7 @@ flowchart LR
     subgraph N["Boundary 1: Tailscale (WireGuard) + HTTPS"]
         T["tailscale / Serve"]
     end
-    subgraph S["Trusted host: home server (LUKS)"]
+    subgraph S["Trusted host: home server (Windows 11, BitLocker)"]
         W["web (Caddy)"] --> A["api"]
         A --> D[("db")]
         A --> F[("files")]
@@ -116,7 +116,7 @@ flowchart LR
   `sandbox` directive; random file names; files outside any web-served directory.
 
 ### 4.5 Data protection
-- Disk: LUKS full-disk encryption (see decision SD-01 below on unlocking).
+- Disk: BitLocker full-disk encryption with TPM (see decision SD-01 below on unlocking; CR-005).
 - Backups: restic repository encryption (AES-256); repository password stored on the server in a
   root-only file **and** on paper kept away from the server — without it, backups cannot be restored.
 - ID numbers masked in API responses except the explicit reveal endpoint (audit-logged).
@@ -125,10 +125,15 @@ flowchart LR
 - Notifications carry no renter personal data (FR-NOT-009).
 
 ### 4.6 Network and host hardening
-- No router port forwarding. Host firewall (`ufw`): deny all inbound except on the `tailscale0`
-  interface.
-- SSH only over Tailscale, key-based, password login disabled, root login disabled.
-- `unattended-upgrades` for security patches (NFR-OPS-003); Docker images rebuilt monthly.
+- No router port forwarding. Windows Defender Firewall on, inbound blocked by default; containers publish to
+  `127.0.0.1` only, and the only way in is Tailscale (Tailscale Serve on the host). Remote Desktop off.
+- Remote administration over Tailscale only (OpenSSH Server optional feature with key login, its firewall
+  rule limited to Tailscale addresses `100.64.0.0/10`; or Remote Desktop restricted the same way).
+- Windows Update installs security updates automatically and restarts only between 03:00 and 05:00 MYT
+  (NFR-OPS-003); Docker images rebuilt monthly.
+- Accounts (CR-005): an **admin** account used only for setup; `uk-server`, a **standard** account that runs
+  Docker Desktop, signs in automatically and locks at once; the Owner's **standard** everyday account. A
+  standard account cannot read another account's profile, which holds Docker's data (R-14, R-15).
 - Containers run as non-root users; `db` not published to the host network; read-only root
   filesystems where possible.
 - Tailscale ACLs: only the UnitKeeper users' devices may reach the server's port 443; only the
@@ -162,7 +167,8 @@ flowchart LR
 | T11 | Search | **I**nformation disclosure | Agent searches renter names of other units | Scoped search queries | TC-SRCH-001 |
 | T12 | Email/WhatsApp | **I**nformation disclosure | Message seen on lock screen / stored by Meta/Google | No renter PII in messages | TC-NOT-009 |
 | T13 | Logs | **I**nformation disclosure | NRIC appears in error logs | pino redaction | TC-PRIV-004 |
-| T14 | Server theft | **I**nformation disclosure | Burglar removes the disk, or takes the whole PC | LUKS with TPM unlock bound to Secure Boot (SD-01): removed disk is protected; whole-PC theft is an accepted residual risk | Inspection |
+| T14 | Server theft | **I**nformation disclosure | Burglar removes the disk, or takes the whole PC | BitLocker with TPM (SD-01): a removed disk is protected; whole-PC theft is an accepted residual risk, worsened slightly by auto sign-in (R-15, locked screen) | Inspection |
+| T21 | Everyday use of the server PC | **E**levation of privilege / **I**nformation disclosure | Malware from a download in the daily account tries to read renter data | Daily account is standard (non-admin) and cannot read `uk-server`'s profile; admin used only for setup; Windows Security on (R-14) | UAT checklist |
 | T15 | USB theft | **I**nformation disclosure | USB drive taken | restic encryption | TC-BAK-001 (restore needs password) |
 | T16 | Reminder run | **D**enial of service | Gmail down → reminders lost | Retries, in-app always created, delivery-problem alert | TC-NOT-012 |
 | T17 | Login | **D**enial of service | Attacker locks Admin out with failures | Only reachable inside tailnet; Admin can unlock via second Admin or CLI | TC-AUTH-005 |
@@ -174,7 +180,7 @@ flowchart LR
 
 | ID | Decision | Recommendation | Trade-off |
 |---|---|---|---|
-| **SD-01** | How the encrypted disk unlocks after a reboot (e.g. power cut) | ✅ **Decided by Owner 2026-11-20: TPM 2.0 automatic unlock**, bound to Secure Boot (PCR 7); on Ubuntu 24.04 this is done with Clevis (`clevis luks bind … tpm2`), see [server runbook §5](../ops/server-runbook.md). If Sprint 0 finds the spare PC has no TPM 2.0 chip, fall back to a passphrase typed at boot and raise it again. | TPM unlock lets the server come back by itself after a power cut (NFR-AVL-001) and still protects a **removed disk**, but not a stolen **whole PC**. **Accepted residual risk:** if the whole PC is stolen, the data on it is readable by someone able to boot it and break into the OS. Mitigations: a LUKS recovery passphrase is also enrolled (kept on paper with the restic password, SD-02); TPM binding to Secure Boot state (PCR 7) so booting another OS from USB does not unlock the disk; BIOS/UEFI password; Ubuntu login with a strong password and no auto-login. |
+| **SD-01** | How the encrypted disk unlocks after a reboot (e.g. power cut) | ✅ **Decided by Owner 2026-11-20: TPM 2.0 automatic unlock**; since CR-005 (2026-11-21) this is **BitLocker with TPM** on Windows 11 Pro. On Windows Home, **Device Encryption** (if the hardware supports it) or an upgrade to Pro. See [server runbook §4](../ops/server-runbook.md). No TPM 2.0 → raise it again. | TPM unlock lets the server come back by itself after a power cut (NFR-AVL-001) and still protects a **removed disk**, but not a stolen **whole PC**. **Accepted residual risk:** whole-PC theft, now with the `uk-server` account signing in automatically (screen locked at once, standard account, R-15). Mitigations: BitLocker recovery key on paper (kept with the restic password, SD-02) and in the Owner's password manager, not only in a Microsoft account; firmware password; Secure Boot on. |
 | SD-02 | Restic backup password custody | Root-only file on server + paper copy stored away from the server | If both are lost, backups are unrecoverable |
 | SD-03 | Second Admin | Create a second Admin account (can be you on another device/email) | Prevents lock-out if the only Admin loses their 2FA device |
 

@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Document | Software Requirements Specification (SDLC Phase 2 — Requirements) |
-| Version | 1.2 — Approved 2026-11-20 (M2); v1.1 applies CR-003, v1.2 applies CR-004 (2026-11-21) |
+| Version | 1.3 — Approved 2026-11-20 (M2); v1.1 applies CR-003, v1.2 CR-004, v1.3 CR-005 (2026-11-21) |
 | Date | 2026-11-20 |
 | Structure | Based on ISO/IEC/IEEE 29148 (requirements engineering) |
 | Related | [Project Plan](../01-planning/project-plan.md) · [User Stories](user-stories.md) · [Use Cases](use-cases.md) · [Traceability](traceability.md) · [Change Log](../change-log.md) |
@@ -78,7 +78,7 @@ private network.
 | Substitute (an Agent or Admin covering a viewing) | Phone | Occasionally | Unit details, photos and prospect contact for that viewing only |
 
 ### 2.3 Operating environment
-- Server: Ubuntu Server 24.04 LTS, Docker Compose, on the Owner's spare PC.
+- Server: the Owner's spare PC running Windows 11 (kept for everyday use), Docker Desktop (WSL2) with Docker Compose (CR-005).
 - Clients: latest two major versions of Chrome, Edge, Safari (iOS/iPadOS 16.4 or later, macOS) and
   Samsung Internet; minimum screen width 360 px.
 - Network: private access (Tailscale in study phase; go-live method per Feasibility Study §4.4).
@@ -347,7 +347,7 @@ Currency MYR only. Data stored only on the home server and its USB backup.
 | NFR-SEC-005 | Security headers shall include a Content-Security-Policy, `X-Content-Type-Options: nosniff`, and frame-ancestors `none`. | M |
 | NFR-SEC-006 | All input shall be validated on the server (Zod) regardless of client validation; all SQL parameterised (no string-built queries). | M |
 | NFR-SEC-007 | Secrets (DB password, SMTP app password, encryption keys) shall live in an environment file excluded from git. | M |
-| NFR-SEC-008 | The server disk shall be fully encrypted (LUKS); the server shall expose no ports to the public internet. | M |
+| NFR-SEC-008 | The server disk shall be fully encrypted (BitLocker; LUKS in the original Linux plan, CR-005); the server shall expose no ports to the public internet. | M |
 | NFR-SEC-009 | The application shall be checked against OWASP ASVS Level 2 in Phase 5, with no open high or critical findings at go-live. | M |
 | NFR-SEC-010 | Dependencies shall be scanned (`npm audit`) in CI; high/critical vulnerabilities fail the build unless explicitly waived with a reason. | M |
 
@@ -402,7 +402,7 @@ Currency MYR only. Data stored only on the home server and its USB backup.
 | NFR-MNT-003 | Database schema changes shall be made only through versioned migrations. | M |
 | NFR-OPS-001 | The full system shall start with one command (`docker compose up -d`). | M |
 | NFR-OPS-002 | A health page (Admin-only) shall show: last reminder run, last backup, disk space, WhatsApp link status, email delivery problems. | S |
-| NFR-OPS-003 | Server OS security updates shall install automatically (unattended-upgrades). | M |
+| NFR-OPS-003 | Server OS security updates shall install automatically (Windows Update, restarting only between 03:00 and 05:00 MYT, CR-005). | M |
 | NFR-OPS-004 | The study-phase deployment shall support up to 6 users (private-network plan limit). | M |
 
 ### 4.7 Compatibility (CMP)
