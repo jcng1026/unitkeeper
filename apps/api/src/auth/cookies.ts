@@ -2,11 +2,15 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import type { Clock } from "../lib/clock.ts";
 import { SESSION_COOKIE } from "./session.ts";
 
-/** Short-lived, signed cookie that carries a half-finished sign-in (2FA enrolment now; the TOTP step in US-03). */
+/** Short-lived, signed cookie that carries a half-finished sign-in: 2FA enrolment, or the login TOTP step. */
 export const PENDING_COOKIE = "uk_pending";
 export const PENDING_TTL_MS = 15 * 60_000;
 
-export type PendingPurpose = "enrol";
+export type PendingPurpose = "enrol" | "login";
+
+/** FR-AUTH-007: long-lived cookie that lets this browser skip the TOTP step. */
+export const TRUSTED_COOKIE = "uk_trusted";
+export const TRUSTED_TTL_MS = 30 * 24 * 3_600_000;
 
 /**
  * Secure only over HTTPS: in development the app runs on http://127.0.0.1, where a Secure cookie would be dropped.
@@ -17,6 +21,20 @@ export const cookieSecurity = (appUrl: string) => ({ secure: appUrl.startsWith("
 export function setSessionCookie(reply: FastifyReply, token: string, appUrl: string) {
   // No maxAge: the server decides when a session ends (12 h idle), and closing the browser ends it too.
   reply.setCookie(SESSION_COOKIE, token, { ...cookieSecurity(appUrl), sameSite: "lax", path: "/" });
+}
+
+export function clearSessionCookie(reply: FastifyReply) {
+  reply.clearCookie(SESSION_COOKIE, { path: "/" });
+}
+
+/** Sent only to /api/v1/auth, the one place that reads it; the token itself is random, only its hash is stored. */
+export function setTrustedCookie(reply: FastifyReply, token: string, appUrl: string) {
+  reply.setCookie(TRUSTED_COOKIE, token, {
+    ...cookieSecurity(appUrl),
+    sameSite: "strict",
+    path: "/api/v1/auth",
+    maxAge: TRUSTED_TTL_MS / 1000,
+  });
 }
 
 /**

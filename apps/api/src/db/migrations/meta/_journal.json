@@ -36,6 +36,13 @@
       "when": 1795264718550,
       "tag": "0004_recovery_codes",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1795269457190,
+      "tag": "0005_password_resets_and_trusted_devices",
+      "breakpoints": true
     }
   ]
 }

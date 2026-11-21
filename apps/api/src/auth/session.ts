@@ -13,6 +13,7 @@ export const IDLE_TIMEOUT_MS = hours(12);
 
 export interface AuthUser {
   id: string;
+  email: string;
   role: "admin" | "agent";
   displayName: string;
   language: "en" | "zh-CN";
@@ -90,6 +91,7 @@ export function sessionGuards(db: Db, clock: Clock) {
 
     return {
       id: row.user.id,
+      email: row.user.email,
       role: row.user.role,
       displayName: row.user.displayName,
       language: row.user.language,

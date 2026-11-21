@@ -26,6 +26,8 @@ const app = buildApp({
   appUrl: process.env.APP_URL,
   totpKey: process.env.TOTP_KEY ? keyFromBase64(process.env.TOTP_KEY, "TOTP_KEY") : undefined,
   cookieSecret: process.env.SESSION_SECRET || undefined,
+  // "true", or the proxy's address or range, e.g. "172.16.0.0/12" for Docker's network (see .env.example).
+  trustProxy: process.env.TRUST_PROXY === "true" ? true : process.env.TRUST_PROXY || false,
 });
 app.addHook("onClose", async () => {
   await pool?.end();

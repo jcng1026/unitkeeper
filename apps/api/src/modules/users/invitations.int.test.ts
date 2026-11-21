@@ -5,7 +5,7 @@ import { createDb, createPool } from "../../db/client.ts";
 import { auditEntries, invitations, users } from "../../db/schema/index.ts";
 import { hashToken } from "../../lib/security.ts";
 import { memoryMailer } from "../../mail/mailer.ts";
-import { TEST_KEYS, fakeClock, seedUser, sessionFor, uniqueEmail } from "../../test/helpers.ts";
+import { TEST_OPTIONS, fakeClock, seedUser, sessionFor, uniqueEmail } from "../../test/helpers.ts";
 
 // US-01 Invite a user (FR-AUTH-001/002, FR-ACL-004, FR-AUD-001/003) against a real PostgreSQL.
 const url = process.env.DATABASE_URL;
@@ -15,7 +15,7 @@ describe.skipIf(!url)("US-01 invite a user", () => {
   const db = createDb(pool);
   const clock = fakeClock();
   const mailer = memoryMailer();
-  const app = buildApp({ pool, clock, mailer, appUrl: "https://uk.test", ...TEST_KEYS });
+  const app = buildApp({ pool, clock, mailer, appUrl: "https://uk.test", ...TEST_OPTIONS });
   let admin: Record<string, string>;
   let adminId: string;
   let agent: Record<string, string>;
@@ -69,7 +69,7 @@ describe.skipIf(!url)("US-01 invite a user", () => {
       clock: ownClock,
       mailer: ownMailer,
       appUrl: "https://uk.test",
-      ...TEST_KEYS,
+      ...TEST_OPTIONS,
     });
     const headers = await sessionFor(db, adminId, ownClock);
     await ownApp.inject({
@@ -153,7 +153,7 @@ describe.skipIf(!url)("US-01 invite a user", () => {
 
   test("an expired session is refused and revoked (FR-AUTH-006)", async () => {
     const ownClock = fakeClock();
-    const ownApp = buildApp({ pool, clock: ownClock, mailer: memoryMailer(), ...TEST_KEYS });
+    const ownApp = buildApp({ pool, clock: ownClock, mailer: memoryMailer(), ...TEST_OPTIONS });
     const id = await seedUser(db, "admin", "idle");
     const headers = await sessionFor(db, id, ownClock);
     ownClock.advance(12 * 3_600_000 + 1);

@@ -1,4 +1,3 @@
-import type { LightMyRequestResponse } from "fastify";
 import { and, eq } from "drizzle-orm";
 import { afterAll, describe, expect, test } from "vitest";
 import { buildApp } from "../../app.ts";
@@ -7,23 +6,17 @@ import { createDb, createPool } from "../../db/client.ts";
 import { auditEntries, invitations, recoveryCodes, users } from "../../db/schema/index.ts";
 import { open } from "../../lib/secret-box.ts";
 import { memoryMailer } from "../../mail/mailer.ts";
-import { TEST_KEYS, fakeClock, sessionFor, uniqueEmail } from "../../test/helpers.ts";
+import { TEST_OPTIONS, cookieFrom, fakeClock, sessionFor, uniqueEmail } from "../../test/helpers.ts";
 import { inviteUser } from "../users/invitations.ts";
 
 // US-02 First login with 2FA (FR-AUTH-002/003/004, NFR-SEC-002) against a real PostgreSQL.
 const url = process.env.DATABASE_URL;
 
-/** "name=value" from a response's Set-Cookie header, ready to send back as a Cookie header. */
-function cookieFrom(res: LightMyRequestResponse, name: string): string {
-  const all = [res.headers["set-cookie"] ?? []].flat();
-  return all.find((c) => c.startsWith(`${name}=`))?.split(";")[0] ?? "";
-}
-
 describe.skipIf(!url)("US-02 first login with 2FA", () => {
   const pool = createPool(url ?? "");
   const db = createDb(pool);
   const clock = fakeClock();
-  const app = buildApp({ pool, clock, mailer: memoryMailer(), appUrl: "https://uk.test", ...TEST_KEYS });
+  const app = buildApp({ pool, clock, mailer: memoryMailer(), appUrl: "https://uk.test", ...TEST_OPTIONS });
   afterAll(async () => {
     await app.close();
     await pool.end();
@@ -74,7 +67,7 @@ describe.skipIf(!url)("US-02 first login with 2FA", () => {
     const [stored] = await db.select().from(users).where(eq(users.id, userId));
     expect(stored?.passwordHash).toMatch(/^\$argon2id\$/);
     expect(stored?.totpSecretEnc?.toString("latin1")).not.toContain(totp.secret);
-    expect(open(TEST_KEYS.totpKey, stored?.totpSecretEnc ?? Buffer.alloc(0), userId)).toBe(totp.secret);
+    expect(open(TEST_OPTIONS.totpKey, stored?.totpSecretEnc ?? Buffer.alloc(0), userId)).toBe(totp.secret);
 
     const wrong = await enrol(pending, currentTotp(totp.secret, clock) === "000000" ? "111111" : "000000");
     expect(wrong.statusCode).toBe(400);
@@ -129,7 +122,7 @@ describe.skipIf(!url)("US-02 first login with 2FA", () => {
     expect((await enrol(forged, code())).statusCode).toBe(401);
 
     const ownClock = fakeClock();
-    const ownApp = buildApp({ pool, clock: ownClock, appUrl: "https://uk.test", ...TEST_KEYS });
+    const ownApp = buildApp({ pool, clock: ownClock, appUrl: "https://uk.test", ...TEST_OPTIONS });
     ownClock.advance(16 * 60_000);
     const late = await ownApp.inject({
       method: "POST",
