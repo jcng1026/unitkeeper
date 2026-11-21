@@ -1,9 +1,9 @@
-# Server Runbook 1 — Preparing the spare PC (Sprint 0, Windows 11 Pro)
+# Server Runbook 1 — Preparing the spare PC (Sprint 0, Windows 11 Enterprise)
 
 | Field | Value |
 |---|---|
 | Purpose | Make the spare PC the UnitKeeper server **while keeping Windows and your own account for everyday use** (CR-005): BitLocker, Docker Desktop, private access over Tailscale |
-| Machine | Windows 11 **Pro**, one Windows account (your everyday account), running 24/7 (confirmed 2026-11-21) |
+| Machine | Windows 11 **Enterprise**, one Windows account (your everyday account), running 24/7 (confirmed 2026-11-21) |
 | Who | The Owner, at the machine |
 | Time | About 1 hour, plus one encryption pass that runs in the background |
 | Related | [Architecture §7, ADR-017](../03-design/architecture.md) · [Security design §4.5–4.6, SD-01/SD-02, T21](../03-design/security-design.md) · Feasibility risks R-14, R-15 |
@@ -27,7 +27,14 @@ Tick each box as you go.
 
 ## 0. Before you start
 
-- [x] Edition: **Windows 11 Pro** (BitLocker, Group Policy and Remote Desktop are all available).
+- [x] Edition: **Windows 11 Enterprise** (BitLocker, Group Policy and Remote Desktop are all available).
+- [ ] **Not an evaluation copy.** In **Terminal (Admin)** run `slmgr /dli`. If the name contains *Evaluation*,
+      Windows stops working properly after its 90-day trial. Stop and tell me: the server needs a permanently
+      licensed Windows.
+- [ ] **Not managed by an employer or school.** Settings → Accounts → **Access work or school** should list no
+      connected organisation. If one is listed, that organisation's IT can control BitLocker (and hold its
+      recovery key), updates and software on this PC, and may be able to reach the renter data. Stop and tell me
+      before going further.
 - [ ] **TPM 2.0:** press Win+R, type `tpm.msc`. Expect *"The TPM is ready for use"* and *Specification Version 2.0*.
       Not there → stop and tell me (SD-01).
 - [ ] RAM ______ GB (8 GB minimum, 16 GB comfortable) and an SSD (Settings → System → Storage).

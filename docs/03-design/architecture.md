@@ -339,7 +339,7 @@ Windows 11 host (spare PC, BitLocker, CR-005)
 | ADR-014 | App-shell-only offline cache | Accepted (Phase 3 Q6) | Lost phone doesn't leak data | Offline data cache |
 | ADR-015 | Separate `wa` container behind a Compose profile | Accepted (D-14) | Off unless enabled; failure isolated | WhatsApp inside worker |
 | ADR-016 | Node.js 26 LTS (was 22) and TypeScript 6.0 (not 7) | Accepted (Sprint 0, EC-002) | Node 26 entered LTS in Oct 2026 and is supported to Apr 2029. TypeScript 7 (native compiler) is not yet supported by typescript-eslint, which requires < 6.1 | Node 22 (maintenance only), TypeScript 7 |
-| ADR-017 | Spare PC keeps Windows 11 Pro; Docker Desktop (WSL2) in the Owner's everyday account, signed in 24/7; BitLocker; Tailscale for Windows | Accepted (CR-005) | The Owner still uses the PC every day and wants one account. Docker Desktop is the simplest reliable Docker on Windows, but needs a signed-in user | Ubuntu Server (PC no longer usable normally); separate admin/server accounts with auto sign-in (declined by the Owner); Docker Engine inside WSL2 started by Task Scheduler (reported unreliable) |
+| ADR-017 | Spare PC keeps Windows 11 Enterprise; Docker Desktop (WSL2) in the Owner's everyday account, signed in 24/7; BitLocker; Tailscale for Windows | Accepted (CR-005) | The Owner still uses the PC every day and wants one account. Docker Desktop is the simplest reliable Docker on Windows, but needs a signed-in user | Ubuntu Server (PC no longer usable normally); separate admin/server accounts with auto sign-in (declined by the Owner); Docker Engine inside WSL2 started by Task Scheduler (reported unreliable) |
 
 ## 10. Approval
 

@@ -440,7 +440,7 @@ if a sprint slips, "Could" items are cut first, then "Should" items.
 | D-29 | PDPA privacy-notice template and tracking dropped for now (CR-002). All other PDPA safeguards stay: ID masking, audit log, no personal data in notifications, retention/purge, 2FA. |
 | D-30 | Agreement scanner added as a Should-have in Sprint 3; CSV export moved to next release (CR-001). |
 | D-31 | App named **UnitKeeper**; repository at `C:\dev\unitkeeper` (EC-001). |
-| D-32 | Spare PC keeps **Windows 11 Pro**; the stack runs in Docker Desktop (WSL2) in the Owner's everyday account, signed in 24/7; BitLocker with TPM; Tailscale for Windows with Tailscale Serve (CR-005, 2026-11-21). |
+| D-32 | Spare PC keeps **Windows 11 Enterprise**; the stack runs in Docker Desktop (WSL2) in the Owner's everyday account, signed in 24/7; BitLocker with TPM; Tailscale for Windows with Tailscale Serve (CR-005, 2026-11-21). |
 
 Requirement-level decisions made during Phase 2 (overdue reminders daily, 09:00 send time, etc.) are
 recorded in the [SRS](../02-requirements/srs.md), not here.
