@@ -5,6 +5,7 @@
 | Purpose | Make the spare PC the UnitKeeper server **while keeping Windows and your own account for everyday use** (CR-005): BitLocker, Docker Desktop, private access over Tailscale |
 | Machine | Windows 11 **Enterprise**, one Windows account (your everyday account), running 24/7 (confirmed 2026-11-21) |
 | Who | The Owner, at the machine |
+| Status | **Done 2026-11-21.** Not an evaluation copy, not managed by an organisation, all sections completed as written |
 | Time | About 1 hour, plus one encryption pass that runs in the background |
 | Related | [Architecture §7, ADR-017](../03-design/architecture.md) · [Security design §4.5–4.6, SD-01/SD-02, T21](../03-design/security-design.md) · Feasibility risks R-14, R-15 |
 | Next | Runbook 2 (Phase 6): the app stack, Tailscale Serve HTTPS, nightly backups and the restore drill |

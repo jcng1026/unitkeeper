@@ -26,7 +26,7 @@ in [Project Plan §7.1](docs/01-planning/project-plan.md).
 | 3. Design | [Test Plan](docs/03-design/test-plan.md) | Approved v1.0 |
 | — | [Change Log](docs/change-log.md) | Ongoing |
 | 4. Implementation | Sprint 0 — walking skeleton (`apps/`, `packages/`) | In progress |
-| 4. Implementation | [Server runbook 1 — preparing the spare PC (Windows)](docs/ops/server-runbook.md) | Ready to follow |
+| 4. Implementation | [Server runbook 1 — preparing the spare PC (Windows)](docs/ops/server-runbook.md) | Done 2026-11-21 |
 
 ## Development
 
