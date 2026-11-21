@@ -1,0 +1,54 @@
+import { useQuery } from "@tanstack/react-query";
+import { ApiError, api } from "./client.ts";
+
+export interface Me {
+  id: string;
+  email: string;
+  displayName: string;
+  role: "admin" | "agent";
+  language: "en" | "zh-CN";
+}
+
+export const meKey = ["me"] as const;
+
+/** The signed-in user, or null when nobody is signed in. Other errors (network, server) stay errors. */
+export function useMe() {
+  return useQuery({
+    queryKey: meKey,
+    queryFn: async () => {
+      try {
+        return (await api<{ user: Me }>("GET", "/me")).user;
+      } catch (err) {
+        if (err instanceof ApiError && (err.status === 401 || err.code === "TOTP_REQUIRED")) return null;
+        throw err;
+      }
+    },
+    retry: false,
+    staleTime: 60_000,
+  });
+}
+
+export const authApi = {
+  login: (email: string, password: string) =>
+    api<{ totpRequired: boolean }>("POST", "/auth/login", { email, password }),
+  loginCode: (input: { code?: string; recoveryCode?: string; trustDevice: boolean }) =>
+    api<{ csrfToken: string }>("POST", "/auth/login/totp", input),
+  logout: () => api<void>("POST", "/auth/logout"),
+  checkInvitation: (token: string) =>
+    api<{ invitation: { email: string; displayName: string; role: string; language: "en" | "zh-CN" } }>(
+      "GET",
+      `/auth/invitations/${encodeURIComponent(token)}`,
+    ),
+  acceptInvitation: (token: string, password: string) =>
+    api<{ totp: { qr: string; secret: string } }>(
+      "POST",
+      `/auth/invitations/${encodeURIComponent(token)}/accept`,
+      { password },
+    ),
+  enrol: (code: string) => api<{ recoveryCodes: string[] }>("POST", "/auth/totp/enrol", { code }),
+  requestReset: (email: string) => api<{ accepted: true }>("POST", "/auth/password-reset", { email }),
+  checkReset: (token: string) =>
+    api<{ valid: true }>("GET", `/auth/password-reset/${encodeURIComponent(token)}`),
+  confirmReset: (token: string, password: string) =>
+    api<void>("POST", `/auth/password-reset/${encodeURIComponent(token)}`, { password }),
+};

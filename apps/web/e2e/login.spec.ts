@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 test("guided sign-in renders, validates and switches language", async ({ page }, testInfo) => {
-  await page.goto("/");
+  await page.goto("/login");
 
   await expect(page.getByRole("heading", { name: "Sign in with your invited email" })).toBeVisible();
   await expect(page).toHaveTitle("UnitKeeper");

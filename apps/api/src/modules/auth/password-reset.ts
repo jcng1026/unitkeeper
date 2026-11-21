@@ -60,6 +60,20 @@ export async function requestPasswordReset(
  * Sets the new password. Every session and every trusted device of that user ends, so whoever knew the old
  * password is signed out, and the next login asks for the 2FA code again (US-03).
  */
+/**
+ * Looks up a reset link. Used and unknown links get the same answer, so a link can't be probed. The reset page
+ * calls this when it opens, so nobody types a new password twice into a dead link.
+ */
+export async function checkPasswordReset(deps: Pick<ResetDeps, "db" | "clock">, token: string) {
+  const [reset] = await deps.db
+    .select()
+    .from(passwordResets)
+    .where(eq(passwordResets.tokenHash, hashToken(token)));
+  if (!reset || reset.usedAt) throw new AppError(404, "RESET_INVALID", "errors.reset.invalid");
+  if (reset.expiresAt <= deps.clock.now()) throw new AppError(410, "RESET_EXPIRED", "errors.reset.expired");
+  return reset;
+}
+
 export async function confirmPasswordReset(
   deps: Pick<ResetDeps, "db" | "clock">,
   token: string,
@@ -67,12 +81,7 @@ export async function confirmPasswordReset(
   request?: FastifyRequest,
 ) {
   const now = deps.clock.now();
-  const [reset] = await deps.db
-    .select()
-    .from(passwordResets)
-    .where(eq(passwordResets.tokenHash, hashToken(token)));
-  if (!reset || reset.usedAt) throw new AppError(404, "RESET_INVALID", "errors.reset.invalid");
-  if (reset.expiresAt <= now) throw new AppError(410, "RESET_EXPIRED", "errors.reset.expired");
+  const reset = await checkPasswordReset(deps, token);
   if (isCommonPassword(password)) throw passwordCommon();
 
   const passwordHash = await hashSecret(password);

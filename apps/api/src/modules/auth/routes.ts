@@ -23,7 +23,7 @@ import { AppError } from "../../lib/errors.ts";
 import type { Mailer } from "../../mail/mailer.ts";
 import { type EnrolDeps, acceptInvitation, completeEnrolment } from "./enrolment.ts";
 import { checkPassword, checkSecondFactor, finishLogin } from "./login.ts";
-import { confirmPasswordReset, requestPasswordReset } from "./password-reset.ts";
+import { checkPasswordReset, confirmPasswordReset, requestPasswordReset } from "./password-reset.ts";
 
 export interface RateLimit {
   max: number;
@@ -128,6 +128,12 @@ export function authRoutes(app: FastifyInstance, deps: RouteDeps) {
     });
     reply.code(202);
     return { accepted: true };
+  });
+
+  // The reset page checks its link before showing the form (same idea as the invitation check).
+  app.get<{ Params: { token: string } }>("/api/v1/auth/password-reset/:token", limited, async (request) => {
+    await checkPasswordReset(deps, request.params.token);
+    return { valid: true };
   });
 
   app.post<{ Params: { token: string } }>(
