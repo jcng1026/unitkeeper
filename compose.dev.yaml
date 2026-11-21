@@ -1,0 +1,27 @@
+# Development database only. The full production stack (web, api, worker, tailscale, backup) is defined in
+# Phase 6 (architecture §7). Start with: docker compose -f compose.dev.yaml up -d
+name: unitkeeper-dev
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: unitkeeper
+      POSTGRES_USER: uk_owner
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      UK_APP_PASSWORD: ${UK_APP_PASSWORD:?set UK_APP_PASSWORD in .env}
+    ports:
+      # Host port 5433 avoids clashing with any PostgreSQL already installed; bound to this PC only.
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - pgdata-dev:/var/lib/postgresql/data
+      - ./ops/db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U uk_owner -d unitkeeper"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata-dev:

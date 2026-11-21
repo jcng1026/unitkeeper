@@ -1,0 +1,14 @@
+{
+  "name": "@unitkeeper/shared",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Rules, schemas and formatting shared by the web app, API and worker",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  }
+}

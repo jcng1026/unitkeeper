@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Document | Feasibility Study (SDLC Phase 1 — Planning) |
-| Version | 1.0 — Approved 2026-11-20 (post-approval changes: see [Change Log](../change-log.md), CR-002) |
+| Version | 1.1 — Approved 2026-11-20; v1.1 applies CR-005 (2026-11-21). Other post-approval changes: see [Change Log](../change-log.md) |
 | Date | 2026-11-20 |
 | Companion document | [Project Plan](project-plan.md) |
 
@@ -68,7 +68,7 @@ the spare PC, estimated at **≈ RM 8–20 / month** (§5).
 
 ### 4.1 Technology maturity
 Every component in the stack (Project Plan §8) is mature, open-source and widely used in production:
-React, Vite, Fastify, PostgreSQL, Drizzle, pg-boss, FullCalendar, react-i18next, Docker, Ubuntu LTS.
+React, Vite, Fastify, PostgreSQL, Drizzle, pg-boss, FullCalendar, react-i18next, Docker (Docker Desktop on Windows 11, CR-005).
 No component is experimental **except the Baileys WhatsApp library**, which is unofficial (§7.3).
 
 ### 4.2 Requirement-by-requirement check
@@ -104,7 +104,7 @@ thumbnails mitigate this.
 
 ### 4.4 Hosting and private access — **important finding**
 
-The server runs on the spare PC (Ubuntu Server 24.04 LTS, LUKS full-disk encryption, Docker Compose).
+The server runs on the spare PC, which keeps Windows 11 for everyday use (CR-005): BitLocker full-disk encryption, Docker Desktop (WSL2), Docker Compose.
 Users reach it through a private network so the server has **no open ports** to the internet.
 
 | Option | Cost | Commercial use allowed? | Users install | Notes |
@@ -191,7 +191,7 @@ agreements, phone numbers, addresses, photos of premises). The Owner's business 
 | General (lawful purpose) | Data collected only for tenancy management and viewings |
 | Notice & choice | A bilingual privacy notice given to renters/prospects (template in Phase 2) |
 | Disclosure | No sharing outside Admin/assigned Agent; substitutes get limited, time-boxed access |
-| Security | 2FA, encryption at rest (LUKS + encrypted backups), private network, permission tests, audit log |
+| Security | 2FA, encryption at rest (BitLocker + encrypted backups), private network, permission tests, audit log |
 | Retention | 7-year prompt + manual archive/purge (BR-11) |
 | Data integrity | Edit history in audit log; renters can request corrections via Admin |
 | Access | Admin can export a renter's data on request |
@@ -257,6 +257,8 @@ Likelihood (L) and Impact (I): 1 = low, 3 = high. Score = L × I.
 | R-11 | PDPA breach-notification or registration obligation missed | 1 | 3 | 3 | Breach procedure in Phase 3; registration check before go-live | Mitigate |
 | R-12 | Learning curve (Linux, Docker, SQL) delays Sprint 0–1 | 3 | 2 | 6 | Front-load unknowns; buffer; time-box research | Mitigate |
 | R-13 | Spare PC hardware is older than expected (no SSD, < 8 GB RAM) | 1 | 2 | 2 | Verify specs in Sprint 0; cheap SSD upgrade if needed | Mitigate |
+| R-14 | Renter data sits in the same Windows account used for everyday browsing and downloads (CR-005, one account by Owner's choice) | 2 | 3 | 6 | Windows Security and User Account Control on, Windows and browser kept updated, strong Windows password, BitLocker; the app's own 2FA and permissions still protect access through UnitKeeper | **Accepted 2026-11-21** |
+| R-15 | Docker Desktop needs a signed-in user, so after a power cut or restart UnitKeeper stays down until the Owner signs in (CR-005) | 2 | 2 | 4 | No automatic update restarts while signed in; optional Remote Desktop over Tailscale to sign in from elsewhere; the daily reminder run catches up once the stack is back (FR-NOT-013) | **Accepted 2026-11-21** |
 
 ## 10. Conclusion
 

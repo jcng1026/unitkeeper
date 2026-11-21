@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Document | Project Plan (SDLC Phase 1 — Planning) |
-| Version | 1.3 — Approved (baseline v1.0 approved 2026-11-20) |
+| Version | 1.4 — Approved (baseline v1.0 approved 2026-11-20) |
 | Date | 2026-11-20 |
 | Project owner / sole developer | Project Owner ("Owner") |
 | Companion documents | [Feasibility Study](feasibility-study.md) · [Change Log](../change-log.md) |
@@ -17,6 +17,7 @@
 | 1.1 | 2026-11-20 | Agreement scanner added (Should); CSV export moved to next release; privacy-notice feature dropped; phase guide added (§7.1) | CR-001, CR-002, EC-001 |
 | 1.2 | 2026-11-20 | Substitute access lasts until the viewing ends if that is after 23:59 (BR-08) | CR-003 |
 | 1.3 | 2026-11-21 | Agreements and full ID numbers become Admin-only (§5.2) | CR-004 |
+| 1.4 | 2026-11-21 | Spare PC keeps Windows; Docker Desktop, BitLocker and Tailscale for Windows (§7.1, §8, §9, D-32) | CR-005 |
 
 > **Study note:** what a full-stack developer actually does in each SDLC phase — including this one — is
 > described in the **Phase guide (§7.1)**. Re-read the relevant entry at the start of every phase.
@@ -230,7 +231,7 @@ Each entry follows the same shape: **what you are really doing**, a **concrete U
 
 #### Phase 6 — Deployment
 > **What a full-stack developer does here:** gets the system running **reliably for real users**.
-> Install Ubuntu with full-disk encryption on the spare PC, bring the stack up with Docker Compose, put
+> Turn on BitLocker and set up the dedicated server account on the spare Windows PC, bring the stack up with Docker Compose, put
 > Tailscale (or the go-live access method) in front, schedule the nightly backup — then *prove* the
 > backup works by restoring it onto another machine. Write runbooks so "the server died, what now?" has
 > a step-by-step answer, and onboard users: 2FA setup and installing the PWA on their phones.
@@ -274,7 +275,7 @@ Chosen to teach a clear frontend / backend / database separation while costing R
 | Background jobs | **pg-boss** (Postgres-based queue + cron) | Reuses Postgres; retries + scheduling built in | Smaller community | BullMQ + Redis (extra service); plain cron (no retries/tracking) |
 | Email | **Nodemailer + Gmail SMTP** (app password) | Free; minutes to set up | Daily send cap (ample here); may hit spam; needs app password | Resend/SendGrid (need a domain; capped free tiers) |
 | WhatsApp *(Could)* | **Baileys** in a separate optional worker | Free; crash/ban cannot take down the main app | Against WhatsApp ToS; ban risk; breaks when WhatsApp changes | Official WhatsApp Cloud API (paid per message) |
-| Deployment | **Docker Compose** on **Ubuntu Server 24.04 LTS** (LUKS full-disk encryption) | One command brings everything up; identical across machines; Linux is the industry server standard | Docker and Linux learning curve | Windows 11 + Docker Desktop/WSL (clunky for always-on) |
+| Deployment | **Docker Compose** in **Docker Desktop (WSL2)** on the spare PC's **Windows 11**, BitLocker-encrypted (CR-005) | One command brings everything up; the PC stays usable for everyday work | Docker Desktop needs a signed-in user: UnitKeeper is down after a restart until the Owner signs in (R-15) | Ubuntu Server 24.04 (the original plan: a cleaner server, but the PC could no longer be used normally) |
 | Private access | **Tailscale** (study phase) — see feasibility study §4.4 for go-live | No open router ports; only invited devices reach the server | Each user installs Tailscale once; free plan is non-commercial | Cloudflare Tunnel + Access (needs a domain) |
 | Backups | **restic** → encrypted USB drive, nightly | Encrypted, deduplicated, verifiable | Single on-site copy (accepted risk R-07) | Cloud bucket (declined by Owner) |
 | Quality | **Vitest**, **Playwright**, ESLint + Prettier, **GitHub Actions CI** | Fast unit tests, real-browser E2E tests, automatic checks on every push | Writing tests takes time (it is part of the job) | Jest (slower, Vite friction) |
@@ -283,7 +284,7 @@ Chosen to teach a clear frontend / backend / database separation while costing R
 ## 9. High-level architecture
 
 ```
- Admin / Agents (phone or PC)                      Home server: spare PC, Ubuntu 24.04, LUKS-encrypted
+ Admin / Agents (phone or PC)                      Home server: spare PC, Windows 11 + Docker Desktop, BitLocker
  ┌────────────────────────┐   Tailscale          ┌──────────────────────── Docker Compose ───────────────┐
  │ PWA (React)            │   private network    │  web     : serves the PWA (static files)               │
  │ - EN / 简体中文         │ ───── HTTPS ───────▶ │  api     : Fastify — auth, permissions, business rules │
@@ -420,7 +421,7 @@ if a sprint slips, "Could" items are cut first, then "Should" items.
 | D-10 | Stack chosen on merit, not limited to current skill level. |
 | D-11 | Solo developer, RM 0 hosting budget, ≈ 10 h/week, MVP ≈ 20 weeks. |
 | D-12 | Planning docs as Markdown in this git repo under `docs/`. |
-| D-13 | Self-hosted on spare PC (Ubuntu Server 24.04 LTS, LUKS) behind Tailscale; Cloudflare Tunnel + Access is the go-live alternative. |
+| D-13 | Self-hosted on spare PC behind Tailscale; Cloudflare Tunnel + Access is the go-live alternative. Originally Ubuntu Server 24.04 + LUKS; superseded by D-32. |
 | D-14 | WhatsApp via unofficial Baileys on a dedicated spare SIM, off by default; Admin links number, each user opts in. |
 | D-15 | Technology stack as in §8. |
 | D-16 | Agents assigned per unit (with property-wide shortcut); only Admin deletes. |
@@ -439,6 +440,7 @@ if a sprint slips, "Could" items are cut first, then "Should" items.
 | D-29 | PDPA privacy-notice template and tracking dropped for now (CR-002). All other PDPA safeguards stay: ID masking, audit log, no personal data in notifications, retention/purge, 2FA. |
 | D-30 | Agreement scanner added as a Should-have in Sprint 3; CSV export moved to next release (CR-001). |
 | D-31 | App named **UnitKeeper**; repository at `C:\dev\unitkeeper` (EC-001). |
+| D-32 | Spare PC keeps **Windows 11 Enterprise**; the stack runs in Docker Desktop (WSL2) in the Owner's everyday account, signed in 24/7; BitLocker with TPM; Tailscale for Windows with Tailscale Serve (CR-005, 2026-11-21). |
 
 Requirement-level decisions made during Phase 2 (overdue reminders daily, 09:00 send time, etc.) are
 recorded in the [SRS](../02-requirements/srs.md), not here.

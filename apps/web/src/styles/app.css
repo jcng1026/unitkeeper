@@ -1,0 +1,310 @@
+* {
+  box-sizing: border-box;
+}
+html,
+body,
+#root {
+  height: 100%;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 400 15px/22px var(--sans);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+::selection {
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
+}
+input {
+  caret-color: var(--accent);
+}
+h2 {
+  text-wrap: balance;
+}
+
+/* ---------- auth: option C, guided two-step ---------- */
+.auth {
+  min-height: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.auth-task {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px 24px;
+}
+.auth-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.wordmark {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 600;
+}
+.auth-form {
+  width: 100%;
+  max-width: 400px;
+  margin: 8px auto 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.auth h2 {
+  margin: 0;
+  font-size: 24px;
+  line-height: 28px;
+  font-weight: 500;
+}
+.lead {
+  margin: -8px 0 0;
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 20px;
+}
+.auth-foot {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-3);
+}
+.guide {
+  display: none;
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--text-2);
+}
+.stepper .line {
+  flex: 1;
+  height: 1px;
+  background: var(--line-strong);
+}
+.stepper .current {
+  color: var(--text);
+  font-weight: 500;
+}
+.step-dot {
+  width: 24px;
+  height: 24px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  font: 500 12px/1 var(--mono);
+  border: 1px solid var(--line-strong);
+  color: var(--text-3);
+  background: var(--card);
+}
+.step-dot.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+.segs {
+  display: inline-flex;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 2px;
+}
+.seg {
+  border: 0;
+  background: none;
+  padding: 4px 12px;
+  border-radius: 6px;
+  font-size: 13px;
+  color: var(--text-2);
+  cursor: pointer;
+  transition: background-color 0.15s var(--ease);
+}
+.seg[aria-pressed="true"] {
+  background: var(--card);
+  color: var(--text);
+  box-shadow:
+    var(--shadow-s),
+    inset 0 0 0 1px var(--line);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--text-2);
+}
+.field input {
+  height: 44px;
+  width: 100%;
+  min-width: 0;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--card);
+  font-size: 15px;
+  color: var(--text);
+  transition: border-color 0.15s var(--ease);
+}
+.field input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.field.err input {
+  border-color: var(--neg);
+}
+.errmsg {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--neg);
+}
+.pw-wrap {
+  position: relative;
+  display: flex;
+}
+.pw-wrap input {
+  padding-right: 48px;
+}
+.icon-btn {
+  position: absolute;
+  right: 2px;
+  top: 2px;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  background: none;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.btn {
+  height: 44px;
+  border-radius: 10px;
+  border: 0;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color 0.15s var(--ease),
+    transform 0.12s var(--ease);
+}
+.btn:active {
+  transform: scale(0.98);
+}
+.row-links {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.text-link {
+  color: var(--accent-ink);
+  background: none;
+  border: 0;
+  padding: 0;
+  font-size: 13px;
+  cursor: pointer;
+}
+.help {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-3);
+}
+.note {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--text-2);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .btn:hover {
+    background: color-mix(in srgb, var(--accent) 88%, var(--text));
+  }
+  .icon-btn:hover {
+    background: var(--raised);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn:active {
+    transform: none;
+  }
+}
+
+/* desktop: the guide panel appears beside the form */
+@media (min-width: 900px) {
+  .auth {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .auth-task {
+    padding: 32px 48px;
+  }
+  .auth-form {
+    margin: auto;
+  }
+  .auth h2 {
+    font-size: 28px;
+    line-height: 32px;
+  }
+  .note.phone-only {
+    display: none;
+  }
+  .guide {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 16px;
+    padding: 48px 56px;
+    background: var(--raised);
+    border-left: 1px solid var(--line);
+  }
+  .guide h3 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 500;
+  }
+  .guide p {
+    margin: 0;
+    font-size: 14px;
+    line-height: 20px;
+    color: var(--text-2);
+  }
+}

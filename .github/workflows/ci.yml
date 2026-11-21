@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Lint, types, unit and database tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      # Throwaway database for this run only; the passwords below exist nowhere else.
+      db:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: unitkeeper
+          POSTGRES_USER: uk_owner
+          POSTGRES_PASSWORD: ci-owner
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U uk_owner -d unitkeeper"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      DATABASE_URL_OWNER: postgres://uk_owner:ci-owner@127.0.0.1:5432/unitkeeper
+      DATABASE_URL: postgres://uk_app:ci-app@127.0.0.1:5432/unitkeeper
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run typecheck
+      - name: Create the app role and apply migrations
+        run: |
+          PGPASSWORD=ci-owner psql -h 127.0.0.1 -U uk_owner -d unitkeeper -v ON_ERROR_STOP=1 \
+            -c "CREATE ROLE uk_app LOGIN PASSWORD 'ci-app'"
+          npm run db:migrate -w @unitkeeper/api
+      - run: npm test
+      - run: npm audit --audit-level=high # NFR-SEC-010
+      - run: npm run build
+
+  e2e:
+    name: End-to-end (phone + desktop)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+        working-directory: apps/web
+      - run: npm run e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: apps/web/playwright-report
+          retention-days: 7
