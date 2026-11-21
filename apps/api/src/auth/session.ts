@@ -4,8 +4,8 @@ import { audit } from "../audit/write.ts";
 import type { Db } from "../db/client.ts";
 import { sessions, users } from "../db/schema/index.ts";
 import { type Clock, hours } from "../lib/clock.ts";
-import { csrfInvalid, notFound, sessionExpired, unauthenticated } from "../lib/errors.ts";
-import { hashToken, safeEqual } from "../lib/security.ts";
+import { csrfInvalid, notFound, sessionExpired, totpRequired, unauthenticated } from "../lib/errors.ts";
+import { hashToken, newId, newToken, safeEqual } from "../lib/security.ts";
 
 export const SESSION_COOKIE = "uk_session";
 /** FR-AUTH-006: a session ends after 12 hours without activity. */
@@ -29,6 +29,32 @@ declare module "fastify" {
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 /**
+ * Starts a session: a random cookie token (only its SHA-256 is stored) and a CSRF token the web app sends back
+ * as X-CSRF-Token on every write. `db` may be a transaction.
+ */
+export async function createSession(
+  db: Pick<Db, "insert">,
+  userId: string,
+  clock: Clock,
+  request?: FastifyRequest,
+): Promise<{ token: string; csrfToken: string }> {
+  const token = newToken();
+  const csrfToken = newToken();
+  const now = clock.now();
+  await db.insert(sessions).values({
+    id: newId(),
+    userId,
+    tokenHash: hashToken(token),
+    csrfToken,
+    userAgent: request?.headers["user-agent"] ?? null,
+    ip: request?.ip ?? null,
+    createdAt: now,
+    lastSeenAt: now,
+  });
+  return { token, csrfToken };
+}
+
+/**
  * Builds the guards every protected route uses (architecture §4, "the request path").
  * requireUser: valid, unexpired session of an active user, plus the CSRF header on writes.
  * requireAdmin: the same, and the user is an Admin; anyone else gets 404 and an access.denied audit entry.
@@ -44,6 +70,8 @@ export function sessionGuards(db: Db, clock: Clock) {
       .innerJoin(users, eq(users.id, sessions.userId))
       .where(and(eq(sessions.tokenHash, hashToken(token)), isNull(sessions.revokedAt)));
     if (!row || row.user.status !== "active") throw unauthenticated();
+    // US-02: nobody uses the app before 2FA is set up (also after an Admin resets it, US-04).
+    if (!row.user.totpEnrolledAt) throw totpRequired();
 
     const now = clock.now();
     if (now.getTime() - row.session.lastSeenAt.getTime() > IDLE_TIMEOUT_MS) {

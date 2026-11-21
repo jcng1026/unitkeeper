@@ -4,6 +4,7 @@ import { afterAll, describe, expect, test } from "vitest";
 import { buildApp } from "../app.ts";
 import { createDb, createPool } from "./client.ts";
 import { users } from "./schema/index.ts";
+import { TEST_KEYS } from "../test/helpers.ts";
 
 // Integration tests against a real PostgreSQL (test plan §2). They run when DATABASE_URL is set:
 // locally after `docker compose -f compose.dev.yaml up -d` and `npm run db:migrate`, and always in CI.
@@ -26,7 +27,7 @@ describe.skipIf(!url)("database (uk_app role)", () => {
   });
 
   test("health reports the database as ok", async () => {
-    const app = buildApp({ pool });
+    const app = buildApp({ pool, ...TEST_KEYS });
     const res = await app.inject({ method: "GET", url: "/api/v1/health" });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toMatchObject({ status: "ok", database: "ok" });
