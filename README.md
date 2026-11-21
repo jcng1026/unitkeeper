@@ -35,8 +35,9 @@ and change the passwords.
 
 ```powershell
 npm ci                      # install all workspaces
-docker compose -f compose.dev.yaml up -d   # PostgreSQL 16 on 127.0.0.1:5433
+docker compose -f compose.dev.yaml up -d   # PostgreSQL 16 on 127.0.0.1:5433, Mailpit inbox on http://127.0.0.1:8025
 npm run db:migrate -w @unitkeeper/api    # apply database migrations
+npm run create-admin -w @unitkeeper/api -- --email you@example.com --name "Your Name"   # first Admin, once
 npm run dev:api             # API on http://127.0.0.1:3000/api/v1/health
 npm run dev:web             # web app on http://127.0.0.1:5173 (proxies /api to the API)
 npm run check               # lint, format check, type check, unit tests

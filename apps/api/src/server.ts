@@ -1,14 +1,24 @@
 import { buildApp } from "./app.ts";
 import { createPool } from "./db/client.ts";
 import { loadEnv } from "./env.ts";
+import { smtpMailer } from "./mail/mailer.ts";
 
 loadEnv();
 const port = Number(process.env.PORT ?? 3000);
 // Bind to localhost only: in production the API sits behind the web container and Tailscale (architecture §7).
 const host = process.env.HOST ?? "127.0.0.1";
 const pool = process.env.DATABASE_URL ? createPool(process.env.DATABASE_URL) : undefined;
+const mailer = process.env.SMTP_HOST
+  ? smtpMailer({
+      host: process.env.SMTP_HOST,
+      port: Number(process.env.SMTP_PORT ?? 1025),
+      from: process.env.MAIL_FROM ?? "UnitKeeper <no-reply@unitkeeper.test>",
+      user: process.env.SMTP_USER,
+      pass: process.env.SMTP_PASSWORD,
+    })
+  : undefined;
 
-const app = buildApp({ logger: true, pool });
+const app = buildApp({ logger: true, pool, mailer, appUrl: process.env.APP_URL });
 app.addHook("onClose", async () => {
   await pool?.end();
 });

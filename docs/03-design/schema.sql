@@ -76,7 +76,7 @@ CREATE TABLE invitations (
   id          uuid PRIMARY KEY,
   user_id     uuid        NOT NULL REFERENCES users(id),
   token_hash  bytea       NOT NULL UNIQUE,      -- SHA-256 of the emailed token; token itself never stored
-  invited_by  uuid        NOT NULL REFERENCES users(id),
+  invited_by  uuid        REFERENCES users(id),     -- NULL only for the first Admin (create-admin command)
   expires_at  timestamptz NOT NULL,             -- created_at + 72 h
   used_at     timestamptz,
   created_at  timestamptz NOT NULL DEFAULT now()
