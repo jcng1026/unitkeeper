@@ -131,9 +131,9 @@ flowchart LR
   rule limited to Tailscale addresses `100.64.0.0/10`; or Remote Desktop restricted the same way).
 - Windows Update installs security updates automatically and restarts only between 03:00 and 05:00 MYT
   (NFR-OPS-003); Docker images rebuilt monthly.
-- Accounts (CR-005): an **admin** account used only for setup; `uk-server`, a **standard** account that runs
-  Docker Desktop, signs in automatically and locks at once; the Owner's **standard** everyday account. A
-  standard account cannot read another account's profile, which holds Docker's data (R-14, R-15).
+- Account (CR-005): one Windows account, the Owner's everyday account, runs Docker Desktop and stays signed in
+  24/7 behind a locked screen. Protections: strong Windows password, User Account Control and Windows Security
+  on, updates applied, BitLocker (R-14, R-15).
 - Containers run as non-root users; `db` not published to the host network; read-only root
   filesystems where possible.
 - Tailscale ACLs: only the UnitKeeper users' devices may reach the server's port 443; only the
@@ -167,8 +167,8 @@ flowchart LR
 | T11 | Search | **I**nformation disclosure | Agent searches renter names of other units | Scoped search queries | TC-SRCH-001 |
 | T12 | Email/WhatsApp | **I**nformation disclosure | Message seen on lock screen / stored by Meta/Google | No renter PII in messages | TC-NOT-009 |
 | T13 | Logs | **I**nformation disclosure | NRIC appears in error logs | pino redaction | TC-PRIV-004 |
-| T14 | Server theft | **I**nformation disclosure | Burglar removes the disk, or takes the whole PC | BitLocker with TPM (SD-01): a removed disk is protected; whole-PC theft is an accepted residual risk, worsened slightly by auto sign-in (R-15, locked screen) | Inspection |
-| T21 | Everyday use of the server PC | **E**levation of privilege / **I**nformation disclosure | Malware from a download in the daily account tries to read renter data | Daily account is standard (non-admin) and cannot read `uk-server`'s profile; admin used only for setup; Windows Security on (R-14) | UAT checklist |
+| T14 | Server theft | **I**nformation disclosure | Burglar removes the disk, or takes the whole PC | BitLocker with TPM (SD-01): a removed disk is protected; whole-PC theft is an accepted residual risk (the session stays signed in behind a locked screen) | Inspection |
+| T21 | Everyday use of the server PC | **E**levation of privilege / **I**nformation disclosure | Malware from a download in the Owner's account reads Docker's data or the `.env` secrets | Windows Security and User Account Control on, updates applied, careful downloads; BitLocker does not help against this. Accepted risk R-14 | UAT checklist |
 | T15 | USB theft | **I**nformation disclosure | USB drive taken | restic encryption | TC-BAK-001 (restore needs password) |
 | T16 | Reminder run | **D**enial of service | Gmail down → reminders lost | Retries, in-app always created, delivery-problem alert | TC-NOT-012 |
 | T17 | Login | **D**enial of service | Attacker locks Admin out with failures | Only reachable inside tailnet; Admin can unlock via second Admin or CLI | TC-AUTH-005 |
@@ -180,7 +180,7 @@ flowchart LR
 
 | ID | Decision | Recommendation | Trade-off |
 |---|---|---|---|
-| **SD-01** | How the encrypted disk unlocks after a reboot (e.g. power cut) | ✅ **Decided by Owner 2026-11-20: TPM 2.0 automatic unlock**; since CR-005 (2026-11-21) this is **BitLocker with TPM** on Windows 11 Pro. On Windows Home, **Device Encryption** (if the hardware supports it) or an upgrade to Pro. See [server runbook §4](../ops/server-runbook.md). No TPM 2.0 → raise it again. | TPM unlock lets the server come back by itself after a power cut (NFR-AVL-001) and still protects a **removed disk**, but not a stolen **whole PC**. **Accepted residual risk:** whole-PC theft, now with the `uk-server` account signing in automatically (screen locked at once, standard account, R-15). Mitigations: BitLocker recovery key on paper (kept with the restic password, SD-02) and in the Owner's password manager, not only in a Microsoft account; firmware password; Secure Boot on. |
+| **SD-01** | How the encrypted disk unlocks after a reboot (e.g. power cut) | ✅ **Decided by Owner 2026-11-20: TPM 2.0 automatic unlock**; since CR-005 (2026-11-21) this is **BitLocker with TPM** on the spare PC's Windows 11 Pro. See [server runbook §3](../ops/server-runbook.md). No TPM 2.0 → raise it again. | TPM unlock lets the server come back by itself after a power cut (NFR-AVL-001) and still protects a **removed disk**, but not a stolen **whole PC**. **Accepted residual risk:** whole-PC theft while the Owner's session is signed in behind a locked screen (R-15). Mitigations: BitLocker recovery key on paper (kept with the restic password, SD-02) and in the Owner's password manager, not only in a Microsoft account; firmware password; Secure Boot on. |
 | SD-02 | Restic backup password custody | Root-only file on server + paper copy stored away from the server | If both are lost, backups are unrecoverable |
 | SD-03 | Second Admin | Create a second Admin account (can be you on another device/email) | Prevents lock-out if the only Admin loses their 2FA device |
 

@@ -275,7 +275,7 @@ Chosen to teach a clear frontend / backend / database separation while costing R
 | Background jobs | **pg-boss** (Postgres-based queue + cron) | Reuses Postgres; retries + scheduling built in | Smaller community | BullMQ + Redis (extra service); plain cron (no retries/tracking) |
 | Email | **Nodemailer + Gmail SMTP** (app password) | Free; minutes to set up | Daily send cap (ample here); may hit spam; needs app password | Resend/SendGrid (need a domain; capped free tiers) |
 | WhatsApp *(Could)* | **Baileys** in a separate optional worker | Free; crash/ban cannot take down the main app | Against WhatsApp ToS; ban risk; breaks when WhatsApp changes | Official WhatsApp Cloud API (paid per message) |
-| Deployment | **Docker Compose** in **Docker Desktop (WSL2)** on the spare PC's **Windows 11**, BitLocker-encrypted (CR-005) | One command brings everything up; the PC stays usable for everyday work | Docker Desktop needs a signed-in user, so a dedicated account signs in automatically (R-15) | Ubuntu Server 24.04 (the original plan: a cleaner server, but the PC could no longer be used normally) |
+| Deployment | **Docker Compose** in **Docker Desktop (WSL2)** on the spare PC's **Windows 11**, BitLocker-encrypted (CR-005) | One command brings everything up; the PC stays usable for everyday work | Docker Desktop needs a signed-in user: UnitKeeper is down after a restart until the Owner signs in (R-15) | Ubuntu Server 24.04 (the original plan: a cleaner server, but the PC could no longer be used normally) |
 | Private access | **Tailscale** (study phase) — see feasibility study §4.4 for go-live | No open router ports; only invited devices reach the server | Each user installs Tailscale once; free plan is non-commercial | Cloudflare Tunnel + Access (needs a domain) |
 | Backups | **restic** → encrypted USB drive, nightly | Encrypted, deduplicated, verifiable | Single on-site copy (accepted risk R-07) | Cloud bucket (declined by Owner) |
 | Quality | **Vitest**, **Playwright**, ESLint + Prettier, **GitHub Actions CI** | Fast unit tests, real-browser E2E tests, automatic checks on every push | Writing tests takes time (it is part of the job) | Jest (slower, Vite friction) |
@@ -440,7 +440,7 @@ if a sprint slips, "Could" items are cut first, then "Should" items.
 | D-29 | PDPA privacy-notice template and tracking dropped for now (CR-002). All other PDPA safeguards stay: ID masking, audit log, no personal data in notifications, retention/purge, 2FA. |
 | D-30 | Agreement scanner added as a Should-have in Sprint 3; CSV export moved to next release (CR-001). |
 | D-31 | App named **UnitKeeper**; repository at `C:\dev\unitkeeper` (EC-001). |
-| D-32 | Spare PC keeps **Windows 11**; stack runs in Docker Desktop (WSL2) under an auto-signed-in, immediately locked `uk-server` account; BitLocker with TPM; Tailscale for Windows with Tailscale Serve (CR-005, 2026-11-21). |
+| D-32 | Spare PC keeps **Windows 11 Pro**; the stack runs in Docker Desktop (WSL2) in the Owner's everyday account, signed in 24/7; BitLocker with TPM; Tailscale for Windows with Tailscale Serve (CR-005, 2026-11-21). |
 
 Requirement-level decisions made during Phase 2 (overdue reminders daily, 09:00 send time, etc.) are
 recorded in the [SRS](../02-requirements/srs.md), not here.

@@ -286,7 +286,7 @@ banner; no data is available offline (decision Q6, Phase 3).
 ```
 Windows 11 host (spare PC, BitLocker, CR-005)
 ├─ Tailscale for Windows (unattended)   tailscale serve: https :443 → http://127.0.0.1:8080
-└─ Docker Desktop (WSL2), account uk-server
+└─ Docker Desktop (WSL2), in the Owner's everyday account (signed in 24/7)
    docker-compose.yml
    ├─ web      image: caddy             127.0.0.1:8080 only; /srv = built PWA; /api/* → api:3000
    ├─ api      build: apps/api          env: DATABASE_URL, SESSION_SECRET, FILES_DIR, TOTP_KEY
@@ -295,15 +295,15 @@ Windows 11 host (spare PC, BitLocker, CR-005)
    ├─ db       image: postgres:16       volume: pgdata (no published port)
    └─ backup   build: ops/backup        volumes: pgdata (ro), files (ro), USB drive (e.g. E:\ → /mnt/usb)
    volumes: pgdata, files, wa-session
-   secrets: .env (git-ignored) in the uk-server profile, readable by that account only
+   secrets: .env (git-ignored) in the Owner's profile
 ```
 
 - All services: `restart: unless-stopped` (NFR-AVL-001).
 - Only Tailscale Serve on the Windows host is reachable from outside, and only from the tailnet; containers
   publish to `127.0.0.1` only, so nothing reaches them from the local network (CR-005).
-- Docker Desktop has no supported way to run without a signed-in user, so the dedicated standard account
-  `uk-server` signs in automatically at boot, a task locks the screen at once, and Docker Desktop starts at
-  sign-in (ADR-017, risk R-15). Everyday use of the PC happens in a separate account (R-14).
+- Docker Desktop has no supported way to run without a signed-in user, so the Owner's everyday account stays
+  signed in 24/7 and Docker Desktop starts at sign-in. After a power cut or restart, UnitKeeper is down until
+  the Owner signs in again (ADR-017, R-15). The same account is used for everyday work (R-14).
 - **Environments:** `dev` (developer PC, Docker Compose without tailscale, seeded fake data),
   `ci` (GitHub Actions, Postgres service container), `prod` (home server).
 
@@ -339,7 +339,7 @@ Windows 11 host (spare PC, BitLocker, CR-005)
 | ADR-014 | App-shell-only offline cache | Accepted (Phase 3 Q6) | Lost phone doesn't leak data | Offline data cache |
 | ADR-015 | Separate `wa` container behind a Compose profile | Accepted (D-14) | Off unless enabled; failure isolated | WhatsApp inside worker |
 | ADR-016 | Node.js 26 LTS (was 22) and TypeScript 6.0 (not 7) | Accepted (Sprint 0, EC-002) | Node 26 entered LTS in Oct 2026 and is supported to Apr 2029. TypeScript 7 (native compiler) is not yet supported by typescript-eslint, which requires < 6.1 | Node 22 (maintenance only), TypeScript 7 |
-| ADR-017 | Spare PC keeps Windows 11; Docker Desktop (WSL2) under an auto-signed-in, locked `uk-server` account; BitLocker; Tailscale for Windows | Accepted (CR-005) | The Owner still uses the PC every day. Docker Desktop is the simplest reliable Docker on Windows, but needs a signed-in user | Ubuntu Server (PC no longer usable normally); Docker Engine inside WSL2 started by Task Scheduler (reported unreliable without a signed-in user) |
+| ADR-017 | Spare PC keeps Windows 11 Pro; Docker Desktop (WSL2) in the Owner's everyday account, signed in 24/7; BitLocker; Tailscale for Windows | Accepted (CR-005) | The Owner still uses the PC every day and wants one account. Docker Desktop is the simplest reliable Docker on Windows, but needs a signed-in user | Ubuntu Server (PC no longer usable normally); separate admin/server accounts with auto sign-in (declined by the Owner); Docker Engine inside WSL2 started by Task Scheduler (reported unreliable) |
 
 ## 10. Approval
 

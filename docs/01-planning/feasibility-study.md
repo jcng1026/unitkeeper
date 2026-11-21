@@ -257,8 +257,8 @@ Likelihood (L) and Impact (I): 1 = low, 3 = high. Score = L × I.
 | R-11 | PDPA breach-notification or registration obligation missed | 1 | 3 | 3 | Breach procedure in Phase 3; registration check before go-live | Mitigate |
 | R-12 | Learning curve (Linux, Docker, SQL) delays Sprint 0–1 | 3 | 2 | 6 | Front-load unknowns; buffer; time-box research | Mitigate |
 | R-13 | Spare PC hardware is older than expected (no SSD, < 8 GB RAM) | 1 | 2 | 2 | Verify specs in Sprint 0; cheap SSD upgrade if needed | Mitigate |
-| R-14 | Everyday use of the spare PC (browsing, downloads) exposes the machine that holds renter data (CR-005) | 2 | 3 | 6 | Daily use only in a separate **standard** account that cannot read the server account's files; admin account used only for setup; Windows Security and updates on | **Accepted 2026-11-21** |
-| R-15 | Docker Desktop needs a signed-in user, so `uk-server` signs in automatically after every restart (CR-005) | 2 | 2 | 4 | Standard (non-admin) account, screen locked by a task at sign-in, BitLocker + firmware password, Windows Update restarts only 03:00–05:00 and the 09:00 run catches up (FR-NOT-013) | **Accepted 2026-11-21** |
+| R-14 | Renter data sits in the same Windows account used for everyday browsing and downloads (CR-005, one account by Owner's choice) | 2 | 3 | 6 | Windows Security and User Account Control on, Windows and browser kept updated, strong Windows password, BitLocker; the app's own 2FA and permissions still protect access through UnitKeeper | **Accepted 2026-11-21** |
+| R-15 | Docker Desktop needs a signed-in user, so after a power cut or restart UnitKeeper stays down until the Owner signs in (CR-005) | 2 | 2 | 4 | No automatic update restarts while signed in; optional Remote Desktop over Tailscale to sign in from elsewhere; the daily reminder run catches up once the stack is back (FR-NOT-013) | **Accepted 2026-11-21** |
 
 ## 10. Conclusion
 
