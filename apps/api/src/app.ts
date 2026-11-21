@@ -1,13 +1,24 @@
+import cookie from "@fastify/cookie";
 import Fastify, { type FastifyInstance } from "fastify";
 import type pg from "pg";
+import { ZodError } from "zod";
 import pkg from "../package.json" with { type: "json" };
-import { pingDb } from "./db/client.ts";
+import { sessionGuards } from "./auth/session.ts";
+import { createDb, pingDb } from "./db/client.ts";
+import { type Clock, systemClock } from "./lib/clock.ts";
+import { AppError } from "./lib/errors.ts";
+import { type Mailer, memoryMailer } from "./mail/mailer.ts";
+import { userRoutes } from "./modules/users/routes.ts";
 
 export interface AppOptions {
   /** Pino logger on in the server, off in tests. */
   logger?: boolean;
-  /** Database pool. Without one, /health reports the database as "not-configured". */
+  /** Database pool. Without one, only /health is served and it reports the database as "not-configured". */
   pool?: pg.Pool;
+  mailer?: Mailer;
+  clock?: Clock;
+  /** Public address of the web app, used in emailed links. */
+  appUrl?: string;
 }
 
 /**
@@ -19,15 +30,47 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
     logger: options.logger
       ? {
           // NFR-PRIV-004: personal data and secrets never reach the logs.
-          redact: ["req.headers.cookie", "req.headers.authorization", "*.password", "*.idNumber", "*.phone"],
+          redact: [
+            "req.headers.cookie",
+            "req.headers.authorization",
+            'req.headers["x-csrf-token"]',
+            "*.password",
+            "*.idNumber",
+            "*.phone",
+          ],
         }
       : false,
   });
+
+  void app.register(cookie);
 
   // Every API response is private and never cached (architecture §6.6, security design §4.5).
   app.addHook("onSend", async (_request, reply) => {
     reply.header("Cache-Control", "no-store");
     reply.header("X-Content-Type-Options", "nosniff");
+  });
+
+  // One error shape for everything (api.md §1.1). Unexpected errors never leak their message.
+  app.setErrorHandler((error, request, reply) => {
+    if (error instanceof AppError) {
+      return reply
+        .code(error.statusCode)
+        .send({ error: { code: error.code, message: error.messageKey, details: error.details } });
+    }
+    if (error instanceof ZodError) {
+      return reply.code(400).send({
+        error: {
+          code: "VALIDATION_FAILED",
+          message: "errors.validation",
+          details: { fields: error.issues.map((i) => ({ path: i.path.join("."), code: i.code })) },
+        },
+      });
+    }
+    request.log.error(error);
+    return reply.code(500).send({ error: { code: "INTERNAL", message: "errors.internal" } });
+  });
+  app.setNotFoundHandler((_request, reply) => {
+    void reply.code(404).send({ error: { code: "NOT_FOUND", message: "errors.notFound" } });
   });
 
   app.get("/api/v1/health", async (_request, reply) => {
@@ -41,6 +84,19 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
       database,
     };
   });
+
+  if (options.pool) {
+    const db = createDb(options.pool);
+    const clock = options.clock ?? systemClock;
+    const { requireAdmin } = sessionGuards(db, clock);
+    userRoutes(app, {
+      db,
+      clock,
+      mailer: options.mailer ?? memoryMailer(),
+      appUrl: options.appUrl ?? "http://127.0.0.1:5173",
+      requireAdmin,
+    });
+  }
 
   return app;
 }

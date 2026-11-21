@@ -42,11 +42,11 @@ jobs:
       - run: npm run lint
       - run: npm run format:check
       - run: npm run typecheck
-      - name: Create the app role and apply migrations
+      # Migrations run automatically before the tests (apps/api/src/test/global-setup.ts).
+      - name: Create the app role
         run: |
           PGPASSWORD=ci-owner psql -h 127.0.0.1 -U uk_owner -d unitkeeper -v ON_ERROR_STOP=1 \
             -c "CREATE ROLE uk_app LOGIN PASSWORD 'ci-app'"
-          npm run db:migrate -w @unitkeeper/api
       - run: npm test
       - run: npm audit --audit-level=high # NFR-SEC-010
       - run: npm run build
