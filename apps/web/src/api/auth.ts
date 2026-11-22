@@ -57,6 +57,8 @@ export const authApi = {
   requestReset: (email: string) => api<{ accepted: true }>("POST", "/auth/password-reset", { email }),
   checkReset: (token: string) =>
     api<{ valid: true }>("GET", `/auth/password-reset/${encodeURIComponent(token)}`),
+  /** US-05: save the signed-in user's own language. */
+  updateMe: (language: "en" | "zh-CN") => api<{ user: Me }>("PATCH", "/me", { language }),
   confirmReset: (token: string, password: string) =>
     api<void>("POST", `/auth/password-reset/${encodeURIComponent(token)}`, { password }),
 };

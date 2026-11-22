@@ -82,7 +82,7 @@ Roles: **A** = Admin · **G** = Agent on assigned units · **S** = substitute (t
 | GET | `/auth/password-reset/{token}` | Public | Check a reset link before showing the form: 200, 404 `RESET_INVALID` (used or unknown, same answer) or 410 `RESET_EXPIRED` | FR-AUTH-008 |
 | POST | `/auth/password-reset/{token}` | Public | Set new password | FR-AUTH-008 |
 | GET | `/me` | Any | Profile, role, language, permissions summary | FR-AUTH-015 |
-| PATCH | `/me` | Any | Display name, phone, language, WhatsApp opt-in/number | FR-AUTH-014/015, FR-NOT-011 |
+| PATCH | `/me` | Any | Own profile. Now: `{language}` (`en` / `zh-CN`), audited as `user.language_changed`; unknown fields are refused (400), so no one can set their own role. Later: display name, phone, WhatsApp opt-in/number | FR-AUTH-014/015, FR-NOT-011 |
 
 ### 2.2 Users and sessions (Admin)
 

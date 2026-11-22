@@ -3,12 +3,14 @@ import { useTranslation } from "react-i18next";
 import { Link, useOutletContext } from "react-router";
 import type { Me } from "../api/auth.ts";
 import { useSignOut } from "../components/AppShell.tsx";
+import { LanguageSwitch, useSaveLanguage } from "../components/LanguageSwitch.tsx";
 
 /** The phone's "More" tab (prototype): everything that isn't a main tab. It grows as features arrive. */
 export function More() {
   const { t } = useTranslation();
   const me = useOutletContext<Me>();
   const signOut = useSignOut();
+  const saveLanguage = useSaveLanguage();
 
   return (
     <>
@@ -29,6 +31,14 @@ export function More() {
           </div>
         </section>
       )}
+      <section className="section">
+        <div className="sechead">
+          <h3>{t("language")}</h3>
+        </div>
+        <div className="card pad">
+          <LanguageSwitch onChange={saveLanguage} />
+        </div>
+      </section>
       <div className="card list">
         <button
           type="button"

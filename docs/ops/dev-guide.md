@@ -4,7 +4,7 @@
 |---|---|
 | Purpose | Every command needed to run UnitKeeper locally, start over with a clean database, and test it by hand and automatically |
 | Machine | The development PC (Windows 11, PowerShell 5.1), **not** the server. The server has its own [runbook](server-runbook.md) |
-| Status | Current for Sprint 1: invitation, 2FA setup, sign-in, password reset, managing users and sessions (US-01 to US-04) |
+| Status | Current for Sprint 1: invitation, 2FA setup, sign-in, password reset, managing users and sessions, language preference (US-01 to US-05) |
 | Keep it current | When a command changes or a new one appears, update this page in the same pull request |
 
 > **What a full-stack developer does here:** keeps one page that takes anyone from a fresh clone to a
@@ -230,8 +230,18 @@ yours, and use the same authenticator app on your phone for both.
 | 35 | *Reactivate* | They can sign in again |
 | 36 | Signed in as the Agent, type `/users` in the address bar | Back on Home; no *Admin* section anywhere |
 
+### 6.7 Language preference (US-05)
+
+| # | Do | Expect |
+|---|---|---|
+| 37 | Signed in, press 中文 in the sidebar (phone: *More → Language*) | Every text changes at once, including the menu |
+| 38 | Start typing in a form (e.g. *Invite someone*), then switch language | The labels change; what you typed stays |
+| 39 | Reload the page; then sign out and sign in again | Still in the language you chose: it is saved with your account, not in the browser |
+| 40 | Sign out, *Forgot password* with your email | The email in Mailpit is in the language you chose |
+| 41 | On the sign-in page, press EN or 中文 before signing in | Only that screen changes; after signing in, your saved language applies |
+
 Not yet possible, by design: unassigning a deactivated Agent's units and flagging their viewings (needs
-units, US-07); remembering the chosen language after a reload (US-05).
+units, US-07).
 
 ## 7. Useful extras
 

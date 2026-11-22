@@ -521,6 +521,10 @@ a.btn {
   padding-top: 16px;
   border-top: 1px solid var(--line);
 }
+.sidebar-foot .segs {
+  align-self: flex-start;
+  margin: 0 8px 8px;
+}
 .sidebar-foot .who {
   padding: 4px 8px 8px;
   font-size: 13px;
