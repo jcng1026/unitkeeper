@@ -90,3 +90,15 @@ test("on a phone the switch is on the More page", async () => {
   // One in the sidebar (hidden on phones by CSS) and one on the More page itself.
   expect(screen.getAllByRole("group", { name: "Language" })).toHaveLength(2);
 });
+
+test("if saving fails, the screen switches back, so it always matches what is saved", async () => {
+  fakeApi({
+    "GET /me": meWith("en"),
+    "PATCH /me": () => ({ status: 500, json: { error: { code: "INTERNAL" } } }),
+  });
+  renderAt("/");
+  await screen.findByRole("heading", { name: "Hello, Wong" });
+  fireEvent.click(within(languageSwitch()).getByRole("button", { name: "中文" }));
+  expect(await screen.findByRole("heading", { name: "Hello, Wong" })).toBeTruthy();
+  expect(document.documentElement.lang).toBe("en");
+});

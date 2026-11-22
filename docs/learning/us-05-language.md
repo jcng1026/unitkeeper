@@ -1,5 +1,15 @@
 # US-05 Choose my language: your story
 
+> **Paused, 2026-11-22.** Because of a deadline, Claude implemented US-05 (pull request "feat: choose and
+> remember my language (US-05)"), and this exercise waits until the project is done. To do it yourself later,
+> start a practice branch from the commit that has only the tests and this guide, then follow the guide as written:
+>
+> ```powershell
+> git switch -c practice/us-05 1877e5d
+> ```
+>
+> Compare with Claude's version afterwards: `git diff 1877e5d main -- apps packages`.
+
 | Field | Value |
 |---|---|
 | Story | US-05 Choose my language (FR-AUTH-014, NFR-LOC-001 to -003) |

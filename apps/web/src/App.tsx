@@ -1,8 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useOutletContext } from "react-router";
 import { type Me, useMe } from "./api/auth.ts";
 import { AppShell } from "./components/AppShell.tsx";
+import { applyLanguage } from "./components/LanguageSwitch.tsx";
 import { AcceptInvite } from "./routes/AcceptInvite.tsx";
 import { Home } from "./routes/Home.tsx";
 import { Login } from "./routes/Login.tsx";
@@ -24,6 +26,13 @@ export function createQueryClient() {
 function SignedIn() {
   const { t } = useTranslation();
   const me = useMe();
+  // FR-AUTH-014: once we know who this is, show their saved language (after sign-in, and after every reload).
+  // An effect, not during rendering: switching language makes React render again.
+  const language = me.data?.language;
+  useEffect(() => {
+    if (language) applyLanguage(language);
+  }, [language]);
+
   if (me.isPending) return <p className="help page-status">{t("loading")}</p>;
   if (me.isError) return <p className="help page-status">{t("err_NETWORK")}</p>;
   if (!me.data) return <Navigate to="/login" replace />;

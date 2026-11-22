@@ -4,6 +4,7 @@ import {
   LoginTotp,
   PasswordResetConfirm,
   PasswordResetRequest,
+  ProfileUpdate,
   TotpEnrol,
 } from "@unitkeeper/shared";
 import { eq } from "drizzle-orm";
@@ -18,7 +19,7 @@ import {
   setSessionCookie,
   setTrustedCookie,
 } from "../../auth/cookies.ts";
-import { sessions } from "../../db/schema/index.ts";
+import { sessions, users } from "../../db/schema/index.ts";
 import { AppError } from "../../lib/errors.ts";
 import type { Mailer } from "../../mail/mailer.ts";
 import { type EnrolDeps, acceptInvitation, completeEnrolment, startReenrolment } from "./enrolment.ts";
@@ -151,6 +152,31 @@ export function authRoutes(app: FastifyInstance, deps: RouteDeps) {
       reply.code(204);
     },
   );
+
+  // US-05 / FR-AUTH-014: change your own language. Only ever the caller's own account: the id comes from the
+  // session, never from the request. The change and its audit entry happen together or not at all.
+  app.patch("/api/v1/me", { preHandler: deps.requireUser }, async (request) => {
+    const { language } = ProfileUpdate.parse(request.body);
+    const auth = request.auth;
+    if (!auth) throw new AppError(401, "UNAUTHENTICATED", "errors.auth.unauthenticated");
+
+    if (language !== auth.language) {
+      await deps.db.transaction(async (tx) => {
+        await tx.update(users).set({ language, updatedAt: deps.clock.now() }).where(eq(users.id, auth.id));
+        await audit(tx, {
+          action: "user.language_changed",
+          userId: auth.id,
+          entityType: "user",
+          entityId: auth.id,
+          details: { from: auth.language, to: language },
+          request,
+        });
+      });
+    }
+    return {
+      user: { id: auth.id, email: auth.email, displayName: auth.displayName, role: auth.role, language },
+    };
+  });
 
   // The signed-in user, and the CSRF token the web app sends back on writes (security design §4.2).
   app.get("/api/v1/me", { preHandler: deps.requireUser }, async (request) => {

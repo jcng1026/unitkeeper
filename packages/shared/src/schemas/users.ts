@@ -19,3 +19,15 @@ export type UserRoleChange = z.infer<typeof UserRoleChange>;
 
 /** Record ids are UUIDv7; anything else is rejected before it reaches the database. */
 export const IdParams = z.object({ id: z.uuid() });
+
+/** FR-AUTH-014: the two interface languages. New users start in English. */
+export const Language = z.enum(["en", "zh-CN"]);
+export type Language = z.infer<typeof Language>;
+
+/**
+ * What a user may change on their own account (PATCH /me). Strict: any other field (say, "role") is refused
+ * rather than ignored, so nobody can promote themselves by adding a field (mass assignment).
+ * More profile fields (FR-AUTH-015) join here later.
+ */
+export const ProfileUpdate = z.strictObject({ language: Language });
+export type ProfileUpdate = z.infer<typeof ProfileUpdate>;

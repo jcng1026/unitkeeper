@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { NavLink, useLocation, useNavigate } from "react-router";
 import { type Me, authApi, meKey } from "../api/auth.ts";
 import { setCsrfToken } from "../api/client.ts";
+import { LanguageSwitch, useSaveLanguage } from "./LanguageSwitch.tsx";
 import { Logo } from "./Logo.tsx";
 
 /** Sign out here, forget the session's CSRF token and cached user, and go to the sign-in page. */
@@ -34,6 +35,7 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
   const { t } = useTranslation();
   const { pathname } = useLocation();
   const signOut = useSignOut();
+  const saveLanguage = useSaveLanguage();
   const title =
     pathname === "/"
       ? null
@@ -64,6 +66,7 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
           </>
         )}
         <div className="sidebar-foot">
+          <LanguageSwitch onChange={saveLanguage} />
           <span className="who" title={me.email}>
             {me.displayName}
           </span>

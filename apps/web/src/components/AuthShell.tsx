@@ -1,7 +1,7 @@
 import { Check, CircleAlert, Lock } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import type { Language } from "../i18n.ts";
+import { LanguageSwitch } from "./LanguageSwitch.tsx";
 import { Logo } from "./Logo.tsx";
 
 /**
@@ -9,11 +9,7 @@ import { Logo } from "./Logo.tsx";
  * on desktop. On a phone the guide is hidden and pages show a short hint card instead.
  */
 export function AuthShell({ guide, children }: { guide?: ReactNode; children: ReactNode }) {
-  const { t, i18n } = useTranslation();
-  const setLanguage = (lng: Language) => {
-    void i18n.changeLanguage(lng);
-    document.documentElement.lang = lng;
-  };
+  const { t } = useTranslation();
 
   return (
     <div className={guide ? "auth" : "auth solo"}>
@@ -23,19 +19,8 @@ export function AuthShell({ guide, children }: { guide?: ReactNode; children: Re
             <Logo size={32} />
             UnitKeeper
           </span>
-          <div className="segs" role="group" aria-label={t("language")}>
-            {(["en", "zh-CN"] as const).map((lng) => (
-              <button
-                key={lng}
-                type="button"
-                className="seg"
-                aria-pressed={i18n.language === lng}
-                onClick={() => setLanguage(lng)}
-              >
-                {lng === "en" ? "EN" : "中文"}
-              </button>
-            ))}
-          </div>
+          {/* Not signed in yet: nobody to save the choice for, so it only changes the screen. */}
+          <LanguageSwitch />
         </div>
         <div className="auth-form">{children}</div>
         <div className="auth-foot">
