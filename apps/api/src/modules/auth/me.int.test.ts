@@ -7,10 +7,6 @@ import { memoryMailer } from "../../mail/mailer.ts";
 import { TEST_OPTIONS, fakeClock, seedLoginUser, seedUser, sessionFor } from "../../test/helpers.ts";
 
 // US-05 Choose my language (FR-AUTH-014, NFR-LOC-001) against a real PostgreSQL.
-//
-// ✍️  YOUR STORY. These tests are written first and fail until you build PATCH /api/v1/me.
-// The guide is docs/learning/us-05-language.md. Run just this file with:
-//   npx vitest run src/modules/auth/me.int.test.ts --root apps/api
 const url = process.env.DATABASE_URL;
 
 describe.skipIf(!url)("US-05 choose my language (API)", () => {

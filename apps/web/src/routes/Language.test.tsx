@@ -4,10 +4,6 @@ import i18n from "../i18n.ts";
 import { fakeApi, renderAt } from "../test-utils.tsx";
 
 // US-05 Choose my language (FR-AUTH-014) in the web app.
-//
-// ✍️  YOUR STORY. These tests are written first and fail until you build it.
-// The guide is docs/learning/us-05-language.md. Run just this file with:
-//   npx vitest run src/routes/Language.test.tsx --root apps/web
 
 beforeEach(async () => {
   await i18n.changeLanguage("en");
