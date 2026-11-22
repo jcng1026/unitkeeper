@@ -29,8 +29,16 @@ export function useMe() {
 }
 
 export const authApi = {
+  /**
+   * Step 1. `totpRequired` → the code step; neither → signed in (trusted device);
+   * `enrolmentRequired` → an Admin reset this user's 2FA, set it up again with the QR code in `totp`.
+   */
   login: (email: string, password: string) =>
-    api<{ totpRequired: boolean }>("POST", "/auth/login", { email, password }),
+    api<{ totpRequired: boolean; enrolmentRequired?: boolean; totp?: { qr: string; secret: string } }>(
+      "POST",
+      "/auth/login",
+      { email, password },
+    ),
   loginCode: (input: { code?: string; recoveryCode?: string; trustDevice: boolean }) =>
     api<{ csrfToken: string }>("POST", "/auth/login/totp", input),
   logout: () => api<void>("POST", "/auth/logout"),

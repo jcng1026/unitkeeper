@@ -108,6 +108,10 @@ describe.skipIf(!url)("US-04 manage sessions and users", () => {
       .json()
       .users.find((u: { id: string }) => u.id === lim.id);
     expect(listed.status).toBe("deactivated");
+    // Their sessions ended, but when they were last active is still known.
+    expect(listed.activeSessions).toBe(0);
+    // ISO 8601 like every other date in the API, so every browser can read it.
+    expect(listed.lastSeenAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
 
     // Reactivated, they sign in again as usual.
     expect((await call("POST", `/users/${lim.id}/reactivate`, admin)).json().user.status).toBe("active");

@@ -1,25 +1,44 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router";
-import { useMe } from "./api/auth.ts";
+import { BrowserRouter, Navigate, Outlet, Route, Routes, useOutletContext } from "react-router";
+import { type Me, useMe } from "./api/auth.ts";
+import { AppShell } from "./components/AppShell.tsx";
 import { AcceptInvite } from "./routes/AcceptInvite.tsx";
 import { Home } from "./routes/Home.tsx";
 import { Login } from "./routes/Login.tsx";
 import { LoginCode } from "./routes/LoginCode.tsx";
+import { More } from "./routes/More.tsx";
 import { ForgotPassword, ResetPassword } from "./routes/PasswordReset.tsx";
+import { Reenrol } from "./routes/Reenrol.tsx";
+import { UserDetail } from "./routes/UserDetail.tsx";
+import { Users } from "./routes/Users.tsx";
 
 export function createQueryClient() {
   return new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: false } } });
 }
 
-/** Signed in → the page; not signed in → the login page. The API decides; the browser only asks /me. */
+/**
+ * Signed in → the app frame with the page inside; not signed in → the login page. The API decides; the
+ * browser only asks /me. Pages read the signed-in user with useOutletContext<Me>().
+ */
 function SignedIn() {
   const { t } = useTranslation();
   const me = useMe();
   if (me.isPending) return <p className="help page-status">{t("loading")}</p>;
   if (me.isError) return <p className="help page-status">{t("err_NETWORK")}</p>;
   if (!me.data) return <Navigate to="/login" replace />;
-  return <Home me={me.data} />;
+  return (
+    <AppShell me={me.data}>
+      <Outlet context={me.data} />
+    </AppShell>
+  );
+}
+
+/** Agents who type an Admin address go home. Only tidiness: the API itself refuses them (404). */
+function AdminOnly() {
+  const me = useOutletContext<Me>();
+  if (me.role !== "admin") return <Navigate to="/" replace />;
+  return <Outlet context={me} />;
 }
 
 export function AppRoutes() {
@@ -27,10 +46,19 @@ export function AppRoutes() {
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/login/code" element={<LoginCode />} />
+      <Route path="/login/setup" element={<Reenrol />} />
       <Route path="/invite/:token" element={<AcceptInvite />} />
       <Route path="/forgot" element={<ForgotPassword />} />
       <Route path="/reset/:token" element={<ResetPassword />} />
-      <Route path="*" element={<SignedIn />} />
+      <Route element={<SignedIn />}>
+        <Route index element={<Home />} />
+        <Route path="more" element={<More />} />
+        <Route element={<AdminOnly />}>
+          <Route path="users" element={<Users />} />
+          <Route path="users/:id" element={<UserDetail />} />
+        </Route>
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Route>
     </Routes>
   );
 }

@@ -143,7 +143,8 @@ function PasswordStep(props: {
   );
 }
 
-function AppStep(props: {
+/** Scan the QR code (or type the key) and confirm the first code. Also used for re-enrolment (FR-AUTH-013). */
+export function AppStep(props: {
   totp: { qr: string; secret: string };
   email: string;
   onDone: (codes: string[]) => void;
@@ -203,7 +204,8 @@ function AppStep(props: {
   );
 }
 
-function CodesStep({ codes }: { codes: string[] }) {
+/** Show the ten recovery codes once; continuing needs "I have saved them". Also used for re-enrolment. */
+export function CodesStep({ codes }: { codes: string[] }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
