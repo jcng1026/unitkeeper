@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { House, LogOut, Menu, ShieldCheck } from "lucide-react";
+import { Building2, House, LogOut, Menu, ShieldCheck } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { NavLink, useLocation, useNavigate } from "react-router";
@@ -36,14 +36,19 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
   const { pathname } = useLocation();
   const signOut = useSignOut();
   const saveLanguage = useSaveLanguage();
+  const inPortfolio = pathname.startsWith("/units") || pathname.startsWith("/properties");
   const title =
     pathname === "/"
       ? null
       : pathname.startsWith("/users")
         ? t("usersTitle")
-        : pathname === "/more"
-          ? t("more")
-          : null;
+        : inPortfolio
+          ? t(pathname.startsWith("/properties") ? "properties" : "units")
+          : pathname === "/more"
+            ? t("more")
+            : null;
+  // Units (and the property pages reached from it) — Admins only until US-08 shows Agents their own units.
+  const showUnits = me.role === "admin";
 
   return (
     <div className="app">
@@ -56,6 +61,12 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
           <House size={18} strokeWidth={1.5} aria-hidden="true" />
           {t("home")}
         </NavLink>
+        {showUnits && (
+          <NavLink to="/units" className={() => navClass({ isActive: inPortfolio })}>
+            <Building2 size={18} strokeWidth={1.5} aria-hidden="true" />
+            {t("units")}
+          </NavLink>
+        )}
         {me.role === "admin" && (
           <>
             <span className="navlabel">{t("adminOnly")}</span>
@@ -94,6 +105,12 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
             <House size={22} strokeWidth={1.5} aria-hidden="true" />
             <span>{t("home")}</span>
           </NavLink>
+          {showUnits && (
+            <NavLink to="/units" className={() => tabClass({ isActive: inPortfolio })}>
+              <Building2 size={22} strokeWidth={1.5} aria-hidden="true" />
+              <span>{t("units")}</span>
+            </NavLink>
+          )}
           <NavLink
             to="/more"
             // Admin pages are reached through More on a phone, so More stays highlighted there.
