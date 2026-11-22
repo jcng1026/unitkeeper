@@ -89,7 +89,10 @@ export async function checkInvitation(db: Db, clock: Clock, token: string) {
     .innerJoin(users, eq(users.id, invitations.userId))
     .where(eq(invitations.tokenHash, hashToken(token)));
 
-  if (!row || row.invitation.usedAt) throw new AppError(404, "INVITATION_INVALID", "errors.invite.invalid");
+  // A deactivated invitee's link stops working too (US-04): same answer as a used or unknown link.
+  if (!row || row.invitation.usedAt || row.user.status !== "invited") {
+    throw new AppError(404, "INVITATION_INVALID", "errors.invite.invalid");
+  }
   if (row.invitation.expiresAt.getTime() <= clock.now().getTime()) {
     throw new AppError(410, "INVITATION_EXPIRED", "errors.invite.expired");
   }

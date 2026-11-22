@@ -1,5 +1,5 @@
 import type { FastifyRequest } from "fastify";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { audit } from "../../audit/write.ts";
 import { createSession } from "../../auth/session.ts";
 import {
@@ -51,9 +51,26 @@ export async function acceptInvitation(deps: EnrolDeps, token: string, password:
 }
 
 /**
- * US-02 step 2: the first correct 6-digit code proves the app is set up. In one transaction the user becomes
- * active, the invitation is used up, ten recovery codes are stored (hashed), a session starts and the audit
- * log records it. The recovery codes are returned this once and can never be shown again.
+ * FR-AUTH-013: an Admin reset this user's 2FA (lost phone). Their password was just checked at sign-in, so
+ * they get a new secret and QR code, and finish with the same step as a new user (completeEnrolment).
+ */
+export async function startReenrolment(deps: EnrolDeps, user: { id: string; email: string }) {
+  const secret = newTotpSecret();
+  await deps.db
+    .update(users)
+    .set({ totpSecretEnc: seal(deps.totpKey, secret, user.id), updatedAt: deps.clock.now() })
+    .where(and(eq(users.id, user.id), eq(users.status, "active"), isNull(users.totpEnrolledAt)));
+  return { qr: await enrolmentQr(secret, user.email), secret };
+}
+
+/** Invited users, and active users whose 2FA an Admin reset, are the ones who may (re)enrol. */
+const mayEnrol = and(inArray(users.status, ["invited", "active"]), isNull(users.totpEnrolledAt));
+
+/**
+ * US-02 step 2 (and re-enrolment, FR-AUTH-013): the first correct 6-digit code proves the app is set up. In
+ * one transaction the user becomes active, any invitation is used up, ten recovery codes are stored (hashed),
+ * a session starts and the audit log records it. The recovery codes are returned this once and can never be
+ * shown again.
  */
 export async function completeEnrolment(
   deps: EnrolDeps,
@@ -62,7 +79,8 @@ export async function completeEnrolment(
   request?: FastifyRequest,
 ) {
   const [user] = await deps.db.select().from(users).where(eq(users.id, userId));
-  if (!user || user.status !== "invited" || !user.totpSecretEnc || !user.passwordHash) {
+  const canEnrol = user && (user.status === "invited" || user.status === "active") && !user.totpEnrolledAt;
+  if (!user || !canEnrol || !user.totpSecretEnc || !user.passwordHash) {
     throw new AppError(401, "ENROLMENT_EXPIRED", "errors.auth.enrolmentExpired");
   }
   if (!verifyTotp(open(deps.totpKey, user.totpSecretEnc, user.id), code, deps.clock)) {
@@ -75,11 +93,11 @@ export async function completeEnrolment(
   const now = deps.clock.now();
 
   const session = await deps.db.transaction(async (tx) => {
-    // "status = invited" in the WHERE makes a double-submit harmless: only the first request finds the row.
+    // "not enrolled yet" in the WHERE makes a double-submit harmless: only the first request finds the row.
     const activated = await tx
       .update(users)
       .set({ status: "active", totpEnrolledAt: now, failedLogins: 0, updatedAt: now })
-      .where(and(eq(users.id, userId), eq(users.status, "invited")))
+      .where(and(eq(users.id, userId), mayEnrol))
       .returning({ id: users.id });
     if (activated.length === 0) throw new AppError(401, "ENROLMENT_EXPIRED", "errors.auth.enrolmentExpired");
 
@@ -88,7 +106,14 @@ export async function completeEnrolment(
       .set({ usedAt: now })
       .where(and(eq(invitations.userId, userId), isNull(invitations.usedAt)));
     await tx.insert(recoveryCodes).values(hashes.map((codeHash) => ({ id: newId(), userId, codeHash })));
-    await audit(tx, { action: "user.enrolled", userId, entityType: "user", entityId: userId, request });
+    await audit(tx, {
+      action: "user.enrolled",
+      userId,
+      entityType: "user",
+      entityId: userId,
+      details: { reenrolment: user.status === "active" },
+      request,
+    });
     return createSession(tx, userId, deps.clock, request);
   });
 

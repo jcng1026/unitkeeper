@@ -7,13 +7,7 @@ import { normaliseRecoveryCode, verifyTotp } from "../../auth/totp.ts";
 import type { Db } from "../../db/client.ts";
 import { recoveryCodes, trustedDevices, users } from "../../db/schema/index.ts";
 import type { Clock } from "../../lib/clock.ts";
-import {
-  AppError,
-  invalidCredentials,
-  totpInvalid,
-  totpRequired,
-  unauthenticated,
-} from "../../lib/errors.ts";
+import { AppError, invalidCredentials, totpInvalid, unauthenticated } from "../../lib/errors.ts";
 import { hashSecret, verifySecret } from "../../lib/passwords.ts";
 import { open } from "../../lib/secret-box.ts";
 import { hashToken, newId, newToken } from "../../lib/security.ts";
@@ -94,11 +88,11 @@ export async function checkPassword(
     await recordFailure(deps, user, "password", request);
     throw invalidCredentials();
   }
-  // An Admin reset this user's 2FA (US-04); re-enrolment comes with that story.
-  if (!user.totpEnrolledAt) throw totpRequired();
+  // An Admin reset this user's 2FA (FR-AUTH-013): after the password comes setting up 2FA again.
+  if (!user.totpEnrolledAt) return { user, trusted: false, enrolmentRequired: true };
 
   const trusted = input.trustedToken ? await isTrustedDevice(deps, user.id, input.trustedToken) : false;
-  return { user, trusted };
+  return { user, trusted, enrolmentRequired: false };
 }
 
 async function isTrustedDevice(deps: LoginDeps, userId: string, token: string) {
