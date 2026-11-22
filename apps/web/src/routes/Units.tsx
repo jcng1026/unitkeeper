@@ -1,4 +1,4 @@
-import { UNIT_STATUSES, type UnitStatus } from "@unitkeeper/shared";
+import { UNIT_STATUSES, type UnitStatus, can } from "@unitkeeper/shared";
 import { Building2, ChevronRight, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link, useOutletContext, useSearchParams } from "react-router";
@@ -22,7 +22,7 @@ export function useUnitFacts() {
 
 /**
  * FR-PROP-009: units, filterable by property and status. The filters live in the address (?propertyId=&status=),
- * so Back, reload and a shared link all keep them. Admin only until US-08 lets Agents see their own units.
+ * so Back, reload and a shared link all keep them. An Agent's list holds only their assigned units (US-08).
  */
 export function Units() {
   const { t } = useTranslation();
@@ -32,7 +32,9 @@ export function Units() {
   const status = (params.get("status") ?? "") as UnitStatus | "";
   // "agent" is an Agent's id, or "none" for FR-PROP-007's "Needs assignment".
   const agent = params.get("agent") ?? "";
-  const isAdmin = me.role === "admin";
+  // Adding units and properties, and the Agent filter, are Admin work (permission matrix); hiding them is tidiness,
+  // the API refuses anyway.
+  const isAdmin = can(me.role, "property:manage");
   const properties = useProperties();
   const users = useUsers(isAdmin);
   const agents = (users.data ?? []).filter((u) => u.role === "agent" && u.status !== "deactivated");
@@ -121,11 +123,11 @@ export function Units() {
           <p>
             {filtered
               ? t("filterNone")
-              : noProperties
-                ? t("needPropFirst")
-                : isAdmin
-                  ? t("emptyUnitsAdmin")
-                  : t("emptyUnitsAgent")}
+              : !isAdmin
+                ? t("emptyUnitsAgent")
+                : noProperties
+                  ? t("needPropFirst")
+                  : t("emptyUnitsAdmin")}
           </p>
           {filtered ? (
             <button type="button" className="btn secondary" onClick={() => setParams({}, { replace: true })}>

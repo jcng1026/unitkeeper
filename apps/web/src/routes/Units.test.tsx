@@ -152,10 +152,3 @@ test("the units list filters by status, and the choice is kept in the address", 
   expect(await screen.findByText("No units match these filters.")).toBeTruthy();
   expect(calls.some((c) => c.route === "GET /units?status=occupied")).toBe(true);
 });
-
-test("Agents don't see Units yet (it arrives with their assigned units in US-08)", async () => {
-  fakeApi({ "GET /me": meAs("agent") });
-  renderAt("/");
-  await screen.findByRole("heading", { name: "Hello, Wong" });
-  expect(screen.queryByRole("link", { name: "Units" })).toBeNull();
-});

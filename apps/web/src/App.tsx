@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useOutletContext } from "react-router";
 import { type Me, useMe } from "./api/auth.ts";
+import { ApiError } from "./api/client.ts";
 import { AppShell } from "./components/AppShell.tsx";
 import { applyLanguage } from "./components/LanguageSwitch.tsx";
 import { AcceptInvite } from "./routes/AcceptInvite.tsx";
@@ -15,6 +16,7 @@ import { AssignAll } from "./routes/AssignAll.tsx";
 import { Properties } from "./routes/Properties.tsx";
 import { PropertyForm } from "./routes/PropertyForm.tsx";
 import { Reenrol } from "./routes/Reenrol.tsx";
+import { SearchPage } from "./routes/Search.tsx";
 import { UnitForm } from "./routes/UnitForm.tsx";
 import { UnitPage } from "./routes/UnitPage.tsx";
 import { Units } from "./routes/Units.tsx";
@@ -22,7 +24,16 @@ import { UserDetail } from "./routes/UserDetail.tsx";
 import { Users } from "./routes/Users.tsx";
 
 export function createQueryClient() {
-  return new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: false } } });
+  return new QueryClient({
+    defaultOptions: {
+      queries: {
+        refetchOnWindowFocus: false,
+        // A 4xx (not found, no permission) gives the same answer on retry: show it at once. Network and 5xx
+        // errors may be passing, so those still get the usual three tries.
+        retry: (failures, error) => !(error instanceof ApiError && error.status < 500) && failures < 3,
+      },
+    },
+  });
 }
 
 /**
@@ -68,14 +79,16 @@ export function AppRoutes() {
       <Route element={<SignedIn />}>
         <Route index element={<Home />} />
         <Route path="more" element={<More />} />
+        {/* US-08: everyone; an Agent only ever gets their assigned units from the API. */}
+        <Route path="units" element={<Units />} />
+        <Route path="units/:id" element={<UnitPage />} />
+        <Route path="units/:id/edit" element={<UnitForm />} />
+        <Route path="search" element={<SearchPage />} />
         <Route element={<AdminOnly />}>
           <Route path="users" element={<Users />} />
           <Route path="users/:id" element={<UserDetail />} />
-          {/* US-06. Agents get the units list and unit page with US-08 (their assigned units only). */}
-          <Route path="units" element={<Units />} />
+          {/* Creating units, managing properties and assigning stay with Admins (permission matrix). */}
           <Route path="units/new" element={<UnitForm />} />
-          <Route path="units/:id" element={<UnitPage />} />
-          <Route path="units/:id/edit" element={<UnitForm />} />
           <Route path="properties" element={<Properties />} />
           <Route path="properties/new" element={<PropertyForm />} />
           <Route path="properties/:id/edit" element={<PropertyForm />} />

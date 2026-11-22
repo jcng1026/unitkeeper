@@ -251,6 +251,11 @@ export const resources = {
         "The agent is assigned to every unit this property has now ({{count}}). Units added later are not included: assign those one by one.",
       assignedAll: "{{name}} is assigned to {{p}}: {{count}} units added.",
       err_NOT_AN_AGENT: "Only active agents can be assigned. Admins see every unit already.",
+      search: "Search",
+      searchPlaceholder: "Unit number or property",
+      searchHint:
+        "Type part of a unit number (B-12) or a property name. Renters join the search with their story.",
+      searchNone: "Nothing matches “{{q}}”.",
       err_generic: "Something went wrong. Try again.",
       err_NETWORK: "Can't reach UnitKeeper. Check your connection and try again.",
       err_INVALID_CREDENTIALS:
@@ -510,6 +515,10 @@ export const resources = {
         "代理将被分配到此房产目前的全部单位（{{count}} 个）。之后新增的单位不会自动分配，请逐个分配。",
       assignedAll: "已将 {{name}} 分配到 {{p}}：新增 {{count}} 个单位。",
       err_NOT_AN_AGENT: "只能分配状态正常的代理。管理员本来就能看到所有单位。",
+      search: "搜索",
+      searchPlaceholder: "单位号或房产名称",
+      searchHint: "输入单位号的一部分（如 B-12）或房产名称。租客搜索将在租客功能上线后加入。",
+      searchNone: "没有与“{{q}}”匹配的结果。",
       err_generic: "出现问题，请重试。",
       err_NETWORK: "无法连接 UnitKeeper，请检查网络后重试。",
       err_INVALID_CREDENTIALS: "邮箱或密码不正确。尝试 5 次后账户将被锁定 15 分钟。",

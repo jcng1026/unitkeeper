@@ -118,7 +118,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
     const appUrl = options.appUrl ?? "http://127.0.0.1:5173";
     const mailer = options.mailer ?? memoryMailer();
     const totpKey = options.totpKey;
-    const { requireUser, requireAdmin } = sessionGuards(db, clock);
+    const { requireUser, requireAdmin, requirePermission } = sessionGuards(db, clock);
     // Registered as a plugin so it loads after the rate limiter, which must see these routes being added.
     void app.register(async (api) => {
       userRoutes(api, { db, clock, mailer, appUrl, requireAdmin });
@@ -131,7 +131,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
         requireUser,
         rateLimit: options.authRateLimit ?? { max: 10, timeWindow: 60_000 },
       });
-      propertyRoutes(api, { db, clock, requireAdmin });
+      propertyRoutes(api, { db, clock, requirePermission });
     });
   }
 

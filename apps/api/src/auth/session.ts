@@ -1,4 +1,5 @@
 import { and, eq, isNull } from "drizzle-orm";
+import { type Action, can } from "@unitkeeper/shared";
 import type { FastifyReply, FastifyRequest, preHandlerAsyncHookHandler } from "fastify";
 import { audit } from "../audit/write.ts";
 import type { Db } from "../db/client.ts";
@@ -28,6 +29,23 @@ declare module "fastify" {
 }
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
+/** FR-ACL-004: every refusal is recorded: who, what they asked for, and (when known) which record. */
+export async function denyAccess(
+  db: Db,
+  request: FastifyRequest,
+  userId: string,
+  entity?: { type: string; id: string },
+) {
+  await audit(db, {
+    action: "access.denied",
+    userId,
+    entityType: entity?.type,
+    entityId: entity?.id,
+    details: { method: request.method, url: request.url },
+    request,
+  });
+}
 
 /**
  * Starts a session: a random cookie token (only its SHA-256 is stored) and a CSRF token the web app sends back
@@ -104,19 +122,22 @@ export function sessionGuards(db: Db, clock: Clock) {
     request.auth = await loadUser(request);
   };
 
-  const requireAdmin: preHandlerAsyncHookHandler = async (request: FastifyRequest, _reply: FastifyReply) => {
-    const user = await loadUser(request);
-    if (user.role !== "admin") {
-      await audit(db, {
-        action: "access.denied",
-        userId: user.id,
-        details: { method: request.method, url: request.url },
-        request,
-      });
-      throw notFound();
-    }
-    request.auth = user;
-  };
+  /**
+   * FR-ACL-001: the route needs `action` from the permission matrix (packages/shared). Anyone without it gets
+   * 404 (FR-ACL-004: never reveal that something exists) and an access.denied audit entry.
+   */
+  const requirePermission =
+    (action: Action): preHandlerAsyncHookHandler =>
+    async (request: FastifyRequest, _reply: FastifyReply) => {
+      const user = await loadUser(request);
+      if (!can(user.role, action)) {
+        await denyAccess(db, request, user.id);
+        throw notFound();
+      }
+      request.auth = user;
+    };
 
-  return { requireUser, requireAdmin };
+  const requireAdmin = requirePermission("users:manage");
+
+  return { requireUser, requireAdmin, requirePermission };
 }

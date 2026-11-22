@@ -1,0 +1,16 @@
+import { expect, test } from "vitest";
+import { can } from "./permissions.ts";
+
+// The SRS §3.2 permission matrix, row by row for what exists so far.
+test.each([
+  ["users:manage", true, false],
+  ["property:manage", true, false],
+  ["unit:create", true, false],
+  ["unit:assign", true, false],
+  ["unit:view", true, true],
+  ["unit:edit", true, true],
+  ["search", true, true],
+] as const)("%s: Admin %s, Agent %s", (action, admin, agent) => {
+  expect(can("admin", action)).toBe(admin);
+  expect(can("agent", action)).toBe(agent);
+});

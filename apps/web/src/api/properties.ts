@@ -61,6 +61,18 @@ export function useUnits(filters: UnitFilters = {}) {
   });
 }
 
+/** FR-SRCH-001 (units part): what the user may see that matches `text`. Nothing is asked for an empty box. */
+export function useSearch(text: string) {
+  const q = text.trim();
+  return useQuery({
+    queryKey: [...portfolioKey, "search", q],
+    queryFn: async () => (await api<{ units: Unit[] }>("GET", `/search?q=${encodeURIComponent(q)}`)).units,
+    enabled: q.length > 0,
+    // Keep the previous results on screen while the next ones load, instead of flashing an empty list.
+    placeholderData: (previous) => previous,
+  });
+}
+
 export function useUnit(id: string) {
   return useQuery({
     queryKey: [...portfolioKey, "unit", id],

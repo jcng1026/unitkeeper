@@ -1,6 +1,6 @@
 import type { FastifyRequest } from "fastify";
-import type { PropertyInput, UnitCreate, UnitStatus, UnitUpdate } from "@unitkeeper/shared";
-import { and, asc, count, eq, exists, inArray, isNull, not, sql } from "drizzle-orm";
+import type { PropertyInput, Role, UnitCreate, UnitStatus, UnitUpdate } from "@unitkeeper/shared";
+import { and, asc, count, eq, exists, ilike, inArray, isNull, not, or, sql } from "drizzle-orm";
 import { changedFields, isUniqueViolation } from "../../audit/diff.ts";
 import { audit } from "../../audit/write.ts";
 import type { Db } from "../../db/client.ts";
@@ -18,8 +18,9 @@ const propertyExists = () => new AppError(409, "PROPERTY_EXISTS", "errors.proper
 const unitNumberTaken = () => new AppError(409, "UNIT_NUMBER_TAKEN", "errors.units.numberTaken");
 
 /** Every property with how many units it has, by name. Deleted ones (Sprint 6) never show. */
-export async function listProperties(deps: PropertyDeps) {
-  return deps.db
+export async function listProperties(deps: PropertyDeps, viewer: Viewer) {
+  const scope = unitScope(viewer);
+  const rows = await deps.db
     .select({
       id: properties.id,
       name: properties.name,
@@ -30,10 +31,12 @@ export async function listProperties(deps: PropertyDeps) {
       unitCount: count(units.id),
     })
     .from(properties)
-    .leftJoin(units, and(eq(units.propertyId, properties.id), isNull(units.deletedAt)))
+    .leftJoin(units, and(eq(units.propertyId, properties.id), isNull(units.deletedAt), scope))
     .where(isNull(properties.deletedAt))
     .groupBy(properties.id)
     .orderBy(asc(properties.name));
+  // An Agent sees a property only through their units in it (an Admin sees every property, even empty ones).
+  return viewer.role === "admin" ? rows : rows.filter((r) => r.unitCount > 0);
 }
 
 async function findProperty(db: Db, id: string) {
@@ -151,6 +154,22 @@ const assigned = (agentId?: string) =>
     })`,
   );
 
+/** Who is asking: the scope of every units query depends on it. */
+export interface Viewer {
+  id: string;
+  role: Role;
+}
+
+/**
+ * FR-ACL-002, the one place it is decided: an Admin sees every unit; an Agent only the units assigned to them.
+ * Every query that reads units adds this condition, so "forgot to check" returns nothing rather than leaking
+ * (security design §4.3). `undefined` means "no restriction".
+ */
+export const unitScope = (viewer: Viewer) => (viewer.role === "admin" ? undefined : assigned(viewer.id));
+
+/** For re-reading a unit right after creating or saving it: the caller's access was already checked. */
+const alreadyChecked: Viewer = { id: "", role: "admin" };
+
 /** Each unit's assigned Agents (id and name), fetched in one query for the whole list. */
 async function agentsFor(db: Db, unitIds: string[]) {
   const byUnit = new Map<string, { id: string; displayName: string }[]>();
@@ -166,8 +185,8 @@ async function agentsFor(db: Db, unitIds: string[]) {
   return byUnit;
 }
 
-export async function listUnits(deps: PropertyDeps, filters: UnitFilters = {}) {
-  const conditions = [isNull(units.deletedAt), isNull(properties.deletedAt)];
+export async function listUnits(deps: PropertyDeps, viewer: Viewer, filters: UnitFilters = {}) {
+  const conditions = [isNull(units.deletedAt), isNull(properties.deletedAt), unitScope(viewer)];
   if (filters.propertyId) conditions.push(eq(units.propertyId, filters.propertyId));
   if (filters.status) conditions.push(eq(units.status, filters.status));
   if (filters.agentId) conditions.push(assigned(filters.agentId));
@@ -189,12 +208,12 @@ export async function listUnits(deps: PropertyDeps, filters: UnitFilters = {}) {
     );
 }
 
-export async function getUnit(deps: PropertyDeps, id: string) {
+export async function getUnit(deps: PropertyDeps, viewer: Viewer, id: string) {
   const [row] = await deps.db
     .select(unitColumns)
     .from(units)
     .innerJoin(properties, eq(properties.id, units.propertyId))
-    .where(and(eq(units.id, id), isNull(units.deletedAt), isNull(properties.deletedAt)));
+    .where(and(eq(units.id, id), isNull(units.deletedAt), isNull(properties.deletedAt), unitScope(viewer)));
   if (!row) throw notFound();
   const agents = await agentsFor(deps.db, [id]);
   return { ...row, agents: agents.get(id) ?? [] };
@@ -225,7 +244,7 @@ export async function createUnit(
     if (isUniqueViolation(err, "units_number_per_property")) throw unitNumberTaken();
     throw err;
   }
-  return getUnit(deps, id);
+  return getUnit(deps, alreadyChecked, id);
 }
 
 export async function updateUnit(
@@ -241,7 +260,7 @@ export async function updateUnit(
     .where(and(eq(units.id, id), isNull(units.deletedAt)));
   if (!before) throw notFound();
   const changes = changedFields(before, input);
-  if (Object.keys(changes).length === 0) return getUnit(deps, id);
+  if (Object.keys(changes).length === 0) return getUnit(deps, alreadyChecked, id);
   try {
     await deps.db.transaction(async (tx) => {
       await tx
@@ -261,5 +280,33 @@ export async function updateUnit(
     if (isUniqueViolation(err, "units_number_per_property")) throw unitNumberTaken();
     throw err;
   }
-  return getUnit(deps, id);
+  return getUnit(deps, alreadyChecked, id);
+}
+
+/** LIKE treats % and _ as wildcards: a search for "50%" must look for those characters, not "anything". */
+const likeText = (text: string) => `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+
+/**
+ * FR-SRCH-001/002 (units part; renters and prospects join with their stories): unit number or property name,
+ * ignoring case for Latin letters, Chinese characters as typed, within the viewer's scope. At most 20 results.
+ */
+export async function searchUnits(deps: PropertyDeps, viewer: Viewer, query: string) {
+  const pattern = likeText(query.trim());
+  const rows = await deps.db
+    .select(unitColumns)
+    .from(units)
+    .innerJoin(properties, eq(properties.id, units.propertyId))
+    .where(
+      and(
+        isNull(units.deletedAt),
+        isNull(properties.deletedAt),
+        unitScope(viewer),
+        or(ilike(units.unitNumber, pattern), ilike(properties.name, pattern)),
+      ),
+    )
+    .limit(20);
+  return rows.sort(
+    (a, b) =>
+      naturally.compare(a.propertyName, b.propertyName) || naturally.compare(a.unitNumber, b.unitNumber),
+  );
 }
