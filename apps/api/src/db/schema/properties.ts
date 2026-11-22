@@ -5,7 +5,6 @@ import {
   integer,
   pgEnum,
   pgTable,
-  primaryKey,
   smallint,
   text,
   timestamp,
@@ -86,27 +85,6 @@ export const units = pgTable(
       .where(sql`${t.deletedAt} IS NULL`),
     index("units_property_idx").on(t.propertyId),
   ],
-);
-
-/**
- * FR-PROP-006: which Agents look after which units. Several Agents per unit are allowed (decision A8). This table
- * is what limits an Agent to their own units (FR-ACL-002, US-08).
- */
-export const unitAssignments = pgTable(
-  "unit_assignments",
-  {
-    unitId: uuid("unit_id")
-      .notNull()
-      .references(() => units.id),
-    userId: uuid("user_id")
-      .notNull()
-      .references(() => users.id),
-    assignedBy: uuid("assigned_by")
-      .notNull()
-      .references(() => users.id),
-    assignedAt: tsz("assigned_at").notNull().defaultNow(),
-  },
-  (t) => [primaryKey({ columns: [t.unitId, t.userId] }), index("unit_assignments_user").on(t.userId)],
 );
 
 /**

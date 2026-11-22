@@ -50,7 +50,7 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
             : pathname === "/search"
               ? t("search")
               : null;
-  // US-08: everyone has Units; an Agent's list holds only their assigned units (the API decides).
+  // US-08: everyone has Units; an Agent's list holds only available units (the API decides, CR-006).
   const showUnits = can(me.role, "unit:view");
 
   return (

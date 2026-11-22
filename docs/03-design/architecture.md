@@ -8,7 +8,7 @@
 | Related | [Database](database.md) · [API](api.md) · [Security Design](security-design.md) · [Test Plan](test-plan.md) · [Wireframes](wireframes/index.html) · [SRS](../02-requirements/srs.md) |
 
 > **What a full-stack developer does here:** decides *how* each requirement will be built, before
-> building it. "An Agent sees only assigned units" becomes a `unit_assignments` table, one permission
+> building it. "An Agent sees only available units" (CR-006) becomes one scope function, one permission
 > function every API route must call, and a test that tries to break it. "Rent is due on the 31st"
 > becomes a specific Postgres date expression. Screens are sketched phone-first in both English and
 > 中文, so you find the long Chinese labels and cramped layouts on paper, not in code.
@@ -168,7 +168,7 @@ apps/api/src/
 ├─ modules/                  one folder per area, same shape each time:
 │  ├─ auth/                  routes.ts · service.ts · repo.ts · schemas (from packages/shared)
 │  ├─ users/
-│  ├─ properties/  units/  assignments/
+│  ├─ properties/  units/
 │  ├─ renters/  tenancies/  deposits/
 │  ├─ documents/  photos/    (upload, version, stream)
 │  ├─ rent/  payments/

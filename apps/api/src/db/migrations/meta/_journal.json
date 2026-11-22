@@ -64,6 +64,13 @@
       "when": 1795348109446,
       "tag": "0008_unit_status_history",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1795353440124,
+      "tag": "0009_drop_unit_assignments",
+      "breakpoints": true
     }
   ]
 }

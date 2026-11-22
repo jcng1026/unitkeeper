@@ -91,8 +91,10 @@ paths:
       parameters:
         - { name: propertyId, in: query, schema: { $ref: '#/components/schemas/Id' } }
         - { name: status, in: query, schema: { $ref: '#/components/schemas/UnitStatus' } }
-        - { name: agentId, in: query, schema: { $ref: '#/components/schemas/Id' } }
-        - { name: needsAssignment, in: query, schema: { type: boolean } }
+        - { name: minBedrooms, in: query, schema: { type: integer, minimum: 0 } }
+        - { name: minBathrooms, in: query, schema: { type: integer, minimum: 0 } }
+        - { name: minRentSen, in: query, schema: { $ref: '#/components/schemas/Sen' } }
+        - { name: maxRentSen, in: query, schema: { $ref: '#/components/schemas/Sen' } }
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Cursor'
       responses:
@@ -113,7 +115,7 @@ paths:
   /units/{unitId}:
     get:
       tags: [units]
-      summary: Unit page bundle (FR-PROP-008). Substitutes receive only basics, unit photos and their viewing.
+      summary: Unit page bundle (FR-PROP-008). Agents receive only details, asking rent, status and unit photos (FR-ACL-002, CR-006).
       parameters:
         - { name: unitId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
       responses:
@@ -320,9 +322,6 @@ components:
         unitNumber: { type: string }
         status: { $ref: '#/components/schemas/UnitStatus' }
         currentRentStatus: { oneOf: [ { $ref: '#/components/schemas/RentStatus' }, { type: 'null' } ] }
-        assignedAgents:
-          type: array
-          items: { type: object, properties: { id: { $ref: '#/components/schemas/Id' }, displayName: { type: string } } }
     UnitDetail:
       allOf:
         - $ref: '#/components/schemas/UnitSummary'
@@ -332,7 +331,6 @@ components:
             bedrooms: { type: [integer, 'null'] }
             askingRentSen: { oneOf: [ { $ref: '#/components/schemas/Sen' }, { type: 'null' } ] }
             currentTenancy: { oneOf: [ { $ref: '#/components/schemas/Tenancy' }, { type: 'null' } ] }
-            accessLevel: { type: string, enum: [full, substitute] }
     TenancyInput:
       type: object
       required: [unitId, renterId, startDate, durationMonths, monthlyRentSen]

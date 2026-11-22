@@ -824,6 +824,16 @@ a.btn {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
+/* asking rent from / up to (CR-006): its own row of two boxes */
+.rent-range {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.field input[aria-invalid] {
+  border-color: var(--neg);
+}
 .narrow {
   max-width: 560px;
 }

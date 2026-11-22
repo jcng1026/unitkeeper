@@ -33,7 +33,7 @@
 |---|---|---|
 | Internet attacker scanning for servers | Ransomware, data theft | **Low** — no public ports (§4.6) |
 | Someone who finds/steals an agent's phone | Read renter data | **Medium** |
-| A curious or departing agent (insider) | See units/renters not assigned to them; export data | **Medium** |
+| A curious or departing agent (insider) | See renters, tenancies or rent (never shown to Agents, CR-006), or unavailable units; export data | **Medium** |
 | Burglar taking the PC and/or USB drive | Resell hardware; data incidental | **Low–medium** |
 | Phishing / password reuse | Take over an account | **Medium** |
 | Compromised npm dependency | Run code inside the API | **Low–medium** (industry-wide risk) |
@@ -94,13 +94,15 @@ flowchart LR
 
 ### 4.3 Authorisation (FR-ACL-*)
 - One function `can(user, action, resource)` driven by the permission matrix in `packages/shared`.
-- Every unit-related query is built through `scopedQuery(user)`, which joins `unit_assignments` for
-  agents — so "forgot to check" returns no rows rather than leaking data (defence in depth, ADR-009).
+- Every unit-related query is built through one scope function (`unitScope(viewer)`), which limits
+  Agents to available units (CR-006) — so "forgot to check" returns no rows rather than leaking data
+  (defence in depth, ADR-009). Renters, tenancies, rent, deposits, agreements and condition photos are
+  Admin-only endpoints, checked by the permission matrix before any query runs.
 - Denials return **404** and write `access.denied` to the audit log (FR-ACL-004).
 - Agreements and full ID numbers are **Admin-only** (FR-ACL-006, CR-004): serializers for Agents omit
   agreement file IDs and full ID fields entirely, so they cannot leak even through a field the UI ignores.
-- Substitute access is derived from the viewing row and checked by date on every request — it
-  expires by itself (FR-VIEW-007).
+- Agents' viewings need an Admin's approval (FR-VIEW-012); the read-only access to a unit that stopped
+  being available is derived from the viewing row and ends when the viewing ends (FR-VIEW-017).
 - An **automated permission test matrix** (Test Plan §5.2) runs every role × action × ownership case.
 
 ### 4.4 Input, output and files

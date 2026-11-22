@@ -31,24 +31,24 @@ O5 traceable viewings · O6 accountability · O7 on-time, reliable delivery.
 | FR-AUTH-008 | M | US-03 | O4 | T | TC-AUTH-008 |
 | FR-AUTH-009 | M | US-04 | O4 | T | TC-AUTH-009 |
 | FR-AUTH-010 | M | US-04 | O4 | T | TC-AUTH-010 |
-| FR-AUTH-011 | M | US-04 | O4 | T | TC-AUTH-011 |
+| FR-AUTH-011 | M | US-04, US-38 | O4 | T | TC-AUTH-011 |
 | FR-AUTH-012 | M | US-04 | O4 | T | TC-AUTH-012 |
 | FR-AUTH-013 | M | US-04 | O4 | T | TC-AUTH-013 |
 | FR-AUTH-014 | M | US-05 | O2 | T | TC-AUTH-014 |
 | FR-AUTH-015 | M | US-05, US-25 | O2 | T | TC-AUTH-015 |
 | FR-ACL-001 | M | US-07, US-08 | O4 | T | TC-ACL-001 |
 | FR-ACL-002 | M | US-08 | O4 | T | TC-ACL-002 |
-| FR-ACL-003 | M | US-19, US-29 | O4, O5 | T | TC-ACL-003 |
+| FR-ACL-003 | M | US-27, US-29 | O4, O5 | T | TC-ACL-003 |
 | FR-ACL-004 | M | US-08 | O4, O6 | T | TC-ACL-004 |
-| FR-ACL-005 | M | US-04, US-07 | O4 | T | TC-ACL-005 |
+| FR-ACL-005 | M | US-08 | O4 | T | TC-ACL-005 |
 | FR-ACL-006 | M | US-11, US-16, US-17 | O4 | T | TC-ACL-006 |
 | FR-PROP-001 | M | US-06 | O2 | T | TC-PROP-001 |
 | FR-PROP-002 | M | US-06 | O2 | T | TC-PROP-002 |
 | FR-PROP-003 | M | US-06, US-09 | O2 | T | TC-PROP-003 |
 | FR-PROP-004 | M | US-09 | O2 | T | TC-PROP-004 |
 | FR-PROP-005 | M | US-09 | O2, O6 | T | TC-PROP-005 |
-| FR-PROP-006 | M | US-07 | O4 | T | TC-PROP-006 |
-| FR-PROP-007 | M | US-07 | O4 | T | TC-PROP-007 |
+| FR-PROP-006 | — | removed (CR-006) | — | — | — |
+| FR-PROP-007 | — | removed (CR-006) | — | — | — |
 | FR-PROP-008 | M | US-10 | O2, O3 | T, D | TC-PROP-008 |
 | FR-PROP-009 | M | US-09 | O2 | T | TC-PROP-009 |
 | FR-RNT-001 | M | US-11 | O3 | T | TC-RNT-001 |
@@ -93,7 +93,7 @@ O5 traceable viewings · O6 accountability · O7 on-time, reliable delivery.
 | FR-NOT-004 | M | US-22 | O1 | T | TC-NOT-004 |
 | FR-NOT-005 | S | US-23 | O1 | T | TC-NOT-005 |
 | FR-NOT-006 | S | US-24 | O1 | T | TC-NOT-006 |
-| FR-NOT-007 | M | US-27, US-29 | O5 | T | TC-NOT-007 |
+| FR-NOT-007 | M | US-27, US-29, US-30, US-38 | O5 | T | TC-NOT-007 |
 | FR-NOT-008 | M | US-22 | O1 | T | TC-NOT-008 |
 | FR-NOT-009 | M | US-22 | O4 | T, I | TC-NOT-009 |
 | FR-NOT-010 | C | US-25 | O1 | D | TC-NOT-010 |
@@ -114,15 +114,21 @@ O5 traceable viewings · O6 accountability · O7 on-time, reliable delivery.
 | FR-VIEW-004 | M | US-27, US-28 | O5 | T | TC-VIEW-004 |
 | FR-VIEW-005 | M | US-30 | O5 | T | TC-VIEW-005 |
 | FR-VIEW-006 | M | US-29 | O5, O6 | T | TC-VIEW-006 |
-| FR-VIEW-007 | M | US-29 | O4, O5 | T | TC-VIEW-007 |
+| FR-VIEW-007 | — | removed (CR-006) | — | — | — |
 | FR-VIEW-008 | M | US-27 | O5 | T | TC-VIEW-008 |
 | FR-VIEW-009 | S | US-27 | O5 | T | TC-VIEW-009 |
 | FR-VIEW-010 | S | US-30 | O5 | T | TC-VIEW-010 |
 | FR-VIEW-011 | M | US-27 | O5 | T | TC-VIEW-011 |
+| FR-VIEW-012 | M | US-27, US-38 | O4, O5 | T | TC-VIEW-012 |
+| FR-VIEW-013 | M | US-38 | O5 | T | TC-VIEW-013 |
+| FR-VIEW-014 | M | US-27 | O4, O5 | T | TC-VIEW-014 |
+| FR-VIEW-015 | M | US-29, US-38 | O5 | T | TC-VIEW-015 |
+| FR-VIEW-016 | M | US-38 | O5 | T | TC-VIEW-016 |
+| FR-VIEW-017 | M | US-38 | O4, O5 | T, D | TC-VIEW-017 |
 | FR-SRCH-001 | M | US-08, US-32 | O2, O4 | T | TC-SRCH-001 |
 | FR-SRCH-002 | M | US-32 | O2 | T | TC-SRCH-002 |
 | FR-DASH-001 | S | US-33 | O1, O2 | T | TC-DASH-001 |
-| FR-DASH-002 | S | US-33 | O1, O4 | T | TC-DASH-002 |
+| FR-DASH-002 | S | US-33, US-38 | O1, O4 | T | TC-DASH-002 |
 | FR-AUD-001 | M | US-35 | O6 | T | TC-AUD-001 |
 | FR-AUD-002 | M | US-35 | O6 | T | TC-AUD-002 |
 | FR-AUD-003 | M | US-35 | O6 | T, I | TC-AUD-003 |

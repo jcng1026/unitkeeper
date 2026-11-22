@@ -102,25 +102,25 @@ month, never later than the anchor day, and equals the anchor day whenever the m
 Generated from the permission matrix data in `packages/shared`, so the test can never drift from the spec:
 
 ```
-for role in [admin, agent-assigned, agent-other, substitute-today, substitute-yesterday, deactivated, anonymous]
+for role in [admin, agent, agent-with-viewing-on-unavailable-unit, deactivated, anonymous]
   for endpoint in all API endpoints
     expect status ∈ allowed(role, endpoint) ? 2xx : (anonymous ? 401 : 404)
     and for denials: an access.denied audit entry exists (except anonymous)
 ```
 
 Plus: an Agent asking for any agreement (upload, version list, file) or a full ID number gets 404, and no
-Agent-facing response contains an agreement file ID or a full ID number, even for assigned units (TC-ACL-006, CR-004).
-Also: list/search/calendar endpoints return **zero** records from unassigned units for an agent;
-unassigning takes effect on the next request; renter with tenancies on two units shows only the
-assigned unit's tenancy.
+Agent-facing response contains an agreement file ID or a full ID number (TC-ACL-006, CR-004).
+Also (CR-006): list/search endpoints return **zero** units outside `Vacant`/`Notice Given` for an agent;
+a status change takes effect on the next request; every renter, tenancy, rent, deposit, photo-upload,
+status and status-history endpoint returns 404 + audit for an agent.
 
 ### 5.3 Reminder engine — `TC-NOT-001…013`
 
 | Case | Scenario (clock-controlled) | Expected |
 |---|---|---|
-| .1 | Due 15/03, unpaid; run 08/03, 15/03, 16/03, 17/03 | One reminder each day to each assigned agent, in their language |
+| .1 | Due 15/03, unpaid; run 08/03, 15/03, 16/03, 17/03 | One reminder each day to each Admin, in their language (CR-006) |
 | .2 | Paid 17/03 14:00 | No reminder 18/03 |
-| .3 | Unit with 2 agents / no agent | Both agents / every Admin |
+| .3 | Two Admins, one Agent | Both Admins; never the Agent (CR-006) |
 | .4 | Run twice the same day; job retried after crash | No duplicate notifications or deliveries |
 | .5 | Server down at 09:00, starts 11:30 | Run executes once at 11:30; restart at 12:00 sends nothing |
 | .6 | Tenancy created 12/03 for due 15/03 | Appears in-app immediately and in 13/03 run |
@@ -131,16 +131,18 @@ assigned unit's tenancy.
 | .11 | Run time setting changed to 08:30 | Next run at 08:30 |
 | .12 | WhatsApp opted-in user, sender linked / unlinked | WhatsApp copy sent / skipped, email unaffected |
 
-### 5.4 Substitute access — `TC-VIEW-006/007`, `TC-ACL-003`
+### 5.4 Viewing requests and handover — `TC-VIEW-006/012…017`, `TC-ACL-003` *(CR-006)*
 
 | Case | Expected |
 |---|---|
-| Handover by assigned agent → substitute opens viewing on the day | Unit basics, unit photos, prospect contact visible |
-| Same substitute requests agreement, renter, move-in photos | 404 + audit |
-| Clock at 23:59:59 vs 00:00:00 next day (MYT), viewing 14:00–14:30 | Access, then denial |
-| Viewing 23:45 for 60 min; clock at 00:30 and 00:46 next day (CR-003) | Access, then denial |
-| Viewing rescheduled to the next day after handover | Window moves with it |
-| Handover reversed | Access removed immediately |
+| Agent requests a viewing of an available unit | `requested`; every Admin notified; slot shows "pending" to other Agents (no names) |
+| Two overlapping requests; Admin approves one | The other is declined with the standard reason; both Agents notified |
+| Approve a request overlapping an approved viewing of the unit | Refused |
+| Request undecided at its start time | `expired`; Agent notified |
+| Agent reschedules or hands over an approved viewing | New linked request; original unchanged until approved |
+| Admin sets the unit `Reserved` with upcoming viewings | Confirmation lists them; on confirm they're flagged; Agents keep read-only unit access until the viewing ends, then 404 |
+| Attending Agent requests agreement, renter, condition photos | 404 + audit |
+| Another Agent opens the viewing | 404 + audit (prospect contact stays private) |
 | Agent who is not the assigned person tries handover | 404 |
 | Calendar/viewing UI | Assigned name red + "Assigned", attending blue + "Attending" (E2E + axe contrast) |
 
@@ -185,15 +187,15 @@ Defects are GitHub Issues labelled `bug` + severity, linked to the TC ID that fo
 ## 8. UAT script (outline — completed in Phase 5)
 
 1. Install the PWA on your phone; log in with 2FA; switch to 中文 and back.
-2. Create a property and 2 units; assign an agent.
+2. Create a property and 2 units; set one to `Reserved`.
 3. Enter an **existing** tenant (migration) and a **new** tenancy starting on the 31st.
 4. Scan a real 4-page agreement on the phone, retake page 2, reorder, finish; open the PDF.
 5. Add move-in photos from an iPhone (HEIC).
 6. Move the clock in staging: receive the 7-day reminder, due-day reminder and overdue reminders by
    email; record a payment; confirm reminders stop.
-7. Book a viewing, hand it over to another user, log in as that user and check what they can and
-   cannot see; record outcome "Converted".
-8. Log in as an agent and try to open a unit you're not assigned to (paste the URL).
+7. As an agent, request a viewing; approve it as Admin; hand it over to another agent (approve again);
+   log in as that agent and check what they can and cannot see; record outcome "Converted".
+8. Log in as an agent and try to open the `Reserved` unit (paste the URL).
 9. Check the audit log shows the agreement view, ID reveal and handover.
 10. Unplug the USB and confirm the backup alert; restore last night's backup on another machine.
 

@@ -48,7 +48,6 @@ const unit = {
   notes: null,
   status: "vacant",
   statusChangedAt: "2027-03-01T00:00:00Z",
-  agents: [] as { id: string; displayName: string }[],
 };
 const type = (label: string | RegExp, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
@@ -146,9 +145,47 @@ test("the units list filters by status, and the choice is kept in the address", 
     "GET /units?status=occupied": () => ({ status: 200, json: { units: [] } }),
   });
   renderAt("/units");
-  expect(await screen.findByText("No agent")).toBeTruthy();
+  // Each row: property, the facts that were filled in, and the asking rent.
+  expect(await screen.findByText("Residensi Aman · 3 bed · 2 bath · 1,100 sq ft · RM 1,800.50")).toBeTruthy();
 
   fireEvent.change(screen.getByLabelText("Status"), { target: { value: "occupied" } });
   expect(await screen.findByText("No units match these filters.")).toBeTruthy();
   expect(calls.some((c) => c.route === "GET /units?status=occupied")).toBe(true);
+});
+
+test("TC-PROP-009.3 rooms 'at least', and a rent range in RM sent as sen once the box is left", async () => {
+  const calls = fakeApi({
+    "GET /me": meAs("agent"),
+    "GET /properties": () => ({ status: 200, json: { properties: [aman] } }),
+    "GET /units": () => ({ status: 200, json: { units: [unit] } }),
+    "GET /units?minBedrooms=3": () => ({ status: 200, json: { units: [unit] } }),
+    "GET /units?minBedrooms=3&minBathrooms=2": () => ({ status: 200, json: { units: [unit] } }),
+    "GET /units?minBedrooms=3&minBathrooms=2&minRentSen=150000&maxRentSen=200050": () => ({
+      status: 200,
+      json: { units: [] },
+    }),
+  });
+  renderAt("/units");
+  await screen.findByText("B-12-3");
+  fireEvent.change(screen.getByLabelText("Bedrooms"), { target: { value: "3" } });
+  fireEvent.change(screen.getByLabelText("Bathrooms"), { target: { value: "2" } });
+
+  const from = screen.getByLabelText("Rent from RM");
+  const upTo = screen.getByLabelText("Rent up to RM");
+  fireEvent.change(from, { target: { value: "1,500" } });
+  // Typing alone asks nothing; leaving the box applies it.
+  expect(calls.some((c) => c.route.includes("minRentSen"))).toBe(false);
+  fireEvent.change(upTo, { target: { value: "2000.50" } });
+  fireEvent.blur(upTo);
+  expect(await screen.findByText("No units match these filters.")).toBeTruthy();
+  expect(calls.at(-1)?.route).toBe(
+    "GET /units?minBedrooms=3&minBathrooms=2&minRentSen=150000&maxRentSen=200050",
+  );
+
+  // Not an amount: marked, and not sent.
+  const before = calls.length;
+  fireEvent.change(from, { target: { value: "cheap" } });
+  fireEvent.blur(from);
+  expect(from.getAttribute("aria-invalid")).toBe("true");
+  expect(calls.length).toBe(before);
 });

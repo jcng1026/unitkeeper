@@ -111,19 +111,18 @@ multi-company (multi-tenant SaaS) support.
 
 ### 5.2 Permission matrix (summary — final version in [SRS §3.2](../02-requirements/srs.md))
 
-| Capability | Admin | Agent (assigned units) | Substitute attendee (that viewing, that day) |
-|---|---|---|---|
-| Manage users, assignments, settings | ✅ | ❌ | ❌ |
-| View/edit properties & units | ✅ all | ✅ assigned only | View unit details + photos only |
-| View/edit renters and tenancies | ✅ all | ✅ assigned only | ❌ |
-| Agreements (upload, scan, view, download) and full ID numbers | ✅ | ❌ (CR-004) | ❌ |
-| Record payments, deposits | ✅ | ✅ assigned only | ❌ |
-| Create/edit viewings | ✅ | ✅ assigned only | View that viewing + prospect contact |
-| Delete (soft delete) / archive / purge | ✅ | ❌ | ❌ |
-| View audit log | ✅ (read-only) | ❌ | ❌ |
-| Link WhatsApp sender number | ✅ | ❌ | ❌ |
+| Capability | Admin | Agent *(CR-006)* |
+|---|---|---|
+| Manage users, settings | ✅ | ❌ |
+| View properties & units | ✅ all | 👁 available units only (`Vacant`, `Notice Given`): details, asking rent, unit photos |
+| Edit properties & units, change status, unit photos | ✅ | ❌ |
+| Renters, tenancies, rent, deposits, agreements, full ID numbers | ✅ | ❌ |
+| Viewings | ✅ book directly, approve requests | Request (Admin approves), attend, record outcome |
+| Delete (soft delete) / archive / purge | ✅ | ❌ |
+| View audit log | ✅ (read-only) | ❌ |
+| Link WhatsApp sender number | ✅ | ❌ |
 
-Agents are assigned **per unit**, with an "assign all units in this property" shortcut.
+Agents bring customers to viewings and see nothing else (CR-006). Units are not assigned to Agents.
 
 ## 6. Key business rules (agreed during planning)
 
@@ -133,10 +132,10 @@ Agents are assigned **per unit**, with an "assign all units in this property" sh
 | BR-02 | Rent reminder fires **7 days before** each due date (configurable) and stays active until that month is marked `Paid`. |
 | BR-03 | Tenancy end date = start date + duration (months) entered at agreement upload. Rent reminders stop after the end date. |
 | BR-04 | Renewal reminder fires **60 days before** end date (configurable). |
-| BR-05 | Rent reminders go to the **assigned agent(s)**; Admin receives **one daily digest**. |
+| BR-05 | Rent reminders go to **every Admin** (CR-006); each Admin also receives **one daily digest**. |
 | BR-06 | Viewing scenarios: (1) Admin brings the prospect; (2) assigned/originating Agent attends; (3) assigned Agent cannot attend and someone else (any Agent or Admin) attends instead. |
 | BR-07 | A viewing shows **both** names: assigned person in **red**, attending person in **blue**, each with a text label ("Assigned" / "Attending") for colour-blind users. |
-| BR-08 | Substitute attendee gets temporary, read-only access to that viewing's unit details, photos and prospect contact, until the viewing ends or 23:59 on the viewing day, whichever is later (CR-003). No agreements or current renter data. Both people are notified. |
+| BR-08 | ~~Substitute access window (CR-003)~~ — removed by CR-006: an Agent's viewing (and any handover) needs an Admin's approval; Agents never see agreements or renter data. |
 | BR-09 | Deposits (security, utility, booking, other) are entered manually with a note. The system performs **no** deposit calculation. |
 | BR-10 | Move-in and move-out photo sets are both **optional**. |
 | BR-11 | Retention: ended tenancies and renter data kept 7 years after tenancy end, then Admin is prompted to archive or purge. Admin may archive or purge manually at any time. |

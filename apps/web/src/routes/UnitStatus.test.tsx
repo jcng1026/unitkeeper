@@ -33,7 +33,6 @@ const unitWith = (status: string, statusOptions: string[]) => ({
   notes: null,
   status,
   statusChangedAt: "2027-03-01T00:00:00Z",
-  agents: [],
   statusOptions,
 });
 const created = {
@@ -101,7 +100,7 @@ test("TC-PROP-005.3 an Admin reserves a vacant unit with a reason; the page show
 
 test("an automatic change shows as 'Automatic'; with no manual move possible there is no form", async () => {
   fakeApi({
-    "GET /me": me("agent"),
+    "GET /me": me("admin"),
     [`GET /units/${UNIT}`]: () => ({ status: 200, json: { unit: unitWith("vacant", []) } }),
     [`GET /units/${UNIT}/status-history`]: () => ({
       status: 200,
@@ -129,7 +128,7 @@ test("an automatic change shows as 'Automatic'; with no manual move possible the
 test("someone else changed it first: the refusal shows, the unit is reloaded, the old pick is dropped", async () => {
   let reloads = 0;
   fakeApi({
-    "GET /me": me("agent"),
+    "GET /me": me("admin"),
     // The page opened on Vacant; meanwhile someone made it Reserved.
     [`GET /units/${UNIT}`]: () => ({
       status: 200,

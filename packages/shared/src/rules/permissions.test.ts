@@ -6,10 +6,9 @@ test.each([
   ["users:manage", true, false],
   ["property:manage", true, false],
   ["unit:create", true, false],
-  ["unit:assign", true, false],
   ["unit:view", true, true],
-  ["unit:edit", true, true],
-  ["unit:status", true, true],
+  ["unit:edit", true, false],
+  ["unit:status", true, false],
   ["search", true, true],
 ] as const)("%s: Admin %s, Agent %s", (action, admin, agent) => {
   expect(can("admin", action)).toBe(admin);

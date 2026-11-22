@@ -12,7 +12,7 @@ import { errorMessage } from "../lib/errors.ts";
  * reason; and the history of every change with who, when and why. The server says which moves are possible
  * (`statusOptions`), so this only offers those.
  */
-export function UnitStatusSection({ unit, canChange }: { unit: Unit; canChange: boolean }) {
+export function UnitStatusSection({ unit }: { unit: Unit }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const history = useStatusHistory(unit.id);
@@ -36,7 +36,7 @@ export function UnitStatusSection({ unit, canChange }: { unit: Unit; canChange: 
 
   return (
     <>
-      {canChange && options.length > 0 && (
+      {options.length > 0 && (
         <section className="section">
           <div className="sechead">
             <h3>{t("changeStatus")}</h3>

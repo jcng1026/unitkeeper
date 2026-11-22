@@ -91,22 +91,23 @@ describe.skipIf(!url)("US-09 unit status", () => {
     expect(await history(admin, unit.id)).toHaveLength(3);
   });
 
-  test("US-09 story: an Occupied unit gets Notice Given with the Agent's reason", async () => {
+  test("US-09 story: an Occupied unit gets Notice Given with the reason", async () => {
     const unit = await newUnit();
-    await call("PUT", `/units/${unit.id}/assignments/${tanId}`, admin);
     // No tenancies yet (US-12): put the unit where a started tenancy would have.
     await db.update(units).set({ status: "occupied" }).where(eq(units.id, unit.id));
-    expect((await call("GET", `/units/${unit.id}`, tan)).json().unit.statusOptions).toEqual(["notice_given"]);
+    expect((await call("GET", `/units/${unit.id}`, admin)).json().unit.statusOptions).toEqual([
+      "notice_given",
+    ]);
 
-    const res = await setStatus(tan, unit.id, {
+    const res = await setStatus(admin, unit.id, {
       status: "notice_given",
       reason: "Renter leaving end of May",
     });
     expect(res.statusCode).toBe(200);
-    expect((await history(tan, unit.id))[0]).toMatchObject({
+    expect((await history(admin, unit.id))[0]).toMatchObject({
       fromStatus: "occupied",
       toStatus: "notice_given",
-      changedBy: "tan",
+      changedBy: "wong",
       reason: "Renter leaving end of May",
     });
   });
@@ -160,17 +161,22 @@ describe.skipIf(!url)("US-09 unit status", () => {
     }
   });
 
-  test("TC-ACL-004.3 an Agent can't change or read the status of a unit not assigned to them", async () => {
+  test("TC-ACL-004.3 an Agent can't change or read the status, even of a unit they can see (CR-006)", async () => {
     const unit = await newUnit();
+    expect((await call("GET", `/units/${unit.id}`, tan)).statusCode).toBe(200);
     expect((await setStatus(tan, unit.id, { status: "reserved" })).statusCode).toBe(404);
     expect((await call("GET", `/units/${unit.id}/status-history`, tan)).statusCode).toBe(404);
     const [row] = await db.select({ status: units.status }).from(units).where(eq(units.id, unit.id));
     expect(row?.status).toBe("vacant");
+    // Refused by the permission matrix before the unit is even looked up: audited with the address asked for.
     const denials = await db
       .select()
       .from(auditEntries)
-      .where(and(eq(auditEntries.action, "access.denied"), eq(auditEntries.entityId, unit.id)));
-    expect(denials).toHaveLength(2);
+      .where(and(eq(auditEntries.action, "access.denied"), eq(auditEntries.userId, tanId)));
+    const urls = denials.map((d) => (d.details as { url: string }).url);
+    expect(urls).toEqual(
+      expect.arrayContaining([`/api/v1/units/${unit.id}/status`, `/api/v1/units/${unit.id}/status-history`]),
+    );
   });
 
   test("TC-PROP-009.1 filter by status and property: only matching units", async () => {
