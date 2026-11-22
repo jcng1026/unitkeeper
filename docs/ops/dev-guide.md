@@ -4,7 +4,7 @@
 |---|---|
 | Purpose | Every command needed to run UnitKeeper locally, start over with a clean database, and test it by hand and automatically |
 | Machine | The development PC (Windows 11, PowerShell 5.1), **not** the server. The server has its own [runbook](server-runbook.md) |
-| Status | Sprint 1 complete (US-01 to US-05). Sprint 2 in progress: properties and units (US-06) |
+| Status | Sprint 1 complete (US-01 to US-05). Sprint 2 in progress: properties and units (US-06), assigning agents (US-07) |
 | Keep it current | When a command changes or a new one appears, update this page in the same pull request |
 
 > **What a full-stack developer does here:** keeps one page that takes anyone from a fresh clone to a
@@ -255,8 +255,24 @@ yours, and use the same authenticator app on your phone for both.
 | 50 | *Properties* → *Edit* a property; add a city | Saved; the audit log (§7) has `property.updated` with only the changed fields |
 | 51 | Signed in as an Agent | No *Units* yet: Agents see their assigned units from US-08 |
 
-Not yet possible, by design: unassigning a deactivated Agent's units and flagging their viewings (needs
-assignments, US-07).
+### 6.9 Assigning agents (US-07, Admin)
+
+You need at least one Agent (invite one, §6.6) and a property with a few units (§6.8).
+
+| # | Do | Expect |
+|---|---|---|
+| 52 | Open a unit with nobody assigned | *Agents*: "No agent is assigned…"; the units list says *No agent* in that row |
+| 53 | Choose an Agent in *Assign an agent*, then *Assign* | Their name appears with a *Remove* button; the units list shows the name |
+| 54 | Assign a second Agent to the same unit | Both are listed (several per unit are allowed) |
+| 55 | The *Assign an agent* list | Only active and invited Agents (invited ones marked); no Admins, nobody deactivated, nobody already assigned |
+| 56 | *Properties* → *Assign all* for a property; press the button without choosing | "Choose an agent"; the page explains that units added later are not included |
+| 57 | Choose an Agent; *Assign all units* | "… is assigned to …: N units added." Every unit of that property lists them |
+| 58 | Add a new unit to that property; *Units*, filter *Agent → Needs assignment* | Only the new unit is listed: it was **not** assigned automatically |
+| 59 | *Remove* an Agent from a unit | The unit shows up under *Needs assignment* again (if nobody else is assigned) |
+| 60 | *Users and sessions*: deactivate an Agent who has units | Their units all show up under *Needs assignment*; reactivating them doesn't bring the assignments back |
+
+Not yet possible, by design: Agents seeing their own units (US-08); flagging a deactivated Agent's future
+viewings (viewings, Sprint 5).
 
 ## 7. Useful extras
 

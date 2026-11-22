@@ -1,4 +1,4 @@
-import { ChevronLeft, Pencil, Plus } from "lucide-react";
+import { ChevronLeft, Pencil, Plus, Users } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation } from "react-router";
 import { useProperties } from "../api/properties.ts";
@@ -45,6 +45,14 @@ export function Properties() {
                   {[p.address, p.postcode, p.city, p.state].filter(Boolean).join(", ")} ·{" "}
                   {t("unitsN", { count: p.unitCount ?? 0 })}
                 </span>
+              </Link>
+              <Link
+                className="btn secondary small"
+                to={`/properties/${p.id}/assign`}
+                aria-label={t("assignAllTitle", { p: p.name })}
+              >
+                <Users size={14} strokeWidth={1.5} aria-hidden="true" />
+                {t("assignAllShort")}
               </Link>
               <Link
                 className="btn secondary small"

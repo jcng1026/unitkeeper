@@ -5,15 +5,17 @@ import {
   integer,
   pgEnum,
   pgTable,
+  primaryKey,
   smallint,
   text,
   timestamp,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import { users } from "./users.ts";
 
 // Mirrors docs/03-design/schema.sql (properties, units). The unit cover photo (cover_file_id) arrives with file
-// storage in Sprint 3; agent assignments with US-07.
+// storage in Sprint 3.
 
 const tsz = (name: string) => timestamp(name, { withTimezone: true });
 
@@ -84,4 +86,25 @@ export const units = pgTable(
       .where(sql`${t.deletedAt} IS NULL`),
     index("units_property_idx").on(t.propertyId),
   ],
+);
+
+/**
+ * FR-PROP-006: which Agents look after which units. Several Agents per unit are allowed (decision A8). This table
+ * is what limits an Agent to their own units (FR-ACL-002, US-08).
+ */
+export const unitAssignments = pgTable(
+  "unit_assignments",
+  {
+    unitId: uuid("unit_id")
+      .notNull()
+      .references(() => units.id),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id),
+    assignedBy: uuid("assigned_by")
+      .notNull()
+      .references(() => users.id),
+    assignedAt: tsz("assigned_at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.unitId, t.userId] }), index("unit_assignments_user").on(t.userId)],
 );

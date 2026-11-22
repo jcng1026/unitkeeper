@@ -11,6 +11,7 @@ import {
   updateProperty,
   updateUnit,
 } from "./service.ts";
+import { assignAgent, assignAllUnits, unassignAgent } from "./assignments.ts";
 
 interface RouteDeps extends PropertyDeps {
   requireAdmin: preHandlerAsyncHookHandler;
@@ -19,7 +20,16 @@ interface RouteDeps extends PropertyDeps {
 const UnitFilters = z.strictObject({
   propertyId: z.uuid().optional(),
   status: z.enum(UNIT_STATUSES).optional(),
+  agentId: z.uuid().optional(),
+  // Query strings are text: only the exact word "true" switches the filter on.
+  needsAssignment: z
+    .enum(["true", "false"])
+    .transform((v) => v === "true")
+    .optional(),
 });
+
+const UnitAgentParams = z.strictObject({ id: z.uuid(), userId: z.uuid() });
+const AssignAllBody = z.strictObject({ agentId: z.uuid() });
 
 /**
  * US-06 Set up properties and units. Admin only for now; US-08 opens the read side to Agents, limited to their
@@ -63,5 +73,24 @@ export function propertyRoutes(app: FastifyInstance, deps: RouteDeps) {
     const { id } = IdParams.parse(request.params);
     const input = UnitUpdate.parse(request.body);
     return { unit: await updateUnit(deps, actor(request), id, input, request) };
+  });
+
+  // US-07 Assign agents (FR-PROP-006). PUT and DELETE are safe to repeat: assigning twice is still one assignment.
+  app.put("/api/v1/units/:id/assignments/:userId", admin, async (request) => {
+    const { id, userId } = UnitAgentParams.parse(request.params);
+    await assignAgent(deps, actor(request), id, userId, request);
+    return { unit: await getUnit(deps, id) };
+  });
+
+  app.delete("/api/v1/units/:id/assignments/:userId", admin, async (request) => {
+    const { id, userId } = UnitAgentParams.parse(request.params);
+    await unassignAgent(deps, actor(request), id, userId, request);
+    return { unit: await getUnit(deps, id) };
+  });
+
+  app.post("/api/v1/properties/:id/assign-all", admin, async (request) => {
+    const { id } = IdParams.parse(request.params);
+    const { agentId } = AssignAllBody.parse(request.body);
+    return await assignAllUnits(deps, actor(request), id, agentId, request);
   });
 }

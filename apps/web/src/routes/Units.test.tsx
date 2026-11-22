@@ -48,6 +48,7 @@ const unit = {
   notes: null,
   status: "vacant",
   statusChangedAt: "2027-03-01T00:00:00Z",
+  agents: [] as { id: string; displayName: string }[],
 };
 const type = (label: string | RegExp, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
@@ -145,7 +146,7 @@ test("the units list filters by status, and the choice is kept in the address", 
     "GET /units?status=occupied": () => ({ status: 200, json: { units: [] } }),
   });
   renderAt("/units");
-  expect(await screen.findByText("Residensi Aman · 3 bed · 2 bath · 1,100 sq ft")).toBeTruthy();
+  expect(await screen.findByText("No agent")).toBeTruthy();
 
   fireEvent.change(screen.getByLabelText("Status"), { target: { value: "occupied" } });
   expect(await screen.findByText("No units match these filters.")).toBeTruthy();

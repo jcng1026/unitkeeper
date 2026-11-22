@@ -862,6 +862,22 @@ a.btn {
   text-decoration: none;
 }
 
+/* agents on a unit (US-07) */
+.warn-text-inline {
+  color: var(--warn);
+}
+.row.warn-text,
+.row.help {
+  margin: 0;
+}
+.assign-row .field {
+  flex: 1;
+  min-width: 0;
+}
+.assign-row .field select {
+  height: 36px;
+}
+
 /* role: two large choices with what each can do */
 .choices {
   display: flex;

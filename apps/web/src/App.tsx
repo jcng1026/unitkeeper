@@ -11,6 +11,7 @@ import { Login } from "./routes/Login.tsx";
 import { LoginCode } from "./routes/LoginCode.tsx";
 import { More } from "./routes/More.tsx";
 import { ForgotPassword, ResetPassword } from "./routes/PasswordReset.tsx";
+import { AssignAll } from "./routes/AssignAll.tsx";
 import { Properties } from "./routes/Properties.tsx";
 import { PropertyForm } from "./routes/PropertyForm.tsx";
 import { Reenrol } from "./routes/Reenrol.tsx";
@@ -78,6 +79,7 @@ export function AppRoutes() {
           <Route path="properties" element={<Properties />} />
           <Route path="properties/new" element={<PropertyForm />} />
           <Route path="properties/:id/edit" element={<PropertyForm />} />
+          <Route path="properties/:id/assign" element={<AssignAll />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

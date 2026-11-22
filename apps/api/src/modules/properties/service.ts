@@ -1,10 +1,10 @@
 import type { FastifyRequest } from "fastify";
 import type { PropertyInput, UnitCreate, UnitStatus, UnitUpdate } from "@unitkeeper/shared";
-import { and, asc, count, eq, isNull } from "drizzle-orm";
+import { and, asc, count, eq, exists, inArray, isNull, not, sql } from "drizzle-orm";
 import { changedFields, isUniqueViolation } from "../../audit/diff.ts";
 import { audit } from "../../audit/write.ts";
 import type { Db } from "../../db/client.ts";
-import { properties, units } from "../../db/schema/index.ts";
+import { properties, unitAssignments, units, users } from "../../db/schema/index.ts";
 import type { Clock } from "../../lib/clock.ts";
 import { AppError, notFound } from "../../lib/errors.ts";
 import { newId } from "../../lib/security.ts";
@@ -133,22 +133,60 @@ const naturally = new Intl.Collator("en", { numeric: true, sensitivity: "base" }
  * FR-PROP-009 (first part): units, optionally of one property and/or in one status, by property name and then
  * unit number in natural order. Sorted here, not in SQL: a portfolio is hundreds of units, not millions.
  */
-export async function listUnits(
-  deps: PropertyDeps,
-  filters: { propertyId?: string; status?: UnitStatus } = {},
-) {
+export interface UnitFilters {
+  propertyId?: string;
+  status?: UnitStatus;
+  /** FR-PROP-009: units this Agent is assigned to. */
+  agentId?: string;
+  /** FR-PROP-007: units nobody is assigned to. */
+  needsAssignment?: boolean;
+}
+
+/** "Is anyone (or this Agent) assigned to the unit?" as SQL, for the filters. */
+const assigned = (agentId?: string) =>
+  // The brackets are needed: Drizzle's exists() doesn't add them around raw SQL ("exists select 1" is invalid).
+  exists(
+    sql`(select 1 from ${unitAssignments} where ${unitAssignments.unitId} = ${units.id}${
+      agentId ? sql` and ${unitAssignments.userId} = ${agentId}` : sql``
+    })`,
+  );
+
+/** Each unit's assigned Agents (id and name), fetched in one query for the whole list. */
+async function agentsFor(db: Db, unitIds: string[]) {
+  const byUnit = new Map<string, { id: string; displayName: string }[]>();
+  if (unitIds.length === 0) return byUnit;
+  const rows = await db
+    .select({ unitId: unitAssignments.unitId, id: users.id, displayName: users.displayName })
+    .from(unitAssignments)
+    .innerJoin(users, eq(users.id, unitAssignments.userId))
+    .where(inArray(unitAssignments.unitId, unitIds));
+  for (const r of rows.sort((a, b) => naturally.compare(a.displayName, b.displayName))) {
+    byUnit.set(r.unitId, [...(byUnit.get(r.unitId) ?? []), { id: r.id, displayName: r.displayName }]);
+  }
+  return byUnit;
+}
+
+export async function listUnits(deps: PropertyDeps, filters: UnitFilters = {}) {
   const conditions = [isNull(units.deletedAt), isNull(properties.deletedAt)];
   if (filters.propertyId) conditions.push(eq(units.propertyId, filters.propertyId));
   if (filters.status) conditions.push(eq(units.status, filters.status));
+  if (filters.agentId) conditions.push(assigned(filters.agentId));
+  if (filters.needsAssignment) conditions.push(not(assigned()));
   const rows = await deps.db
     .select(unitColumns)
     .from(units)
     .innerJoin(properties, eq(properties.id, units.propertyId))
     .where(and(...conditions));
-  return rows.sort(
-    (a, b) =>
-      naturally.compare(a.propertyName, b.propertyName) || naturally.compare(a.unitNumber, b.unitNumber),
+  const agents = await agentsFor(
+    deps.db,
+    rows.map((r) => r.id),
   );
+  return rows
+    .map((r) => ({ ...r, agents: agents.get(r.id) ?? [] }))
+    .sort(
+      (a, b) =>
+        naturally.compare(a.propertyName, b.propertyName) || naturally.compare(a.unitNumber, b.unitNumber),
+    );
 }
 
 export async function getUnit(deps: PropertyDeps, id: string) {
@@ -158,7 +196,8 @@ export async function getUnit(deps: PropertyDeps, id: string) {
     .innerJoin(properties, eq(properties.id, units.propertyId))
     .where(and(eq(units.id, id), isNull(units.deletedAt), isNull(properties.deletedAt)));
   if (!row) throw notFound();
-  return row;
+  const agents = await agentsFor(deps.db, [id]);
+  return { ...row, agents: agents.get(id) ?? [] };
 }
 
 /** FR-PROP-002/003: a new unit always starts as Vacant (the database default). */

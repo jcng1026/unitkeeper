@@ -30,10 +30,12 @@ export interface SessionRow {
 export const usersKey = ["users"] as const;
 export const sessionsKey = (userId: string) => ["users", userId, "sessions"] as const;
 
-export function useUsers() {
+/** `enabled` false skips the request (the list is Admin-only; an Agent would only get a 404). */
+export function useUsers(enabled = true) {
   return useQuery({
     queryKey: usersKey,
     queryFn: async () => (await api<{ users: UserRow[] }>("GET", "/users")).users,
+    enabled,
   });
 }
 

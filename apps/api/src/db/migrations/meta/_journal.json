@@ -50,6 +50,13 @@
       "when": 1795331577237,
       "tag": "0006_properties_and_units",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1795332268250,
+      "tag": "0007_unit_assignments",
+      "breakpoints": true
     }
   ]
 }
