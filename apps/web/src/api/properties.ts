@@ -27,11 +27,16 @@ export interface Unit {
   notes: string | null;
   status: UnitStatus;
   statusChangedAt: string;
+  /** FR-PROP-006: the Agents looking after this unit (several are allowed). */
+  agents: { id: string; displayName: string }[];
 }
 
 export interface UnitFilters {
   propertyId?: string;
   status?: UnitStatus;
+  agentId?: string;
+  /** FR-PROP-007: only units nobody is assigned to. */
+  needsAssignment?: boolean;
 }
 
 /** Everything about properties and units lives under ["portfolio"]: one invalidation refreshes it all. */
@@ -46,7 +51,9 @@ export function useProperties() {
 
 export function useUnits(filters: UnitFilters = {}) {
   const query = new URLSearchParams(
-    Object.entries(filters).filter((e): e is [string, string] => Boolean(e[1])),
+    Object.entries(filters)
+      .filter(([, v]) => Boolean(v))
+      .map(([k, v]) => [k, String(v)]),
   ).toString();
   return useQuery({
     queryKey: [...portfolioKey, "units", filters],
@@ -69,4 +76,10 @@ export const portfolioApi = {
     api<{ property: Property }>("PATCH", `/properties/${id}`, input),
   createUnit: (input: UnitCreate) => api<{ unit: Unit }>("POST", "/units", input),
   updateUnit: (id: string, input: UnitUpdate) => api<{ unit: Unit }>("PATCH", `/units/${id}`, input),
+  assign: (unitId: string, agentId: string) =>
+    api<{ unit: Unit }>("PUT", `/units/${unitId}/assignments/${agentId}`),
+  unassign: (unitId: string, agentId: string) =>
+    api<{ unit: Unit }>("DELETE", `/units/${unitId}/assignments/${agentId}`),
+  assignAll: (propertyId: string, agentId: string) =>
+    api<{ unitsAssigned: number }>("POST", `/properties/${propertyId}/assign-all`, { agentId }),
 };

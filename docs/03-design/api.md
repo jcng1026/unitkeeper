@@ -55,7 +55,7 @@ endpoints to fix the conventions and teach the format.
 | 401 | Not logged in / session expired | `UNAUTHENTICATED`, `SESSION_EXPIRED` |
 | 403 | Logged in but CSRF missing, 2FA not enrolled, account locked | `CSRF_INVALID`, `TOTP_REQUIRED`, `ACCOUNT_LOCKED` |
 | 404 | Not found **or not allowed** (never reveal existence — FR-ACL-004) | `NOT_FOUND` |
-| 409 | Business rule conflict | `TENANCY_OVERLAP`, `UNIT_UNAVAILABLE`, `AMENDMENT_HAS_PAYMENTS`, `LAST_ADMIN`, `USER_NOT_ACTIVE`, `PROPERTY_EXISTS`, `UNIT_NUMBER_TAKEN` |
+| 409 | Business rule conflict | `TENANCY_OVERLAP`, `UNIT_UNAVAILABLE`, `AMENDMENT_HAS_PAYMENTS`, `LAST_ADMIN`, `USER_NOT_ACTIVE`, `PROPERTY_EXISTS`, `UNIT_NUMBER_TAKEN`, `NOT_AN_AGENT` |
 | 413 | File too large | `FILE_TOO_LARGE` |
 | 415 | File type not allowed (magic bytes) | `FILE_TYPE_REJECTED` |
 | 422 | Valid but needs confirmation | `PAYMENT_EXCEEDS_REMAINING` (resend with `"confirm": true`) |
@@ -103,14 +103,14 @@ Roles: **A** = Admin · **G** = Agent on assigned units · **S** = substitute (t
 |---|---|---|---|---|
 | GET | `/properties` | A, G (only properties containing their units) | List | FR-PROP-001 |
 | POST / PATCH | `/properties`, `/properties/{id}` | A | Create / edit | FR-PROP-001 |
-| POST | `/properties/{id}/assign-all` | A | Assign an agent to all current units | FR-PROP-006 |
+| POST | `/properties/{id}/assign-all` | A | `{agentId}` → `{unitsAssigned}`: assign an agent to all **current** units (later units are not included) | FR-PROP-006 |
 | GET | `/units` | A, G | List with filters `propertyId`, `status`, `agentId`, `needsAssignment` | FR-PROP-007/009 |
 | POST | `/units` | A | Create | FR-PROP-002 |
 | GET | `/units/{id}` | A, G, S (limited fields) | Unit page bundle: details, status, current tenancy summary, agreement link, photo sets, this month's rent, upcoming viewings | FR-PROP-008 |
 | PATCH | `/units/{id}` | A, G | Edit details | FR-PROP-002 |
 | POST | `/units/{id}/status` | A, G | Manual status change + reason | FR-PROP-005 |
 | GET | `/units/{id}/status-history` | A, G | Status history | FR-PROP-005 |
-| PUT / DELETE | `/units/{id}/assignments/{userId}` | A | Assign / unassign agent | FR-PROP-006 |
+| PUT / DELETE | `/units/{id}/assignments/{userId}` | A | Assign / unassign an agent (safe to repeat); only active or invited agents (`NOT_AN_AGENT` otherwise). Deactivating an agent removes all their assignments (FR-AUTH-011) | FR-PROP-006 |
 
 ### 2.4 Renters
 

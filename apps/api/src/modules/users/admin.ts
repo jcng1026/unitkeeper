@@ -6,6 +6,7 @@ import type { Db } from "../../db/client.ts";
 import { recoveryCodes, sessions, trustedDevices, users } from "../../db/schema/index.ts";
 import type { Clock } from "../../lib/clock.ts";
 import { AppError, notFound } from "../../lib/errors.ts";
+import { removeAllAssignments } from "../properties/assignments.ts";
 
 /** A transaction: the guards and the changes they protect must happen together. */
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -138,14 +139,15 @@ export async function deactivateUser(
       .where(eq(users.id, userId))
       .returning();
     const sessionsEnded = await signOutEverywhere(tx, userId, now);
-    // FR-AUTH-011 (unassign the Agent's units, flag their future viewings) is added here together with unit
-    // assignments in US-07: those tables don't exist yet.
+    // FR-AUTH-011: their units lose this Agent and show up under "Needs assignment". Reactivating doesn't bring
+    // the assignments back: by then the units may have a new Agent. (Flagging their future viewings: Sprint 5.)
+    const unitsUnassigned = await removeAllAssignments(tx, userId);
     await audit(tx, {
       action: "user.deactivated",
       userId: actorId,
       entityType: "user",
       entityId: userId,
-      details: { previousStatus: user.status, sessionsEnded },
+      details: { previousStatus: user.status, sessionsEnded, unitsUnassigned },
       request,
     });
     return updated ?? user;

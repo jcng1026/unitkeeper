@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useOutletContext, useSearchParams } from "react-router";
 import type { Me } from "../api/auth.ts";
 import { type Unit, useProperties, useUnits } from "../api/properties.ts";
+import { useUsers } from "../api/users.ts";
 import { FormError } from "../components/AuthShell.tsx";
 import { UnitStatusLabel } from "../components/UnitStatus.tsx";
 import { errorMessage } from "../lib/errors.ts";
@@ -29,11 +30,19 @@ export function Units() {
   const [params, setParams] = useSearchParams();
   const propertyId = params.get("propertyId") ?? "";
   const status = (params.get("status") ?? "") as UnitStatus | "";
-  const properties = useProperties();
-  const units = useUnits({ propertyId: propertyId || undefined, status: status || undefined });
-  const facts = useUnitFacts();
+  // "agent" is an Agent's id, or "none" for FR-PROP-007's "Needs assignment".
+  const agent = params.get("agent") ?? "";
   const isAdmin = me.role === "admin";
-  const filtered = Boolean(propertyId || status);
+  const properties = useProperties();
+  const users = useUsers(isAdmin);
+  const agents = (users.data ?? []).filter((u) => u.role === "agent" && u.status !== "deactivated");
+  const units = useUnits({
+    propertyId: propertyId || undefined,
+    status: status || undefined,
+    agentId: agent && agent !== "none" ? agent : undefined,
+    needsAssignment: agent === "none" || undefined,
+  });
+  const filtered = Boolean(propertyId || status || agent);
 
   const setFilter = (key: string, value: string) => {
     const next = new URLSearchParams(params);
@@ -88,6 +97,20 @@ export function Units() {
               ))}
             </select>
           </label>
+          {isAdmin && (
+            <label className="field">
+              <span className="sr-only">{t("agentFilter")}</span>
+              <select value={agent} onChange={(e) => setFilter("agent", e.target.value)}>
+                <option value="">{t("allAgents")}</option>
+                <option value="none">{t("needsAssignment")}</option>
+                {agents.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.displayName}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </div>
       )}
 
@@ -125,7 +148,14 @@ export function Units() {
             <Link key={u.id} to={`/units/${u.id}`} className="row link">
               <span className="grow">
                 <span className="l1 mono">{u.unitNumber}</span>
-                <span className="l2">{[u.propertyName, ...facts(u)].join(" · ")}</span>
+                <span className="l2">
+                  {u.propertyName} ·{" "}
+                  {u.agents.length > 0 ? (
+                    u.agents.map((a) => a.displayName).join(", ")
+                  ) : (
+                    <span className="warn-text-inline">{t("noAgent")}</span>
+                  )}
+                </span>
               </span>
               <span className="end">
                 <UnitStatusLabel status={u.status} />
