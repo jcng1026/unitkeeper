@@ -4,7 +4,7 @@
 |---|---|
 | Purpose | Every command needed to run UnitKeeper locally, start over with a clean database, and test it by hand and automatically |
 | Machine | The development PC (Windows 11, PowerShell 5.1), **not** the server. The server has its own [runbook](server-runbook.md) |
-| Status | Current for Sprint 1: invitation, 2FA setup, sign-in, password reset, managing users and sessions, language preference (US-01 to US-05) |
+| Status | Sprint 1 complete (US-01 to US-05). Sprint 2 in progress: properties and units (US-06) |
 | Keep it current | When a command changes or a new one appears, update this page in the same pull request |
 
 > **What a full-stack developer does here:** keeps one page that takes anyone from a fresh clone to a
@@ -240,8 +240,23 @@ yours, and use the same authenticator app on your phone for both.
 | 40 | Sign out, *Forgot password* with your email | The email in Mailpit is in the language you chose |
 | 41 | On the sign-in page, press EN or 中文 before signing in | Only that screen changes; after signing in, your saved language applies |
 
+### 6.8 Properties and units (US-06, Admin)
+
+| # | Do | Expect |
+|---|---|---|
+| 42 | As Admin, open *Units* (sidebar, or the phone's tab bar) with no properties yet | "Add a property first, then add its units", with an *Add property* button |
+| 43 | *Add property*: press *Save* with everything empty; then a 4-digit postcode | "Enter the property name", "Enter the address"; then "A postcode has 5 digits" |
+| 44 | Fill in name, address, a 5-digit postcode and a state; *Save* | "… added. Add its units next.", and the *Add unit* form with that property chosen |
+| 45 | Add a unit with only a unit number | Its page shows the number, the property and *Vacant*; empty details show "—" |
+| 46 | Add the same unit number again in that property, in lower case | "This property already has a unit with this number." The same number in **another** property is fine |
+| 47 | Asking rent `1,800.50`, bedrooms `three` | "Enter a whole number"; with `3` it saves and the page shows `RM 1,800.50` |
+| 48 | Add units `B-12-1`, `B-2-1`, `A-10`, `A-9`; open *Units* | Listed A-9, A-10, B-2-1, B-12-1 (numbers in number order) |
+| 49 | Filter by property, then by *Occupied*; reload the page | The list narrows; after reloading the filters are still set; *Clear filters* resets |
+| 50 | *Properties* → *Edit* a property; add a city | Saved; the audit log (§7) has `property.updated` with only the changed fields |
+| 51 | Signed in as an Agent | No *Units* yet: Agents see their assigned units from US-08 |
+
 Not yet possible, by design: unassigning a deactivated Agent's units and flagging their viewings (needs
-units, US-07).
+assignments, US-07).
 
 ## 7. Useful extras
 

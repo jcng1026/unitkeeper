@@ -43,6 +43,13 @@
       "when": 1795269457190,
       "tag": "0005_password_resets_and_trusted_devices",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795331577237,
+      "tag": "0006_properties_and_units",
+      "breakpoints": true
     }
   ]
 }

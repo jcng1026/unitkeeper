@@ -11,7 +11,12 @@ import { Login } from "./routes/Login.tsx";
 import { LoginCode } from "./routes/LoginCode.tsx";
 import { More } from "./routes/More.tsx";
 import { ForgotPassword, ResetPassword } from "./routes/PasswordReset.tsx";
+import { Properties } from "./routes/Properties.tsx";
+import { PropertyForm } from "./routes/PropertyForm.tsx";
 import { Reenrol } from "./routes/Reenrol.tsx";
+import { UnitForm } from "./routes/UnitForm.tsx";
+import { UnitPage } from "./routes/UnitPage.tsx";
+import { Units } from "./routes/Units.tsx";
 import { UserDetail } from "./routes/UserDetail.tsx";
 import { Users } from "./routes/Users.tsx";
 
@@ -65,6 +70,14 @@ export function AppRoutes() {
         <Route element={<AdminOnly />}>
           <Route path="users" element={<Users />} />
           <Route path="users/:id" element={<UserDetail />} />
+          {/* US-06. Agents get the units list and unit page with US-08 (their assigned units only). */}
+          <Route path="units" element={<Units />} />
+          <Route path="units/new" element={<UnitForm />} />
+          <Route path="units/:id" element={<UnitPage />} />
+          <Route path="units/:id/edit" element={<UnitForm />} />
+          <Route path="properties" element={<Properties />} />
+          <Route path="properties/new" element={<PropertyForm />} />
+          <Route path="properties/:id/edit" element={<PropertyForm />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

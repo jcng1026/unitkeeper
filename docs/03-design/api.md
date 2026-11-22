@@ -55,7 +55,7 @@ endpoints to fix the conventions and teach the format.
 | 401 | Not logged in / session expired | `UNAUTHENTICATED`, `SESSION_EXPIRED` |
 | 403 | Logged in but CSRF missing, 2FA not enrolled, account locked | `CSRF_INVALID`, `TOTP_REQUIRED`, `ACCOUNT_LOCKED` |
 | 404 | Not found **or not allowed** (never reveal existence — FR-ACL-004) | `NOT_FOUND` |
-| 409 | Business rule conflict | `TENANCY_OVERLAP`, `UNIT_UNAVAILABLE`, `AMENDMENT_HAS_PAYMENTS`, `LAST_ADMIN`, `USER_NOT_ACTIVE` |
+| 409 | Business rule conflict | `TENANCY_OVERLAP`, `UNIT_UNAVAILABLE`, `AMENDMENT_HAS_PAYMENTS`, `LAST_ADMIN`, `USER_NOT_ACTIVE`, `PROPERTY_EXISTS`, `UNIT_NUMBER_TAKEN` |
 | 413 | File too large | `FILE_TOO_LARGE` |
 | 415 | File type not allowed (magic bytes) | `FILE_TYPE_REJECTED` |
 | 422 | Valid but needs confirmation | `PAYMENT_EXCEEDS_REMAINING` (resend with `"confirm": true`) |

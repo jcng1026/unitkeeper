@@ -10,6 +10,7 @@ import { type Clock, systemClock } from "./lib/clock.ts";
 import { AppError } from "./lib/errors.ts";
 import { type Mailer, memoryMailer } from "./mail/mailer.ts";
 import { type RateLimit, authRoutes } from "./modules/auth/routes.ts";
+import { propertyRoutes } from "./modules/properties/routes.ts";
 import { userRoutes } from "./modules/users/routes.ts";
 
 export interface AppOptions {
@@ -130,6 +131,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
         requireUser,
         rateLimit: options.authRateLimit ?? { max: 10, timeWindow: 60_000 },
       });
+      propertyRoutes(api, { db, clock, requireAdmin });
     });
   }
 

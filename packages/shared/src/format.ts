@@ -35,3 +35,17 @@ export function formatDateTime(instant: string | Date): string {
   );
   return `${parts.day}/${parts.month}/${parts.year} ${parts.hour}:${parts.minute}`;
 }
+
+/**
+ * What someone types as an amount → sen, or null if it isn't a valid amount: "1,800" → 180000,
+ * "RM 1,800.50" → 180050, "1800.5" → 180050. More than 2 decimals, negatives and letters are refused.
+ */
+export function parseRM(text: string): number | null {
+  const cleaned = text
+    .trim()
+    .replace(/^RM\s*/i, "")
+    .replace(/,/g, "");
+  if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return null;
+  const [ringgit = "0", cents = ""] = cleaned.split(".");
+  return Number(ringgit) * 100 + Number(cents.padEnd(2, "0"));
+}
