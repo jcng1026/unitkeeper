@@ -1,8 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Building2, House, LogOut, Menu, ShieldCheck } from "lucide-react";
+import { can } from "@unitkeeper/shared";
+import { Building2, House, LogOut, Menu, Search, ShieldCheck } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { NavLink, useLocation, useNavigate } from "react-router";
+import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import { type Me, authApi, meKey } from "../api/auth.ts";
 import { setCsrfToken } from "../api/client.ts";
 import { LanguageSwitch, useSaveLanguage } from "./LanguageSwitch.tsx";
@@ -46,9 +47,11 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
           ? t(pathname.startsWith("/properties") ? "properties" : "units")
           : pathname === "/more"
             ? t("more")
-            : null;
-  // Units (and the property pages reached from it) — Admins only until US-08 shows Agents their own units.
-  const showUnits = me.role === "admin";
+            : pathname === "/search"
+              ? t("search")
+              : null;
+  // US-08: everyone has Units; an Agent's list holds only their assigned units (the API decides).
+  const showUnits = can(me.role, "unit:view");
 
   return (
     <div className="app">
@@ -67,6 +70,10 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
             {t("units")}
           </NavLink>
         )}
+        <NavLink to="/search" className={navClass}>
+          <Search size={18} strokeWidth={1.5} aria-hidden="true" />
+          {t("search")}
+        </NavLink>
         {me.role === "admin" && (
           <>
             <span className="navlabel">{t("adminOnly")}</span>
@@ -98,6 +105,12 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
               </>
             )}
           </div>
+          {/* On a phone, search sits in the app bar (prototype); on a desktop it is in the sidebar. */}
+          {pathname !== "/search" && (
+            <Link to="/search" className="iconbtn" aria-label={t("search")}>
+              <Search size={20} strokeWidth={1.5} aria-hidden="true" />
+            </Link>
+          )}
         </header>
         <main className="content">{children}</main>
         <nav className="tabbar" aria-label={t("mainNav")}>

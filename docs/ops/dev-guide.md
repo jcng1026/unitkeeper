@@ -4,7 +4,7 @@
 |---|---|
 | Purpose | Every command needed to run UnitKeeper locally, start over with a clean database, and test it by hand and automatically |
 | Machine | The development PC (Windows 11, PowerShell 5.1), **not** the server. The server has its own [runbook](server-runbook.md) |
-| Status | Sprint 1 complete (US-01 to US-05). Sprint 2 in progress: properties and units (US-06), assigning agents (US-07) |
+| Status | Sprint 1 complete (US-01 to US-05). Sprint 2 in progress: properties and units (US-06), assigning agents (US-07), Agents see only their units, search (US-08) |
 | Keep it current | When a command changes or a new one appears, update this page in the same pull request |
 
 > **What a full-stack developer does here:** keeps one page that takes anyone from a fresh clone to a
@@ -271,8 +271,24 @@ You need at least one Agent (invite one, §6.6) and a property with a few units 
 | 59 | *Remove* an Agent from a unit | The unit shows up under *Needs assignment* again (if nobody else is assigned) |
 | 60 | *Users and sessions*: deactivate an Agent who has units | Their units all show up under *Needs assignment*; reactivating them doesn't bring the assignments back |
 
-Not yet possible, by design: Agents seeing their own units (US-08); flagging a deactivated Agent's future
-viewings (viewings, Sprint 5).
+### 6.10 An Agent sees only their units; search (US-08)
+
+As Admin, assign an Agent to **one** unit of a property that has at least two units (§6.9). Then sign in as
+that Agent in a private window.
+
+| # | Do | Expect |
+|---|---|---|
+| 61 | As the Agent, open *Units* | Only their assigned unit; no *Add unit*, *Properties* or *Agent* filter |
+| 62 | Open their unit | The page, with *Edit unit*; the *Agents* section lists names but has no *Assign* or *Remove* |
+| 63 | *Edit unit*: change the bedrooms; *Save* | Saved (Agents may edit details of their own units) |
+| 64 | As Admin, copy the address of a unit the Agent is **not** assigned to; paste it in the Agent's window | "This unit does not exist or is no longer assigned to you." The audit log (§7) has `access.denied` for that unit |
+| 65 | As the Agent, *Search* (sidebar, or the magnifier on a phone): type part of the other unit's number | "Nothing matches …"; their own unit's number does find it |
+| 66 | As Admin, search the same text; then a property name in a different case, and a Chinese property name | Admin finds both units; case doesn't matter; Chinese matches |
+| 67 | As Admin, remove the Agent from their unit; in the Agent's window, click anything on that unit's page | Next request: "not found". Their *Units* list is empty |
+| 68 | As the Agent, type `/units/new` or `/properties` in the address bar | Sent to Home: those are Admin pages (and the API refuses them anyway) |
+
+Not yet possible, by design: flagging a deactivated Agent's future viewings (viewings, Sprint 5); renters in search
+(US-11).
 
 ## 7. Useful extras
 

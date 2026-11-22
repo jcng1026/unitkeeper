@@ -1,0 +1,85 @@
+import { ChevronRight, Search as SearchIcon } from "lucide-react";
+import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Link, useSearchParams } from "react-router";
+import { useSearch } from "../api/properties.ts";
+import { FormError } from "../components/AuthShell.tsx";
+import { UnitStatusLabel } from "../components/UnitStatus.tsx";
+import { errorMessage } from "../lib/errors.ts";
+
+/** Wait until typing pauses (300 ms) before asking the server, instead of one request per key press. */
+function useDebounced(value: string, ms = 300) {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(value), ms);
+    return () => clearTimeout(timer);
+  }, [value, ms]);
+  return settled;
+}
+
+/**
+ * FR-SRCH-001/002, units part: one box for unit numbers and property names (renters and prospects join with their
+ * stories). The text is kept in the address (?q=), so Back returns to the same results. Agents only ever get their
+ * own units back: the server applies the same scope as everywhere else.
+ */
+export function SearchPage() {
+  const { t } = useTranslation();
+  const [params, setParams] = useSearchParams();
+  const [text, setText] = useState(params.get("q") ?? "");
+  const query = useDebounced(text);
+  const results = useSearch(query);
+
+  useEffect(() => {
+    setParams(query.trim() ? { q: query.trim() } : {}, { replace: true });
+  }, [query, setParams]);
+
+  return (
+    <>
+      <div className="pagehead">
+        <h2 className="title-in-bar">{t("search")}</h2>
+      </div>
+      <label className="field search-field">
+        <span className="sr-only">{t("search")}</span>
+        <SearchIcon size={18} strokeWidth={1.5} aria-hidden="true" />
+        <input
+          type="search"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder={t("searchPlaceholder")}
+          // The page exists to search: put the cursor in the box straight away.
+          autoFocus
+          enterKeyHint="search"
+        />
+      </label>
+
+      {!query.trim() && <p className="help">{t("searchHint")}</p>}
+      {results.isError && <FormError>{errorMessage(t, results.error)}</FormError>}
+      {query.trim() && results.data?.length === 0 && (
+        <div className="card empty-state">
+          <p>{t("searchNone", { q: query.trim() })}</p>
+        </div>
+      )}
+      {query.trim() && results.data && results.data.length > 0 && (
+        <section className="section">
+          <div className="sechead">
+            <h3>{t("units")}</h3>
+          </div>
+          <div className="card list">
+            {results.data.map((u) => (
+              <Link key={u.id} to={`/units/${u.id}`} className="row link">
+                <span className="grow">
+                  <span className="l1 mono">{u.unitNumber}</span>
+                  <span className="l2">{u.propertyName}</span>
+                </span>
+                <span className="end">
+                  <UnitStatusLabel status={u.status} />
+                </span>
+                <ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" className="chev" />
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+    </>
+  );
+}

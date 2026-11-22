@@ -169,7 +169,7 @@ Roles: **A** = Admin · **G** = Agent on assigned units · **S** = substitute (t
 
 | Method | Path | Who | Purpose | Requirements |
 |---|---|---|---|---|
-| GET | `/search?q=` | A, G (scoped) | Grouped results: units, renters, prospects | FR-SRCH-001/002 |
+| GET | `/search?q=` | A, G (scoped) | Grouped results: units (now: unit number or property name, case-insensitive, Chinese as typed, max 20); renters and prospects join with their stories | FR-SRCH-001/002 |
 | GET | `/dashboard` | A, G | Role-specific dashboard bundle | FR-DASH-001/002 |
 | GET | `/notifications?unread=true` | Any | In-app list | FR-NOT-014 |
 | POST | `/notifications/{id}/read` · `/notifications/read-all` | Any | Mark read | FR-NOT-014 |

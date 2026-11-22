@@ -15,7 +15,8 @@ export function UnitForm() {
   const id = useParams().id;
   const unit = useUnit(id ?? "");
   if (id && unit.isPending) return <p className="help">{t("loading")}</p>;
-  if (id && !unit.data) {
+  // isError too: after an Admin removes the assignment, the cached unit is still there but the refetch says 404.
+  if (id && (unit.isError || !unit.data)) {
     return (
       <div className="card empty-state">
         <p>{t("notFoundUnit")}</p>

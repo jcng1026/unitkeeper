@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { formatRM } from "@unitkeeper/shared";
+import { can, formatRM } from "@unitkeeper/shared";
 import { ChevronLeft, Pencil, UserMinus, UserPlus } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -65,7 +65,7 @@ export function UnitPage() {
         <UnitStatusLabel status={u.status} />
       </div>
 
-      <UnitAgents unit={u} canManage={me.role === "admin"} />
+      <UnitAgents unit={u} canManage={can(me.role, "unit:assign")} />
 
       <section className="section">
         <div className="sechead">
@@ -81,7 +81,7 @@ export function UnitPage() {
             ))}
           </dl>
           {u.notes && <p className="notes">{u.notes}</p>}
-          {me.role === "admin" && (
+          {can(me.role, "unit:edit") && (
             <div className="btns">
               <Link className="btn secondary" to={`/units/${u.id}/edit`}>
                 <Pencil size={16} strokeWidth={1.5} aria-hidden="true" />
