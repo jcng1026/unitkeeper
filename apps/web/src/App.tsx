@@ -12,7 +12,6 @@ import { Login } from "./routes/Login.tsx";
 import { LoginCode } from "./routes/LoginCode.tsx";
 import { More } from "./routes/More.tsx";
 import { ForgotPassword, ResetPassword } from "./routes/PasswordReset.tsx";
-import { AssignAll } from "./routes/AssignAll.tsx";
 import { Properties } from "./routes/Properties.tsx";
 import { PropertyForm } from "./routes/PropertyForm.tsx";
 import { Reenrol } from "./routes/Reenrol.tsx";
@@ -79,20 +78,19 @@ export function AppRoutes() {
       <Route element={<SignedIn />}>
         <Route index element={<Home />} />
         <Route path="more" element={<More />} />
-        {/* US-08: everyone; an Agent only ever gets their assigned units from the API. */}
+        {/* US-08 (CR-006): everyone; an Agent only ever gets available units from the API. */}
         <Route path="units" element={<Units />} />
         <Route path="units/:id" element={<UnitPage />} />
-        <Route path="units/:id/edit" element={<UnitForm />} />
         <Route path="search" element={<SearchPage />} />
         <Route element={<AdminOnly />}>
           <Route path="users" element={<Users />} />
           <Route path="users/:id" element={<UserDetail />} />
-          {/* Creating units, managing properties and assigning stay with Admins (permission matrix). */}
+          {/* Adding and editing units and managing properties stay with Admins (permission matrix, CR-006). */}
           <Route path="units/new" element={<UnitForm />} />
+          <Route path="units/:id/edit" element={<UnitForm />} />
           <Route path="properties" element={<Properties />} />
           <Route path="properties/new" element={<PropertyForm />} />
           <Route path="properties/:id/edit" element={<PropertyForm />} />
-          <Route path="properties/:id/assign" element={<AssignAll />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

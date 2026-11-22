@@ -2,8 +2,8 @@
  * The permission matrix (SRS §3.2) as data: which role may do what. One table, used twice:
  * the API refuses (the real protection, FR-ACL-001) and the web app hides buttons (only tidiness).
  *
- * This answers "may an Agent edit units at all?". Which units is a separate rule enforced by the API: an Agent
- * only ever reaches the units they are assigned to (FR-ACL-002).
+ * This answers "may an Agent view units at all?". Which units is a separate rule enforced by the API: an Agent
+ * only ever reaches available units (FR-ACL-002, CR-006: Agents bring customers to viewings, nothing else).
  */
 import type { Role } from "../schemas/users.ts";
 
@@ -11,10 +11,9 @@ const MATRIX = {
   "users:manage": ["admin"],
   "property:manage": ["admin"],
   "unit:create": ["admin"],
-  "unit:assign": ["admin"],
   "unit:view": ["admin", "agent"],
-  "unit:edit": ["admin", "agent"],
-  "unit:status": ["admin", "agent"],
+  "unit:edit": ["admin"],
+  "unit:status": ["admin"],
   search: ["admin", "agent"],
 } as const satisfies Record<string, readonly Role[]>;
 

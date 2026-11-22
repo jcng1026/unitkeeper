@@ -51,10 +51,6 @@ erDiagram
         unit_status status
         int asking_rent_sen
     }
-    unit_assignments {
-        uuid unit_id PK,FK
-        uuid user_id PK,FK
-    }
     renters {
         uuid id PK
         text full_name
@@ -149,7 +145,7 @@ erDiagram
         smallint duration_min
         uuid assigned_user_id FK "red"
         uuid attending_user_id FK "blue"
-        viewing_status status
+        viewing_status status "incl. requested, declined, expired (CR-006)"
     }
     notifications {
         uuid id PK
@@ -176,9 +172,7 @@ erDiagram
     }
 
     users ||--o{ sessions : has
-    users ||--o{ unit_assignments : "assigned via"
     properties ||--|{ units : contains
-    units ||--o{ unit_assignments : has
     units ||--o{ tenancies : "let through"
     renters ||--o{ tenancies : signs
     tenancies |o--o| tenancies : "renewed from"
@@ -216,8 +210,7 @@ Supporting tables not drawn: `invitations`, `password_resets`, `recovery_codes`,
 | Rent status | **View** (`rent_period_status`), not stored | Recomputed from dates and payments — can't drift (ADR-008) |
 | Unit status | Stored + `unit_status_history` | Has manual states; history answers "who changed it, when, why" |
 | Overlapping tenancies | `EXCLUDE USING gist` constraint | The database itself refuses overlaps (FR-TEN-003), even under concurrent requests |
-| Several agents per unit | `unit_assignments` join table, composite PK | A8 confirmed |
-| Substitute access | **Derived** from `viewings` (attending ≠ assigned, before the later of the viewing's end and 23:59 that day — CR-003) | No extra table to keep in sync; expires by itself (FR-VIEW-007) |
+| What an Agent may see | **Derived** from `units.status` (`vacant`, `notice_given`) plus their own upcoming viewings — no assignment table (CR-006 removed `unit_assignments`) | Nothing to keep in sync; a status change takes effect on the next request (FR-ACL-005) |
 | Reminder idempotency | `UNIQUE NULLS NOT DISTINCT (kind, subject_id, user_id, for_date)` on `notifications`; `UNIQUE (notification_id, channel)` on deliveries | Retries and restarts can never duplicate (FR-NOT-013) |
 | Daily run once | `daily_runs.run_date` primary key | A second run the same day fails on insert |
 | Audit immutability | Trigger blocks UPDATE/DELETE/TRUNCATE + app role has no UPDATE/DELETE grant | Two independent locks (FR-AUD-003) |
@@ -236,7 +229,6 @@ Supporting tables not drawn: `invitations`, `password_resets`, `recovery_codes`,
 | `trusted_devices` | "Trust this device" for 30 days | separate cookie, revocable | FR-AUTH-007 |
 | `properties`, `units` | Portfolio | unit number unique per property | FR-PROP-001/002 |
 | `unit_status_history` | Status audit trail | — | FR-PROP-005 |
-| `unit_assignments` | Agent ↔ unit | composite PK | FR-PROP-006 |
 | `renters` | People renting | NRIC 12 digits / passport 5–20; nullable after purge | FR-RNT-*, FR-RET-003 |
 | `tenancies` | Agreements over time | generated end date; no overlap per unit | FR-TEN-* |
 | `rent_amendments` | Mid-tenancy rent change | one per effective period | FR-TEN-009 |
@@ -285,23 +277,15 @@ End date = 2027-01-31 + 4 months − 1 day = **2027-05-30**.
 Every unit-related query is joined to this; Admins skip it.
 
 ```sql
--- units visible to :user_id as an agent
-SELECT ua.unit_id FROM unit_assignments ua
-JOIN units u ON u.id = ua.unit_id AND u.deleted_at IS NULL
-WHERE ua.user_id = :user_id;
-```
-
-Substitute access to a single viewing (read-only):
-
-```sql
-SELECT v.* FROM viewings v
-WHERE v.id = :viewing_id
-  AND v.attending_user_id = :user_id
-  AND v.attending_user_id <> v.assigned_user_id
-  -- CR-003: until the viewing ends or 23:59 MYT on its day, whichever is later
-  AND now() <= GREATEST(
-        v.starts_at + make_interval(mins => v.duration_min),
-        ((v.starts_at AT TIME ZONE 'Asia/Kuala_Lumpur')::date + time '23:59:59') AT TIME ZONE 'Asia/Kuala_Lumpur');
+-- units visible to an agent (CR-006): available ones ...
+SELECT u.id FROM units u
+WHERE u.deleted_at IS NULL AND u.status IN ('vacant', 'notice_given')
+UNION
+-- ... plus, read-only, the unit of one of their upcoming viewings (FR-VIEW-017; arrives with viewings)
+SELECT v.unit_id FROM viewings v
+WHERE :user_id IN (v.assigned_user_id, v.attending_user_id)
+  AND v.status IN ('requested', 'scheduled')
+  AND now() < v.starts_at + make_interval(mins => v.duration_min);
 ```
 
 ### 5.2 Rent status
@@ -325,14 +309,9 @@ WITH open_periods AS (
               AND NOT EXISTS (SELECT 1 FROM notifications n
                               WHERE n.subject_id = s.id AND n.kind = 'rent_d7')) )
 ),
-recipients AS (
-  SELECT op.id AS period_id, ua.user_id
-  FROM open_periods op JOIN unit_assignments ua ON ua.unit_id = op.unit_id
-  JOIN users u ON u.id = ua.user_id AND u.status = 'active'
-  UNION ALL
-  SELECT op.id, u.id                               -- no assigned agent → every admin
+recipients AS (                                     -- every active Admin (CR-006)
+  SELECT op.id AS period_id, u.id AS user_id
   FROM open_periods op JOIN users u ON u.role = 'admin' AND u.status = 'active'
-  WHERE NOT EXISTS (SELECT 1 FROM unit_assignments ua WHERE ua.unit_id = op.unit_id)
 )
 SELECT * FROM recipients;
 ```

@@ -43,7 +43,8 @@ CREATE TYPE payment_method   AS ENUM ('cash', 'bank_transfer', 'duitnow_qr', 'ch
 CREATE TYPE file_kind        AS ENUM ('agreement', 'condition_photo', 'unit_photo', 'receipt');
 CREATE TYPE agreement_source AS ENUM ('upload', 'scan');
 CREATE TYPE photo_set_kind   AS ENUM ('move_in', 'move_out');
-CREATE TYPE viewing_status   AS ENUM ('scheduled', 'completed_interested', 'completed_not_interested',
+CREATE TYPE viewing_status   AS ENUM ('requested', 'declined', 'expired',        -- CR-006 requests
+                                      'scheduled', 'completed_interested', 'completed_not_interested',
                                       'no_show', 'cancelled', 'converted');
 CREATE TYPE channel          AS ENUM ('email', 'whatsapp');
 CREATE TYPE delivery_status  AS ENUM ('pending', 'sent', 'failed');
@@ -140,7 +141,7 @@ CREATE TABLE files (
 );
 
 -- ---------------------------------------------------------------------------------------------
--- Properties, units, assignments  (FR-PROP-*)
+-- Properties and units  (FR-PROP-*)
 -- ---------------------------------------------------------------------------------------------
 CREATE TABLE properties (
   id          uuid PRIMARY KEY,
@@ -188,14 +189,7 @@ CREATE TABLE unit_status_history (
   changed_at   timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE TABLE unit_assignments (                 -- several agents per unit allowed (A8)
-  unit_id      uuid        NOT NULL REFERENCES units(id),
-  user_id      uuid        NOT NULL REFERENCES users(id),
-  assigned_by  uuid        NOT NULL REFERENCES users(id),
-  assigned_at  timestamptz NOT NULL DEFAULT now(),
-  PRIMARY KEY (unit_id, user_id)
-);
-CREATE INDEX unit_assignments_user ON unit_assignments (user_id);
+-- unit_assignments was removed by CR-006: Agents see every available unit instead.
 
 -- ---------------------------------------------------------------------------------------------
 -- Renters  (FR-RNT-*, FR-RET-*)
@@ -401,7 +395,11 @@ CREATE TABLE viewings (
                         CHECK (duration_min BETWEEN 15 AND 240 AND duration_min % 15 = 0),
   assigned_user_id    uuid           NOT NULL REFERENCES users(id),   -- shown in RED
   attending_user_id   uuid           NOT NULL REFERENCES users(id),   -- shown in BLUE
-  status              viewing_status NOT NULL DEFAULT 'scheduled',
+  status              viewing_status NOT NULL DEFAULT 'scheduled',     -- Agents' start as 'requested' (CR-006)
+  decided_by          uuid           REFERENCES users(id),             -- Admin who approved / declined
+  decision_reason     text,
+  replaces_id         uuid           REFERENCES viewings(id),          -- reschedule / handover request (FR-VIEW-015)
+  unit_unavailable    boolean        NOT NULL DEFAULT false,          -- FR-VIEW-017 flag
   notes               text,
   duplicated_from_id  uuid           REFERENCES viewings(id),
   needs_reassignment  boolean        NOT NULL DEFAULT false,          -- FR-AUTH-011

@@ -24,12 +24,11 @@ export interface Unit {
   builtUpSqft: number | null;
   furnishing: "unfurnished" | "partly" | "fully" | null;
   askingRentSen: number | null;
-  notes: string | null;
+  /** The Admin's notes: Agents never get them (CR-006). */
+  notes?: string | null;
   status: UnitStatus;
   statusChangedAt: string;
-  /** FR-PROP-006: the Agents looking after this unit (several are allowed). */
-  agents: { id: string; displayName: string }[];
-  /** FR-PROP-005: the statuses that may be set by hand from the current one (single unit only, not lists). */
+  /** FR-PROP-005: the statuses that may be set by hand from the current one (single unit only; Admins only). */
   statusOptions?: UnitStatus[];
 }
 
@@ -43,12 +42,14 @@ export interface StatusChange {
   changedBy: string | null;
 }
 
+/** FR-PROP-009 (CR-006): "at least" for rooms, a range for the asking rent (in sen). */
 export interface UnitFilters {
   propertyId?: string;
   status?: UnitStatus;
-  agentId?: string;
-  /** FR-PROP-007: only units nobody is assigned to. */
-  needsAssignment?: boolean;
+  minBedrooms?: number;
+  minBathrooms?: number;
+  minRentSen?: number;
+  maxRentSen?: number;
 }
 
 /** Everything about properties and units lives under ["portfolio"]: one invalidation refreshes it all. */
@@ -64,7 +65,7 @@ export function useProperties() {
 export function useUnits(filters: UnitFilters = {}) {
   const query = new URLSearchParams(
     Object.entries(filters)
-      .filter(([, v]) => Boolean(v))
+      .filter(([, v]) => v !== undefined && v !== "")
       .map(([k, v]) => [k, String(v)]),
   ).toString();
   return useQuery({
@@ -111,10 +112,4 @@ export const portfolioApi = {
   updateUnit: (id: string, input: UnitUpdate) => api<{ unit: Unit }>("PATCH", `/units/${id}`, input),
   setStatus: (id: string, input: UnitStatusChange) =>
     api<{ unit: Unit }>("POST", `/units/${id}/status`, input),
-  assign: (unitId: string, agentId: string) =>
-    api<{ unit: Unit }>("PUT", `/units/${unitId}/assignments/${agentId}`),
-  unassign: (unitId: string, agentId: string) =>
-    api<{ unit: Unit }>("DELETE", `/units/${unitId}/assignments/${agentId}`),
-  assignAll: (propertyId: string, agentId: string) =>
-    api<{ unitsAssigned: number }>("POST", `/properties/${propertyId}/assign-all`, { agentId }),
 };

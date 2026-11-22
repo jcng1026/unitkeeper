@@ -4,7 +4,7 @@
 |---|---|
 | Purpose | Every command needed to run UnitKeeper locally, start over with a clean database, and test it by hand and automatically |
 | Machine | The development PC (Windows 11, PowerShell 5.1), **not** the server. The server has its own [runbook](server-runbook.md) |
-| Status | Sprint 1 complete (US-01 to US-05). Sprint 2 in progress: properties and units (US-06), assigning agents (US-07), Agents see only their units, search (US-08), unit status by hand with history (US-09) |
+| Status | Sprint 1 complete (US-01 to US-05). Sprint 2 in progress: properties and units (US-06), unit status by hand with history (US-09), and CR-006: Agents see available units only, read-only, with search and filters (US-08). Assigning agents (US-07) was removed by CR-006 |
 | Keep it current | When a command changes or a new one appears, update this page in the same pull request |
 
 > **What a full-stack developer does here:** keeps one page that takes anyone from a fresh clone to a
@@ -253,39 +253,29 @@ yours, and use the same authenticator app on your phone for both.
 | 48 | Add units `B-12-1`, `B-2-1`, `A-10`, `A-9`; open *Units* | Listed A-9, A-10, B-2-1, B-12-1 (numbers in number order) |
 | 49 | Filter by property, then by *Occupied*; reload the page | The list narrows; after reloading the filters are still set; *Clear filters* resets |
 | 50 | *Properties* → *Edit* a property; add a city | Saved; the audit log (§7) has `property.updated` with only the changed fields |
-| 51 | Signed in as an Agent | No *Units* yet: Agents see their assigned units from US-08 |
+| 51 | Signed in as an Agent | *Units* lists only Vacant and Notice Given units (§6.10) |
 
-### 6.9 Assigning agents (US-07, Admin)
+### 6.9 Assigning agents (US-07) — removed
 
-You need at least one Agent (invite one, §6.6) and a property with a few units (§6.8).
+Removed by CR-006 (rows 52–60 no longer apply): Agents see every available unit, so units are not assigned
+to them. This change drops the `unit_assignments` table: run `npm run db:migrate -w @unitkeeper/api` (§2 step 3).
 
-| # | Do | Expect |
-|---|---|---|
-| 52 | Open a unit with nobody assigned | *Agents*: "No agent is assigned…"; the units list says *No agent* in that row |
-| 53 | Choose an Agent in *Assign an agent*, then *Assign* | Their name appears with a *Remove* button; the units list shows the name |
-| 54 | Assign a second Agent to the same unit | Both are listed (several per unit are allowed) |
-| 55 | The *Assign an agent* list | Only active and invited Agents (invited ones marked); no Admins, nobody deactivated, nobody already assigned |
-| 56 | *Properties* → *Assign all* for a property; press the button without choosing | "Choose an agent"; the page explains that units added later are not included |
-| 57 | Choose an Agent; *Assign all units* | "… is assigned to …: N units added." Every unit of that property lists them |
-| 58 | Add a new unit to that property; *Units*, filter *Agent → Needs assignment* | Only the new unit is listed: it was **not** assigned automatically |
-| 59 | *Remove* an Agent from a unit | The unit shows up under *Needs assignment* again (if nobody else is assigned) |
-| 60 | *Users and sessions*: deactivate an Agent who has units | Their units all show up under *Needs assignment*; reactivating them doesn't bring the assignments back |
+### 6.10 An Agent sees available units only, read-only; search and filters (US-08, CR-006)
 
-### 6.10 An Agent sees only their units; search (US-08)
-
-As Admin, assign an Agent to **one** unit of a property that has at least two units (§6.9). Then sign in as
-that Agent in a private window.
+As Admin, have one property with at least four units: leave one *Vacant*, set one *Reserved* (§6.11), and give
+two of them bedrooms, bathrooms and an asking rent. Invite an Agent (§6.6) and sign in as them in a private
+window.
 
 | # | Do | Expect |
 |---|---|---|
-| 61 | As the Agent, open *Units* | Only their assigned unit; no *Add unit*, *Properties* or *Agent* filter |
-| 62 | Open their unit | The page, with *Edit unit*; the *Agents* section lists names but has no *Assign* or *Remove* |
-| 63 | *Edit unit*: change the bedrooms; *Save* | Saved (Agents may edit details of their own units) |
-| 64 | As Admin, copy the address of a unit the Agent is **not** assigned to; paste it in the Agent's window | "This unit does not exist or is no longer assigned to you." The audit log (§7) has `access.denied` for that unit |
-| 65 | As the Agent, *Search* (sidebar, or the magnifier on a phone): type part of the other unit's number | "Nothing matches …"; their own unit's number does find it |
-| 66 | As Admin, search the same text; then a property name in a different case, and a Chinese property name | Admin finds both units; case doesn't matter; Chinese matches |
-| 67 | As Admin, remove the Agent from their unit; in the Agent's window, click anything on that unit's page | Next request: "not found". Their *Units* list is empty |
-| 68 | As the Agent, type `/units/new` or `/properties` in the address bar | Sent to Home: those are Admin pages (and the API refuses them anyway) |
+| 61 | As the Agent, open *Units* | Only Vacant (and Notice Given) units, each row with property, rooms and asking rent; no *Add unit*, no *Properties* |
+| 62 | Open one | Details and asking rent; no *Edit unit*, no *Change status*, no *Status history*, no notes |
+| 63 | As Admin, copy the address of the *Reserved* unit; paste it in the Agent's window | "This unit does not exist or is no longer available to you." The audit log (§7) has `access.denied` for that unit |
+| 64 | As the Agent, type `/units/<id>/edit` of an available unit, then `/units/new` and `/properties` | Sent to Home each time: Admin pages (and the API refuses them anyway) |
+| 65 | As the Agent, *Search* (sidebar, or the magnifier on a phone): type part of the Reserved unit's number | "Nothing matches …"; an available unit's number does find it |
+| 66 | As Admin, search the same text; then a property name in a different case, and a Chinese property name | Admin finds every unit; case doesn't matter; Chinese matches |
+| 67 | As Admin, set an available unit to *Reserved*; in the Agent's window, reload that unit's page | Next request: "not found"; it's gone from their *Units* list |
+| 68 | *Units* (Agent or Admin): choose *3+ bedrooms*, then *2+ bathrooms*; type `1,500` in *Rent from RM* and `2000` in *Rent up to RM*, press Enter | The list narrows at each step; units with no rooms or rent recorded drop out once those filters are set; reload keeps every filter; `cheap` in a rent box is outlined red and not applied; *Clear filters* resets all |
 
 ### 6.11 Unit status by hand, with history (US-09)
 
@@ -299,7 +289,7 @@ added **after** migrating: older units have no first history line ("Unit added")
 | 71 | Choose *Vacant* with no reason; save | Back to Vacant; a third history line, without a reason |
 | 72 | Set *Unavailable*; open the menu again | Only *Vacant* (Unavailable never goes straight to Reserved) |
 | 73 | Open the same unit in two windows; in the first set *Reserved*; in the second (not reloaded) choose *Unavailable* and save | "That change isn't possible from the unit's current status…", and the second window now shows Reserved |
-| 74 | As the unit's Agent (private window), set *Reserved* with a reason | Allowed; the history shows the Agent's name. On a unit not assigned to them there is no way in (§6.10) |
+| 74 | As an Agent (private window), open the same unit | No *Change status* and no *Status history*: Admin-only (CR-006) |
 | 75 | *Units*: filter *Reserved* and the property | Only the reserved units of that property |
 | 76 | Audit log (§7): `select at, action, details from audit_entries where action = 'unit.status_changed' order by at desc limit 5;` | One entry per change, with `from`, `to` and the reason |
 
@@ -307,8 +297,9 @@ added **after** migrating: older units have no first history line ("Unit added")
 your **development** database only: in psql (§7) `update units set status = 'occupied' where unit_number = 'B-12-3';`,
 reload the unit, set *Notice Given* with reason "Renter leaving end of May", then set it back the same way.
 
-Not yet possible, by design: flagging a deactivated Agent's future viewings (viewings, Sprint 5); renters in search
-(US-11); Occupied and Vacant set automatically by tenancies starting and closing (US-12, US-13).
+Not yet possible, by design: viewing requests and their approval, and what deactivating an Agent does to their
+viewings (viewings, Sprint 5, CR-006); renters in search (US-11); Occupied and Vacant set automatically by
+tenancies starting and closing (US-12, US-13).
 
 ## 7. Useful extras
 

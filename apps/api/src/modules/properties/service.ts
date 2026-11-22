@@ -1,5 +1,6 @@
 import type { FastifyRequest } from "fastify";
 import {
+  AVAILABLE_STATUSES,
   type PropertyInput,
   type Role,
   type UnitCreate,
@@ -7,11 +8,11 @@ import {
   type UnitUpdate,
   manualStatusOptions,
 } from "@unitkeeper/shared";
-import { and, asc, count, eq, exists, ilike, inArray, isNull, not, or, sql } from "drizzle-orm";
+import { and, asc, count, eq, gte, ilike, inArray, isNull, lte, or } from "drizzle-orm";
 import { changedFields, isUniqueViolation } from "../../audit/diff.ts";
 import { audit } from "../../audit/write.ts";
 import type { Db } from "../../db/client.ts";
-import { properties, unitAssignments, unitStatusHistory, units, users } from "../../db/schema/index.ts";
+import { properties, unitStatusHistory, units } from "../../db/schema/index.ts";
 import type { Clock } from "../../lib/clock.ts";
 import { AppError, notFound } from "../../lib/errors.ts";
 import { newId } from "../../lib/security.ts";
@@ -43,7 +44,7 @@ export async function listProperties(deps: PropertyDeps, viewer: Viewer) {
     .where(isNull(properties.deletedAt))
     .groupBy(properties.id)
     .orderBy(asc(properties.name));
-  // An Agent sees a property only through their units in it (an Admin sees every property, even empty ones).
+  // An Agent sees a property only through its available units (an Admin sees every property, even empty ones).
   return viewer.role === "admin" ? rows : rows.filter((r) => r.unitCount > 0);
 }
 
@@ -140,27 +141,18 @@ const unitColumns = {
 /** Compares the way people read unit numbers: numbers as numbers ("B-2-1" before "B-12-1"), case ignored. */
 const naturally = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 
-/**
- * FR-PROP-009 (first part): units, optionally of one property and/or in one status, by property name and then
- * unit number in natural order. Sorted here, not in SQL: a portfolio is hundreds of units, not millions.
- */
+/** FR-PROP-009 (CR-006): every filter is optional; a unit without a value never matches that value's filter. */
 export interface UnitFilters {
   propertyId?: string;
   status?: UnitStatus;
-  /** FR-PROP-009: units this Agent is assigned to. */
-  agentId?: string;
-  /** FR-PROP-007: units nobody is assigned to. */
-  needsAssignment?: boolean;
+  /** At least this many bedrooms. */
+  minBedrooms?: number;
+  /** At least this many bathrooms. */
+  minBathrooms?: number;
+  /** Asking rent from / up to, in sen. */
+  minRentSen?: number;
+  maxRentSen?: number;
 }
-
-/** "Is anyone (or this Agent) assigned to the unit?" as SQL, for the filters. */
-const assigned = (agentId?: string) =>
-  // The brackets are needed: Drizzle's exists() doesn't add them around raw SQL ("exists select 1" is invalid).
-  exists(
-    sql`(select 1 from ${unitAssignments} where ${unitAssignments.unitId} = ${units.id}${
-      agentId ? sql` and ${unitAssignments.userId} = ${agentId}` : sql``
-    })`,
-  );
 
 /** Who is asking: the scope of every units query depends on it. */
 export interface Viewer {
@@ -169,51 +161,53 @@ export interface Viewer {
 }
 
 /**
- * FR-ACL-002, the one place it is decided: an Admin sees every unit; an Agent only the units assigned to them.
- * Every query that reads units adds this condition, so "forgot to check" returns nothing rather than leaking
- * (security design §4.3). `undefined` means "no restriction".
+ * FR-ACL-002, the one place it is decided: an Admin sees every unit; an Agent only available ones (Vacant or
+ * Notice Given, CR-006). Every query that reads units adds this condition, so "forgot to check" returns nothing
+ * rather than leaking (security design §4.3). `undefined` means "no restriction".
  */
-export const unitScope = (viewer: Viewer) => (viewer.role === "admin" ? undefined : assigned(viewer.id));
+export const unitScope = (viewer: Viewer) =>
+  viewer.role === "admin" ? undefined : inArray(units.status, [...AVAILABLE_STATUSES]);
+
+/**
+ * What a unit row may show this viewer. Agents get details, asking rent and status, but not the Admin's notes:
+ * free text can hold anything, including a renter's details (CR-006, FR-ACL-002). Left out, not blanked, so it
+ * can't leak through a field the screen ignores.
+ */
+const shownTo =
+  (viewer: Viewer) =>
+  <T extends { notes: string | null }>(row: T): T | Omit<T, "notes"> => {
+    if (viewer.role === "admin") return row;
+    const rest: Partial<T> = { ...row };
+    delete rest.notes;
+    return rest as Omit<T, "notes">;
+  };
 
 /** For re-reading a unit right after creating or saving it: the caller's access was already checked. */
 const alreadyChecked: Viewer = { id: "", role: "admin" };
 
-/** Each unit's assigned Agents (id and name), fetched in one query for the whole list. */
-async function agentsFor(db: Db, unitIds: string[]) {
-  const byUnit = new Map<string, { id: string; displayName: string }[]>();
-  if (unitIds.length === 0) return byUnit;
-  const rows = await db
-    .select({ unitId: unitAssignments.unitId, id: users.id, displayName: users.displayName })
-    .from(unitAssignments)
-    .innerJoin(users, eq(users.id, unitAssignments.userId))
-    .where(inArray(unitAssignments.unitId, unitIds));
-  for (const r of rows.sort((a, b) => naturally.compare(a.displayName, b.displayName))) {
-    byUnit.set(r.unitId, [...(byUnit.get(r.unitId) ?? []), { id: r.id, displayName: r.displayName }]);
-  }
-  return byUnit;
-}
+/** Property name, then unit number, the way people read them. */
+const byPropertyThenNumber = (a: { propertyName: string; unitNumber: string }, b: typeof a) =>
+  naturally.compare(a.propertyName, b.propertyName) || naturally.compare(a.unitNumber, b.unitNumber);
 
+/**
+ * FR-PROP-009: units, filtered, by property name and then unit number in natural order. Sorted here, not in SQL:
+ * a portfolio is hundreds of units, not millions.
+ */
 export async function listUnits(deps: PropertyDeps, viewer: Viewer, filters: UnitFilters = {}) {
   const conditions = [isNull(units.deletedAt), isNull(properties.deletedAt), unitScope(viewer)];
   if (filters.propertyId) conditions.push(eq(units.propertyId, filters.propertyId));
   if (filters.status) conditions.push(eq(units.status, filters.status));
-  if (filters.agentId) conditions.push(assigned(filters.agentId));
-  if (filters.needsAssignment) conditions.push(not(assigned()));
+  // gte/lte are false for NULL, so a unit with no bedrooms or rent recorded never matches these filters.
+  if (filters.minBedrooms !== undefined) conditions.push(gte(units.bedrooms, filters.minBedrooms));
+  if (filters.minBathrooms !== undefined) conditions.push(gte(units.bathrooms, filters.minBathrooms));
+  if (filters.minRentSen !== undefined) conditions.push(gte(units.askingRentSen, filters.minRentSen));
+  if (filters.maxRentSen !== undefined) conditions.push(lte(units.askingRentSen, filters.maxRentSen));
   const rows = await deps.db
     .select(unitColumns)
     .from(units)
     .innerJoin(properties, eq(properties.id, units.propertyId))
     .where(and(...conditions));
-  const agents = await agentsFor(
-    deps.db,
-    rows.map((r) => r.id),
-  );
-  return rows
-    .map((r) => ({ ...r, agents: agents.get(r.id) ?? [] }))
-    .sort(
-      (a, b) =>
-        naturally.compare(a.propertyName, b.propertyName) || naturally.compare(a.unitNumber, b.unitNumber),
-    );
+  return rows.sort(byPropertyThenNumber).map(shownTo(viewer));
 }
 
 export async function getUnit(deps: PropertyDeps, viewer: Viewer, id: string) {
@@ -223,12 +217,11 @@ export async function getUnit(deps: PropertyDeps, viewer: Viewer, id: string) {
     .innerJoin(properties, eq(properties.id, units.propertyId))
     .where(and(eq(units.id, id), isNull(units.deletedAt), isNull(properties.deletedAt), unitScope(viewer)));
   if (!row) throw notFound();
-  const agents = await agentsFor(deps.db, [id]);
-  // FR-PROP-005: the statuses that may be set by hand from here, so the page offers only those.
   return {
-    ...row,
-    agents: agents.get(id) ?? [],
-    statusOptions: manualStatusOptions(row.status, impliedStatus()),
+    ...shownTo(viewer)(row),
+    // FR-PROP-005: the statuses that may be set by hand from here, so the page offers only those. Only Admins
+    // change status (CR-006).
+    statusOptions: viewer.role === "admin" ? manualStatusOptions(row.status, impliedStatus()) : [],
   };
 }
 
@@ -326,8 +319,5 @@ export async function searchUnits(deps: PropertyDeps, viewer: Viewer, query: str
       ),
     )
     .limit(20);
-  return rows.sort(
-    (a, b) =>
-      naturally.compare(a.propertyName, b.propertyName) || naturally.compare(a.unitNumber, b.unitNumber),
-  );
+  return rows.sort(byPropertyThenNumber).map(shownTo(viewer));
 }

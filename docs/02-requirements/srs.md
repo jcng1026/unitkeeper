@@ -38,8 +38,8 @@ scope: see Project Plan §4.
 | Term | Meaning |
 |---|---|
 | Admin | User with full access to all data and settings. There may be several. |
-| Agent | User who can only work with the units assigned to them. |
-| Assigned agent(s) | Agent(s) linked to a unit through a unit assignment. A unit may have zero, one or several. |
+| Agent | User who brings customers to viewings: sees available units and their own viewings and prospects, nothing else (CR-006). |
+| Available unit | A unit whose status is `Vacant` or `Notice Given` — what Agents can see (CR-006). |
 | Property | A building or development (e.g. "Residensi Aman") containing one or more units. |
 | Unit | One whole rentable unit (e.g. "B-12-3"). |
 | Renter | A person who rents (or rented) a unit. Renters do not log in. |
@@ -48,9 +48,9 @@ scope: see Project Plan §4.
 | Anchor day | The day-of-month of the tenancy start date; every due date is derived from it. |
 | Prospect | A person attending a viewing. Prospects do not log in. |
 | Viewing | A reserved time slot to show one unit to one prospect. |
-| Assigned person (viewing) | The person responsible for the viewing — shown in **red**. |
+| Assigned person (viewing) | The person responsible for the viewing (whoever booked or requested it, or the person an Admin booked it for) — shown in **red**. |
 | Attending person (viewing) | The person who actually attends — shown in **blue**. May equal the assigned person. |
-| Substitute | An attending person who is different from the assigned person. |
+| Viewing request | A viewing an Agent asked for; it takes place only once an Admin approves it (CR-006). |
 | Digest | One daily summary message sent to each Admin. |
 | MYT | Malaysia Time, `Asia/Kuala_Lumpur`, UTC+8, no daylight saving. |
 | PWA | Progressive Web App — a website installable like an app on phones and computers. |
@@ -73,9 +73,8 @@ private network.
 
 | Class | Typical device | Frequency | Key needs |
 |---|---|---|---|
-| Admin | PC and phone | Daily | Overview of everything, digest, user and assignment management, audit |
-| Agent | Phone (at viewings), sometimes PC | Daily | Their units' documents, rent reminders, viewings calendar |
-| Substitute (an Agent or Admin covering a viewing) | Phone | Occasionally | Unit details, photos and prospect contact for that viewing only |
+| Admin | PC and phone | Daily | Overview of everything, digest, user management, viewing approvals, audit |
+| Agent | Phone (at viewings), sometimes PC | Daily | Available units with photos and asking rent, viewing requests, viewings calendar (CR-006) |
 
 ### 2.3 Operating environment
 - Server: the Owner's spare PC running Windows 11 (kept for everyday use), Docker Desktop (WSL2) with Docker Compose (CR-005).
@@ -98,7 +97,7 @@ Currency MYR only. Data stored only on the home server and its USB backup.
 | A5 | Spare PC ≥ 8 GB RAM, SSD | **Owner confirmed a spare PC exists**; specs verified in Sprint 0. | — |
 | A6 | Prospects never log in | **Confirmed.** | FR-VIEW-002 |
 | A7 | One assigned + one attending person per viewing | **Confirmed.** | FR-VIEW-004 |
-| A8 *(new)* | A unit may have several assigned agents | **Confirmed by Owner at sign-off (M2)** — allows a team on one unit. | FR-PROP-006 |
+| A8 *(new)* | A unit may have several assigned agents | ~~Confirmed by Owner at sign-off (M2)~~ **Superseded by CR-006**: units are no longer assigned to Agents. | — |
 
 ---
 
@@ -118,7 +117,7 @@ Currency MYR only. Data stored only on the home server and its USB backup.
 | FR-AUTH-008 | Users shall be able to reset a forgotten password via an emailed single-use link (valid 1 hour); 2FA shall still be required afterwards. | M |
 | FR-AUTH-009 | An Admin shall be able to view every user's active sessions (device, last active time) and revoke any of them. | M |
 | FR-AUTH-010 | An Admin shall be able to deactivate a user. Deactivation shall immediately end all of that user's sessions and block login; the user's name shall remain on historical records. Users shall never be hard-deleted. | M |
-| FR-AUTH-011 | On deactivating an Agent, their unit assignments shall be removed, the affected units shall appear on a **"Needs assignment"** list, and their future viewings (as assigned or attending person) shall be flagged for reassignment. | M |
+| FR-AUTH-011 | On deactivating an Agent, their pending viewing requests shall be cancelled and their approved future viewings (as assigned or attending person) shall be flagged for reassignment. *(Changed by CR-006.)* | M |
 | FR-AUTH-012 | The system shall allow multiple Admins and shall prevent deactivating or demoting the last active Admin. | M |
 | FR-AUTH-013 | An Admin shall be able to reset another user's 2FA (forcing re-enrolment at next login). | M |
 | FR-AUTH-014 | Each user shall set a preferred language (English or 简体中文) and may change it at any time; the UI and all notifications to that user shall use it. Default for new users: English. | M |
@@ -129,39 +128,35 @@ Currency MYR only. Data stored only on the home server and its USB backup.
 | ID | Requirement | Pri |
 |---|---|---|
 | FR-ACL-001 | Every API request touching unit-related data (unit, tenancy, renter, payment, deposit, document, photo, viewing) shall be authorised on the **server** against the permission matrix below. Hiding a button in the UI is never sufficient. | M |
-| FR-ACL-002 | An Agent shall be able to access a renter only through a tenancy on a unit currently assigned to them. A renter with tenancies on several units is visible to the Agent only with the tenancies of their assigned units. | M |
-| FR-ACL-003 | A substitute shall receive time-boxed, read-only access (FR-VIEW-007) to that viewing's unit details, unit photos (not tenancy condition photos), and prospect contact — nothing else. | M |
+| FR-ACL-002 | An Agent shall be able to see only **available** units (`Vacant` or `Notice Given`): property name and address, unit details, asking rent, status and unit photos — plus, read-only, the unit of one of their own upcoming viewings until that viewing ends (FR-VIEW-017). Agents shall never access renters, tenancies, agreements, rent periods, payments, deposits, condition photos, unit status history, users or the audit log. *(Changed by CR-006.)* | M |
+| FR-ACL-003 | A viewing's prospect contact shall be visible only to Admins and to that viewing's assigned and attending persons. Other Agents see another Agent's viewings only as time slots (FR-VIEW-014). *(Changed by CR-006; the substitute rule is removed.)* | M |
 | FR-ACL-004 | A request for data the user may not access shall return "not found / forbidden" without revealing whether the record exists, and shall be audit-logged as a denied access. | M |
-| FR-ACL-005 | Removing an Agent's assignment shall take effect on their next request (no cached access). | M |
+| FR-ACL-005 | A unit that stops being available shall disappear for Agents on their next request (no cached access), except as FR-VIEW-017 allows. *(Changed by CR-006.)* | M |
 | FR-ACL-006 | Tenancy agreements (upload, scan, version list, view, download) and renters' full ID numbers shall be available to **Admins only**. API responses to Agents shall contain neither agreement file IDs nor full ID numbers, and Agent requests for them shall be treated as FR-ACL-004 denials. *(Added by CR-004.)* | M |
 
 **Final permission matrix** (✅ allowed · 👁 read-only · ❌ denied)
 
-| Capability | Admin | Agent — assigned units | Agent — other units | Substitute (that viewing, until it ends or 23:59 that day, whichever is later) |
-|---|---|---|---|---|
-| Invite / deactivate users, reset 2FA, view sessions | ✅ | ❌ | ❌ | ❌ |
-| Settings (reminder timings, WhatsApp sender link) | ✅ | ❌ | ❌ | ❌ |
-| Create / edit properties | ✅ | ❌ | ❌ | ❌ |
-| Create units | ✅ | ❌ | ❌ | ❌ |
-| Edit unit details, set manual unit status | ✅ | ✅ | ❌ | ❌ |
-| View unit details and unit photos | ✅ | ✅ | ❌ | 👁 |
-| Assign / unassign agents | ✅ | ❌ | ❌ | ❌ |
-| Create / edit renters | ✅ | ✅ (via their tenancies) | ❌ | ❌ |
-| View full ID number (audit-logged) | ✅ | ❌ (CR-004) | ❌ | ❌ |
-| Create / edit / renew / amend / close tenancies | ✅ | ✅ | ❌ | ❌ |
-| Upload / scan agreements, view & download agreements | ✅ | ❌ (CR-004) | ❌ | ❌ |
-| Upload / view condition photo sets | ✅ | ✅ | ❌ | ❌ |
-| Record / edit deposits | ✅ | ✅ | ❌ | ❌ |
-| Record / edit / void payments | ✅ | ✅ | ❌ | ❌ |
-| Create / edit / cancel viewings | ✅ | ✅ | ❌ | ❌ |
-| Hand over a viewing (set substitute) | ✅ | ✅ (if they are the assigned person) | ❌ | ❌ |
-| Record viewing outcome | ✅ | ✅ | ❌ | ✅ (that viewing only) |
-| View prospect contact | ✅ | ✅ | ❌ | 👁 |
-| Soft-delete any record | ✅ | ❌ | ❌ | ❌ |
-| Archive / purge renter data | ✅ | ❌ | ❌ | ❌ |
-| View audit log | 👁 | ❌ | ❌ | ❌ |
-| Calendar | ✅ all, filterable | ✅ own events (FR-CAL-002) | ❌ | 👁 that viewing |
-| Search | ✅ all | ✅ assigned only | ❌ | ❌ |
+| Capability | Admin | Agent *(CR-006)* |
+|---|---|---|
+| Invite / deactivate users, reset 2FA, view sessions | ✅ | ❌ |
+| Settings (reminder timings, WhatsApp sender link) | ✅ | ❌ |
+| Create / edit properties | ✅ | ❌ |
+| Create units, edit unit details, set manual unit status | ✅ | ❌ |
+| View units: details, asking rent, status, unit photos | ✅ all | 👁 available units only (FR-ACL-002) |
+| View unit status history | ✅ | ❌ |
+| Upload / remove unit photos | ✅ | ❌ |
+| Renters, full ID numbers, tenancies, agreements, condition photos, deposits, payments | ✅ | ❌ |
+| Request a viewing (available units) | — (books directly) | ✅ |
+| Approve / decline viewing requests | ✅ | ❌ |
+| Book, reschedule, cancel viewings | ✅ | Own requests: cancel; reschedule = new request |
+| Hand over a viewing | ✅ | Own viewings, as a new request |
+| Record viewing outcome | ✅ | ✅ viewings they attend |
+| View prospect contact | ✅ | ✅ own viewings only (FR-ACL-003) |
+| Soft-delete any record | ✅ | ❌ |
+| Archive / purge renter data | ✅ | ❌ |
+| View audit log | 👁 | ❌ |
+| Calendar | ✅ all, filterable | ✅ own viewings; others' as time slots (FR-CAL-002) |
+| Search | ✅ all | ✅ available units and own prospects |
 
 ### 3.3 Properties and units (PROP)
 
@@ -172,10 +167,10 @@ Currency MYR only. Data stored only on the home server and its USB backup.
 | FR-PROP-003 | Each unit shall have exactly one status: `Vacant`, `Reserved`, `Occupied`, `Notice Given`, `Unavailable`. New units start as `Vacant`. | M |
 | FR-PROP-004 | Status shall change **automatically** to `Occupied` when a tenancy's start date is reached (at 00:00 MYT) and to `Vacant` when a tenancy is closed (move-out recorded) and no other tenancy is active. | M |
 | FR-PROP-005 | Users may set `Reserved`, `Notice Given` and `Unavailable` **manually**, and return a unit from those to the status implied by its tenancies. Every change shall record who, when, and an optional reason. | M |
-| FR-PROP-006 | An Admin shall assign one or more Agents to a unit, and shall be able to assign an Agent to all units of a property in one action (later-added units of that property are **not** auto-assigned). | M |
-| FR-PROP-007 | The system shall show a **"Needs assignment"** list of units with no assigned Agent. | M |
+| FR-PROP-006 | ~~Assign Agents to units.~~ **Removed by CR-006**: Agents see all available units instead. | — |
+| FR-PROP-007 | ~~"Needs assignment" list.~~ **Removed by CR-006.** | — |
 | FR-PROP-008 | A unit page shall show, within ≤ 3 taps from the dashboard: status, current tenancy and renter, current agreement (Admins only, FR-ACL-006), photo sets, rent status of the current month, upcoming viewings, and tenancy history. | M |
-| FR-PROP-009 | Units shall be listable and filterable by property, status and assigned agent. | M |
+| FR-PROP-009 | Units shall be listable and filterable by property, status, bedrooms (at least N), bathrooms (at least N) and asking rent (RM minimum and/or maximum). *(Changed by CR-006.)* | M |
 
 ### 3.4 Renters (RNT)
 
@@ -240,10 +235,10 @@ Currency MYR only. Data stored only on the home server and its USB backup.
 | FR-NOT-001 | A daily reminder run shall execute at **09:00 MYT** (time configurable by Admin). | M |
 | FR-NOT-002 | For each unpaid (not `Paid`, not cancelled) rent period the run shall send a rent reminder on: **due date − 7 days** (lead time configurable), **the due date**, and **every day after the due date** while still unpaid. | M |
 | FR-NOT-003 | If a period is created after its D−7 date has passed (e.g. tenancy entered late), it shall be picked up by the next run; the in-app reminder shall appear immediately. | M |
-| FR-NOT-004 | Rent reminders shall go to every assigned Agent of the unit. If the unit has **no** assigned Agent, they shall go to every Admin individually. | M |
-| FR-NOT-005 | **Admin digest:** at the same run, each Admin shall receive one message listing: rent due in the next 7 days, due today, overdue (with days overdue), renewals within 60 days, today's viewings, expired-not-closed tenancies, and units needing assignment. An empty digest shall not be sent. | S |
-| FR-NOT-006 | **Renewal reminder:** sent once, **60 days** (configurable) before a tenancy's end date, to assigned Agents (or Admins if none), unless a renewal already exists. | S |
-| FR-NOT-007 | **Viewing notifications:** sent immediately to assigned and attending person when a viewing is created, rescheduled, cancelled or handed over; plus a reminder at 09:00 on the viewing day. | M |
+| FR-NOT-004 | Rent reminders shall go to every Admin individually. *(Changed by CR-006: Agents do not handle rent.)* | M |
+| FR-NOT-005 | **Admin digest:** at the same run, each Admin shall receive one message listing: rent due in the next 7 days, due today, overdue (with days overdue), renewals within 60 days, today's viewings, pending viewing requests, and expired-not-closed tenancies. An empty digest shall not be sent. | S |
+| FR-NOT-006 | **Renewal reminder:** sent once, **60 days** (configurable) before a tenancy's end date, to every Admin, unless a renewal already exists. *(Changed by CR-006.)* | S |
+| FR-NOT-007 | **Viewing notifications:** sent immediately to assigned and attending person when a viewing is approved, rescheduled, cancelled or handed over; plus a reminder at 09:00 on the viewing day. Every Admin is notified of each new viewing request and of each `Converted` outcome; the requesting Agent is notified when their request is approved, declined (automatically or not) or expires (FR-VIEW-012–017). *(Changed by CR-006.)* | M |
 | FR-NOT-008 | Channels: **in-app** (always) and **email** (always, to the user's verified address). WhatsApp per FR-NOT-010/011. | M |
 | FR-NOT-009 | Email and WhatsApp messages shall contain **no renter personal data** — only property name, unit number, amount, date, and a link into the app. Viewing messages may include the prospect's first name only. Each message is in the recipient's language. | M |
 | FR-NOT-010 | **WhatsApp sender (experimental):** off by default. An Admin may link a dedicated WhatsApp number by scanning a QR code in Settings, see its connection status, and unlink it. | C |
@@ -267,7 +262,7 @@ Currency MYR only. Data stored only on the home server and its USB backup.
 | ID | Requirement | Pri |
 |---|---|---|
 | FR-CAL-001 | The calendar shall offer month, week, day and list (agenda) views; weeks start on Monday; times in 24-hour MYT. | M |
-| FR-CAL-002 | Agents shall see: rent due dates and renewal dates of their assigned units, and every viewing where they are the assigned **or** attending person. | M |
+| FR-CAL-002 | Agents shall see every viewing and viewing request where they are the assigned **or** attending person; other Agents' requests and viewings appear only as time slots (FR-VIEW-014). No rent or renewal events. *(Changed by CR-006.)* | M |
 | FR-CAL-003 | Admins shall see all events, filterable by agent, property and event type. | M |
 | FR-CAL-004 | Event types shall be distinguishable by colour **and** icon/label: rent due, rent overdue, renewal, viewing. | M |
 | FR-CAL-005 | A viewing event shall show the assigned person's name in **red** labelled "Assigned" and the attending person's name in **blue** labelled "Attending"; if they are the same person, one name with label "Assigned & attending". | M |
@@ -280,24 +275,30 @@ Currency MYR only. Data stored only on the home server and its USB backup.
 |---|---|---|
 | FR-VIEW-001 | A viewing shall have: one unit, date, start time, duration (default 30 minutes, **editable** in 15-minute steps from 15 min to 4 h), assigned person, attending person, prospect, notes. | M |
 | FR-VIEW-002 | Prospect details: name and phone (required); preferred move-in date, budget (RM), number of occupants, notes (optional). Prospects do not log in. | M |
-| FR-VIEW-003 | The three scenarios shall be supported: (1) Admin brings the prospect — assigned = attending = Admin; (2) Agent brings / is assigned — assigned = attending = Agent; (3) substitute — assigned = Agent A, attending = another user (Agent or Admin). | M |
-| FR-VIEW-004 | Every viewing shall have exactly one assigned person and one attending person (may be the same). When an Agent creates a viewing, both default to that Agent; when an Admin creates one, both default to the Admin and may be changed. | M |
-| FR-VIEW-005 | Viewing status: `Scheduled` → `Completed – Interested` / `Completed – Not interested` / `No-show` / `Cancelled` / `Converted` (booking made). Converting shall offer to set the unit to `Reserved`. | M |
-| FR-VIEW-006 | **Handover:** the assigned person or an Admin may set the attending person to any active user. Both the assigned and new attending person shall be notified (FR-NOT-007), and the change audit-logged. | M |
-| FR-VIEW-007 | A substitute's access (FR-ACL-003) starts at handover and ends at the **later** of the viewing's scheduled end time (start + duration) and 23:59 MYT on the viewing date, or immediately when the handover is reversed. If the viewing is rescheduled, the window moves with it. *(Changed by CR-003.)* | M |
+| FR-VIEW-003 | The three scenarios shall be supported: (1) Admin brings the prospect — assigned = attending = Admin; (2) Agent brings / is assigned — assigned = attending = Agent; (3) handover — assigned = Agent A, attending = another user (Agent or Admin), after an Admin approves it if Agent A asked (FR-VIEW-015, CR-006). | M |
+| FR-VIEW-004 | Every viewing shall have exactly one assigned person and one attending person (may be the same). When an Agent requests a viewing, both default to that Agent; when an Admin creates one, both default to the Admin and may be changed. | M |
+| FR-VIEW-005 | Viewing status: `Scheduled` → `Completed – Interested` / `Completed – Not interested` / `No-show` / `Cancelled` / `Converted` (booking made). `Converted` notifies every Admin (FR-NOT-007); an Admin then sets the unit to `Reserved`. *(Changed by CR-006.)* | M |
+| FR-VIEW-006 | **Handover:** an Admin may set the attending person to any active user; an Agent who is the assigned person may ask to, as a new request (FR-VIEW-015). Both the assigned and new attending person shall be notified (FR-NOT-007), and the change audit-logged. *(Changed by CR-006.)* | M |
+| FR-VIEW-007 | ~~Substitute access window.~~ **Removed by CR-006** (with the substitute rule; see FR-ACL-002/003 and FR-VIEW-017). | — |
 | FR-VIEW-008 | The system shall **warn** (not block) when the attending person or the unit already has an overlapping viewing. | M |
 | FR-VIEW-009 | The system shall warn (not block) when scheduling a viewing for a unit that is `Occupied` (without `Notice Given`) or `Unavailable`. | S |
 | FR-VIEW-010 | A "Duplicate for another unit" action shall copy prospect and time details to a new viewing (time shifted to follow the original). | S |
 | FR-VIEW-011 | Viewings shall be listable per unit, per user and per day. | M |
+| FR-VIEW-012 | **Viewing requests:** a viewing an Agent books is a *request*: `Requested` → `Approved` (it becomes a `Scheduled` viewing) or `Declined` (optional reason); the Agent may cancel it while `Requested` or `Approved`. A viewing an Admin books is approved at once. *(CR-006)* | M |
+| FR-VIEW-013 | Requests for the same unit may overlap. Approving one shall decline every overlapping `Requested` one with the reason "Another viewing was approved for this time"; approval is refused if it overlaps an already approved viewing of that unit. The Admin may also decline all of them, with an optional reason. *(CR-006)* | M |
+| FR-VIEW-014 | When choosing a time, an Agent shall see other Agents' pending requests for that unit as "pending request" and approved viewings as "busy" — time only, no names or prospects. A pending time may still be requested; a busy one may not. *(CR-006)* | M |
+| FR-VIEW-015 | An Agent moving an approved viewing to another time, or handing it over, makes a new request linked to the original; the original stays until the new one is approved. *(CR-006)* | M |
+| FR-VIEW-016 | A request not decided by its start time shall expire, and its Agent shall be notified. *(CR-006)* | M |
+| FR-VIEW-017 | When an Admin changes a unit away from `Vacant` / `Notice Given` while it has upcoming viewings or requests, the app shall list them and ask for confirmation; on confirm they are flagged "unit no longer available" (not cancelled). Affected Agents are notified and shown a pop-up the next time they open the app, and keep read-only access to that unit's details and photos until the viewing ends. *(CR-006)* | M |
 
 ### 3.11 Search and dashboard (SRCH / DASH)
 
 | ID | Requirement | Pri |
 |---|---|---|
-| FR-SRCH-001 | One search box shall find units (unit number, property name), renters (name, phone, last 4 digits of ID) and prospects (name, phone), limited to records the user may access. | M |
+| FR-SRCH-001 | One search box shall find units (unit number, property name), renters (name, phone, last 4 digits of ID) and prospects (name, phone), limited to records the user may access — for Agents, available units and their own prospects (CR-006). | M |
 | FR-SRCH-002 | Search shall match Chinese characters and be case-insensitive for Latin text; results grouped by type. | M |
-| FR-DASH-001 | The dashboard shall show: unit counts by status, rent due in the next 7 days, overdue rent, today's viewings, and the current user's unread notifications. | S |
-| FR-DASH-002 | Admin dashboard shall additionally show: units needing assignment, expired-not-closed tenancies, notification delivery problems, retention prompts. | S |
+| FR-DASH-001 | An Agent's dashboard shall show: their upcoming viewings and requests (today first), the number of available units (linking to the filtered list), and unread notifications. *(Changed by CR-006.)* | S |
+| FR-DASH-002 | The Admin dashboard shall show: **viewing requests (n)** at the top, overlapping ones grouped, with Approve / Decline; unit counts by status, rent due in the next 7 days, overdue rent, today's viewings, expired-not-closed tenancies, notification delivery problems, retention prompts and unread notifications. *(Changed by CR-006.)* | S |
 
 ### 3.12 Audit log (AUD)
 
@@ -421,9 +422,7 @@ Currency MYR only. Data stored only on the home server and its USB backup.
 
 ```mermaid
 erDiagram
-    USER ||--o{ UNIT_ASSIGNMENT : "assigned via"
     PROPERTY ||--|{ UNIT : contains
-    UNIT ||--o{ UNIT_ASSIGNMENT : has
     UNIT ||--o{ TENANCY : "let through"
     UNIT ||--o{ UNIT_PHOTO : has
     UNIT ||--o{ VIEWING : "shown in"
@@ -454,10 +453,10 @@ State diagrams for Unit, Tenancy, Rent period and Viewing are in [use-cases.md �
 | BR-02 | Reminders D−7, D-day, then daily while unpaid, 09:00 MYT | FR-NOT-001/002 (overdue cadence changed from "every 3 days" to **daily** in Phase 2 interview) |
 | BR-03 | End date = start + duration − 1 day; no reminders after end or after move-out | FR-TEN-002, FR-TEN-006 |
 | BR-04 | Renewal reminder 60 days before end | FR-NOT-006 |
-| BR-05 | Reminders to assigned agents; Admins if none; Admin digest daily | FR-NOT-004/005 |
+| BR-05 | Rent reminders to Admins (CR-006); Admin digest daily | FR-NOT-004/005 |
 | BR-06 | Three viewing scenarios | FR-VIEW-003 |
 | BR-07 | Assigned = red + label, attending = blue + label | FR-CAL-005 |
-| BR-08 | Substitute access: read-only, until the viewing ends or 23:59 on the viewing day, whichever is later | FR-VIEW-007, FR-ACL-003, CR-003 |
+| BR-08 | ~~Substitute access window~~ — removed by CR-006; Agents' viewings need Admin approval instead | FR-VIEW-012, CR-006 |
 | BR-09 | Deposits entered manually, no calculation | FR-TEN-010 |
 | BR-10 | Photo sets optional | FR-DOC-011 |
 | BR-11 | 7-year retention prompt; manual archive/purge any time | FR-RET-001–003 |

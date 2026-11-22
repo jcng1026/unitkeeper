@@ -24,17 +24,16 @@ extension to see them locally.
 flowchart LR
     Admin(["👤 Admin"])
     Agent(["👤 Agent"])
-    Sub(["👤 Substitute<br/>(Agent or Admin)"])
     Clock(["⏰ Scheduler<br/>09:00 MYT"])
 
     subgraph UK["UnitKeeper"]
         UC1["UC-01 Manage users & sessions"]
-        UC2["UC-02 Manage properties, units & assignments"]
+        UC2["UC-02 Manage properties & units"]
         UC3["UC-03 Create tenancy with agreement"]
         UC4["UC-04 Scan agreement"]
         UC5["UC-05 Record payment"]
         UC6["UC-06 Send daily reminders & digest"]
-        UC7["UC-07 Book viewing"]
+        UC7["UC-07 Book / request viewing"]
         UC8["UC-08 Hand over viewing"]
         UC9["UC-09 Attend viewing & record outcome"]
         UC10["UC-10 View calendar & dashboard"]
@@ -44,15 +43,14 @@ flowchart LR
     end
 
     Admin --- UC1 & UC2 & UC11 & UC12 & UC13
-    Admin --- UC3 & UC5 & UC7 & UC8 & UC10
-    Agent --- UC3 & UC5 & UC7 & UC8 & UC9 & UC10
+    Admin --- UC3 & UC5 & UC7 & UC8 & UC9 & UC10
+    Agent --- UC7 & UC8 & UC9 & UC10
     Admin --- UC4
-    Sub --- UC9
     Clock --- UC6
     UC3 -.->|includes, optional| UC4
 ```
 
-Admins can do everything an Agent can, on all units. An Agent is limited to assigned units (SRS §3.2).
+Admins can do everything an Agent can, on all units. An Agent brings customers to viewings: they see available units and their own viewings, and their viewings need an Admin's approval (SRS §3.2, CR-006).
 
 ---
 
@@ -62,7 +60,7 @@ Admins can do everything an Agent can, on all units. An Agent is limited to assi
 
 | Item | Detail |
 |---|---|
-| Actors | Agent (assigned to unit) or Admin; only an Admin attaches the agreement (CR-004) |
+| Actors | Admin (CR-006; only an Admin attaches the agreement, CR-004) |
 | Preconditions | User logged in; unit not `Unavailable`; renter exists or is created in the flow |
 | Trigger | User taps "New tenancy" on a unit page |
 | Requirements | FR-TEN-001–005, FR-RENT-001–002, FR-DOC-001–009, FR-TEN-010 |
@@ -71,7 +69,7 @@ Admins can do everything an Agent can, on all units. An Agent is limited to assi
 1. User selects or creates the renter (UC: record renter).
 2. User enters start date, duration (months) and monthly rent.
 3. System shows the computed end date and the first three due dates for confirmation.
-4. An Admin attaches the agreement: uploads a PDF **or** scans it (UC-04). An Agent skips this step.
+4. The Admin attaches the agreement: uploads a PDF **or** scans it (UC-04), or skips this step for now.
 5. User optionally adds deposit entries and a move-in photo set.
 6. User saves. System creates the tenancy, rent periods and agreement version 1, writes audit entries,
    and — if the start date is today or earlier — sets the unit to `Occupied`.
@@ -79,7 +77,7 @@ Admins can do everything an Agent can, on all units. An Agent is limited to assi
 **Alternative flows**
 - **3a. Start date in the past** → continue with UC-13 (migration: "paid up to").
 - **3b. Dates overlap another tenancy** → system rejects with the conflicting tenancy's dates; return to step 2.
-- **4a. Agreement not available yet, or the user is an Agent** → the tenancy is saved without it and shows "Agreement missing" to Admins until one is attached.
+- **4a. Agreement not available yet** → the tenancy is saved without it and shows "Agreement missing" to Admins until one is attached.
 - **4b. File is not a real PDF** → rejected; return to step 4.
 
 **Postconditions:** tenancy and rent periods exist; reminders will be selected by UC-06.
@@ -112,7 +110,7 @@ Admins can do everything an Agent can, on all units. An Agent is limited to assi
 
 | Item | Detail |
 |---|---|
-| Actors | Agent (assigned) or Admin |
+| Actors | Admin (CR-006) |
 | Requirements | FR-RENT-003–007, FR-DOC-014 |
 
 **Main flow:** user opens the unit or a reminder → selects the rent period (defaults to the oldest unpaid)
@@ -142,7 +140,7 @@ sequenceDiagram
     W->>DB: Select unpaid periods where today = due−7, today = due, or today > due
     W->>DB: Select tenancies with end date = today + 60 and no renewal
     W->>DB: Select today's viewings
-    loop each reminder × recipient (assigned agents, else Admins)
+    loop each reminder × recipient (every Admin; viewing reminders to assigned and attending person)
         W->>DB: Already sent today (period, user, channel)? → skip
         W->>DB: Create in-app notification
         W->>E: Send email in recipient's language (no renter personal data)
@@ -161,28 +159,29 @@ sequenceDiagram
 
 | Item | Detail |
 |---|---|
-| Actors | Assigned person of the viewing, or Admin |
-| Requirements | FR-VIEW-006–007, FR-ACL-003, FR-NOT-007, FR-CAL-005 |
+| Actors | Assigned person of the viewing (as a request), Admin (approves, or hands over directly) |
+| Requirements | FR-VIEW-006, -015, FR-ACL-003, FR-NOT-007, FR-CAL-005 *(changed by CR-006)* |
 
 ```mermaid
 sequenceDiagram
     autonumber
     actor A as Agent A (assigned)
     participant UK as UnitKeeper
-    actor B as Agent B (substitute)
+    actor Ad as Admin
+    actor B as Agent B
 
     A->>UK: Open viewing, choose "Hand over", pick B
-    UK->>UK: Check A is assigned person (or Admin), B is active
-    UK->>UK: Set attending = B; grant B read-only access until the viewing ends or 23:59 that day, whichever is later
-    UK->>UK: Audit entry "handover A → B"
+    UK->>UK: Check A is assigned person, B is active
+    UK-->>Ad: Handover request (in-app + email)
+    Ad->>UK: Approve
+    UK->>UK: Set attending = B; audit entry "handover A → B"
     UK-->>A: Confirmation; viewing shows A (red, Assigned) + B (blue, Attending)
     UK-->>B: Notification (in-app + email): unit, date, time
     B->>UK: On the day: open viewing → unit details, unit photos, prospect contact
     B->>UK: Record outcome
-    Note over UK,B: After the later of the viewing's end and 23:59 that day, B's access ends (CR-003).
 ```
 
-**Alternative flows:** A changes mind → hands back to self; B's access is removed immediately ·
+**Alternative flows:** an Admin hands over directly (no request) · the Admin declines → nothing changes ·
 B is deactivated before the viewing → viewing flagged for reassignment (FR-AUTH-011) ·
 an Agent who is *not* the assigned person cannot hand over.
 
@@ -190,7 +189,7 @@ an Agent who is *not* the assigned person cannot hand over.
 
 | Item | Detail |
 |---|---|
-| Actors | Admin (typically) or Agent |
+| Actors | Admin |
 | Requirements | FR-TEN-005, FR-NOT-003 |
 
 **Main flow:** as UC-03, but the start date is in the past → system asks "Rent paid up to which month?"

@@ -55,7 +55,7 @@ endpoints to fix the conventions and teach the format.
 | 401 | Not logged in / session expired | `UNAUTHENTICATED`, `SESSION_EXPIRED` |
 | 403 | Logged in but CSRF missing, 2FA not enrolled, account locked | `CSRF_INVALID`, `TOTP_REQUIRED`, `ACCOUNT_LOCKED` |
 | 404 | Not found **or not allowed** (never reveal existence — FR-ACL-004) | `NOT_FOUND` |
-| 409 | Business rule conflict | `TENANCY_OVERLAP`, `UNIT_UNAVAILABLE`, `AMENDMENT_HAS_PAYMENTS`, `LAST_ADMIN`, `USER_NOT_ACTIVE`, `PROPERTY_EXISTS`, `UNIT_NUMBER_TAKEN`, `NOT_AN_AGENT`, `STATUS_NOT_ALLOWED` |
+| 409 | Business rule conflict | `TENANCY_OVERLAP`, `UNIT_UNAVAILABLE`, `AMENDMENT_HAS_PAYMENTS`, `LAST_ADMIN`, `USER_NOT_ACTIVE`, `PROPERTY_EXISTS`, `UNIT_NUMBER_TAKEN`, `STATUS_NOT_ALLOWED` |
 | 413 | File too large | `FILE_TOO_LARGE` |
 | 415 | File type not allowed (magic bytes) | `FILE_TYPE_REJECTED` |
 | 422 | Valid but needs confirmation | `PAYMENT_EXCEEDS_REMAINING` (resend with `"confirm": true`) |
@@ -66,7 +66,7 @@ response as `"warnings": [{ "code": "VIEWING_OVERLAP", … }]`.
 
 ## 2. Endpoint catalogue
 
-Roles: **A** = Admin · **G** = Agent on assigned units · **S** = substitute (that viewing, that day) ·
+Roles: **A** = Admin · **G** = Agent, limited to available units and their own viewings (FR-ACL-002, CR-006) ·
 **Any** = any logged-in user · **Public** = no session (token-protected).
 
 ### 2.1 Auth and profile
@@ -91,36 +91,34 @@ Roles: **A** = Admin · **G** = Agent on assigned units · **S** = substitute (t
 | GET | `/users` | A | List users: role, status, 2FA set up, active sessions, last seen | FR-AUTH-009 |
 | POST | `/users/invitations` | A | Invite email + role | FR-AUTH-001 |
 | PATCH | `/users/{id}` | A | Change role (last-admin guard) | FR-AUTH-012 |
-| POST | `/users/{id}/deactivate` | A | Deactivate; ends sessions and trusted devices; cancels a pending invitation; unassigns units and flags viewings (that part arrives with assignments, US-07) | FR-AUTH-010/011 |
+| POST | `/users/{id}/deactivate` | A | Deactivate; ends sessions and trusted devices; cancels a pending invitation; cancels the Agent's viewing requests and flags their viewings (that part arrives with viewings, Sprint 5) | FR-AUTH-010/011 |
 | POST | `/users/{id}/reactivate` | A | Reactivate: back to active, or to invited if they never finished their invitation | — |
 | POST | `/users/{id}/reset-totp` | A | Force 2FA re-enrolment: secret and recovery codes stop working, signed out everywhere | FR-AUTH-013 |
 | GET | `/users/{id}/sessions` | A | Active sessions | FR-AUTH-009 |
 | DELETE | `/sessions/{id}` | A | Revoke a session | FR-AUTH-009 |
 
-### 2.3 Properties, units, assignments
+### 2.3 Properties and units
 
 | Method | Path | Who | Purpose | Requirements |
 |---|---|---|---|---|
-| GET | `/properties` | A, G (only properties containing their units) | List | FR-PROP-001 |
+| GET | `/properties` | A, G (only properties with available units; `unitCount` counts those) | List | FR-PROP-001 |
 | POST / PATCH | `/properties`, `/properties/{id}` | A | Create / edit | FR-PROP-001 |
-| POST | `/properties/{id}/assign-all` | A | `{agentId}` → `{unitsAssigned}`: assign an agent to all **current** units (later units are not included) | FR-PROP-006 |
-| GET | `/units` | A, G | List with filters `propertyId`, `status`, `agentId`, `needsAssignment` | FR-PROP-007/009 |
+| GET | `/units` | A, G (available units only) | List with filters `propertyId`, `status`, `minBedrooms`, `minBathrooms`, `minRentSen`, `maxRentSen` (a unit without that value doesn't match its filter) | FR-PROP-009 |
 | POST | `/units` | A | Create | FR-PROP-002 |
-| GET | `/units/{id}` | A, G, S (limited fields) | Unit page bundle: details, status, current tenancy summary, agreement link, photo sets, this month's rent, upcoming viewings | FR-PROP-008 |
-| PATCH | `/units/{id}` | A, G | Edit details | FR-PROP-002 |
-| POST | `/units/{id}/status` | A, G | Manual status change `{ status, reason? }` (reason ≤ 200). Only the moves in use-cases §3.1; the unit's `statusOptions` lists them. Otherwise 409 `STATUS_NOT_ALLOWED` with `{ from, to }` | FR-PROP-005 |
-| GET | `/units/{id}/status-history` | A, G | Status history, newest first: from, to, reason, when, who (`null` = automatic) | FR-PROP-005 |
-| PUT / DELETE | `/units/{id}/assignments/{userId}` | A | Assign / unassign an agent (safe to repeat); only active or invited agents (`NOT_AN_AGENT` otherwise). Deactivating an agent removes all their assignments (FR-AUTH-011) | FR-PROP-006 |
+| GET | `/units/{id}` | A, G (available units, or read-only for their upcoming viewing, FR-VIEW-017) | Unit page bundle: details, status, current tenancy summary, agreement link, photo sets, this month's rent, upcoming viewings (Agents: details, asking rent, status, unit photos only; `statusOptions` empty) | FR-PROP-008, FR-ACL-002 |
+| PATCH | `/units/{id}` | A | Edit details | FR-PROP-002 |
+| POST | `/units/{id}/status` | A | Manual status change `{ status, reason? }` (reason ≤ 200). Only the moves in use-cases §3.1; the unit's `statusOptions` lists them. Otherwise 409 `STATUS_NOT_ALLOWED` with `{ from, to }` | FR-PROP-005 |
+| GET | `/units/{id}/status-history` | A | Status history, newest first: from, to, reason, when, who (`null` = automatic) | FR-PROP-005 |
 
 ### 2.4 Renters
 
 | Method | Path | Who | Purpose | Requirements |
 |---|---|---|---|---|
-| GET | `/renters` | A, G | List (ID masked) | FR-RNT-004 |
-| POST | `/renters` | A, G | Create; returns `warnings` for duplicate phone/ID | FR-RNT-001–003 |
-| GET | `/renters/{id}` | A, G | Detail + tenancy history (scoped) — ID still masked | FR-RNT-005, FR-ACL-002 |
+| GET | `/renters` | A | List (ID masked) | FR-RNT-004 |
+| POST | `/renters` | A | Create; returns `warnings` for duplicate phone/ID | FR-RNT-001–003 |
+| GET | `/renters/{id}` | A | Detail + tenancy history — ID still masked | FR-RNT-005 |
 | POST | `/renters/{id}/reveal-id` | A | Returns full ID number; audit-logged | FR-RNT-004, FR-ACL-006 |
-| PATCH | `/renters/{id}` | A, G | Edit | FR-RNT-001 |
+| PATCH | `/renters/{id}` | A | Edit | FR-RNT-001 |
 | POST | `/renters/{id}/archive` · `/unarchive` | A | Archive / restore | FR-RET-002 |
 | POST | `/renters/{id}/purge` | A | Body `{ "confirmName": "…" }` | FR-RET-003 |
 
@@ -128,17 +126,17 @@ Roles: **A** = Admin · **G** = Agent on assigned units · **S** = substitute (t
 
 | Method | Path | Who | Purpose | Requirements |
 |---|---|---|---|---|
-| POST | `/tenancies/preview` | A, G | Dry run: returns end date + rent periods without saving (powers the form preview) | FR-TEN-002, FR-RENT-002 |
-| POST | `/tenancies` | A, G | Create (incl. `paidUpTo` for migration) → generates periods | FR-TEN-001–005 |
-| GET | `/tenancies/{id}` | A, G | Detail incl. status, periods with status, deposits, photo sets; agreements for Admins only | FR-TEN-004, FR-ACL-006 |
-| PATCH | `/tenancies/{id}` | A, G | Edit notes/occupants (dates locked once payments exist) | FR-TEN-001 |
-| POST | `/tenancies/{id}/close` | A, G | `{ moveOutDate }` → cancels later periods, updates unit | FR-TEN-006 |
-| POST | `/tenancies/{id}/renew` | A, G | New linked tenancy | FR-TEN-008 |
-| POST | `/tenancies/{id}/amendments` | A, G | `{ effectivePeriodNo, monthlyRentSen }` | FR-TEN-009 |
-| GET | `/rent-periods?status=overdue&dueFrom=&dueTo=` | A, G | Cross-unit rent lists for dashboard | FR-RENT-005/007 |
-| POST | `/rent-periods/{id}/payments` | A, G | Record payment (multipart if receipt) | FR-RENT-003/004, FR-DOC-014 |
-| POST | `/payments/{id}/void` | A, G | `{ reason }` | FR-RENT-006 |
-| POST / PATCH | `/tenancies/{id}/deposits`, `/deposits/{id}` | A, G | Deposit entries (no totals returned) | FR-TEN-010 |
+| POST | `/tenancies/preview` | A | Dry run: returns end date + rent periods without saving (powers the form preview) | FR-TEN-002, FR-RENT-002 |
+| POST | `/tenancies` | A | Create (incl. `paidUpTo` for migration) → generates periods | FR-TEN-001–005 |
+| GET | `/tenancies/{id}` | A | Detail incl. status, periods with status, deposits, photo sets, agreements | FR-TEN-004, FR-ACL-006 |
+| PATCH | `/tenancies/{id}` | A | Edit notes/occupants (dates locked once payments exist) | FR-TEN-001 |
+| POST | `/tenancies/{id}/close` | A | `{ moveOutDate }` → cancels later periods, updates unit | FR-TEN-006 |
+| POST | `/tenancies/{id}/renew` | A | New linked tenancy | FR-TEN-008 |
+| POST | `/tenancies/{id}/amendments` | A | `{ effectivePeriodNo, monthlyRentSen }` | FR-TEN-009 |
+| GET | `/rent-periods?status=overdue&dueFrom=&dueTo=` | A | Cross-unit rent lists for dashboard | FR-RENT-005/007 |
+| POST | `/rent-periods/{id}/payments` | A | Record payment (multipart if receipt) | FR-RENT-003/004, FR-DOC-014 |
+| POST | `/payments/{id}/void` | A | `{ reason }` | FR-RENT-006 |
+| POST / PATCH | `/tenancies/{id}/deposits`, `/deposits/{id}` | A | Deposit entries (no totals returned) | FR-TEN-010 |
 
 ### 2.6 Documents and photos
 
@@ -146,24 +144,26 @@ Roles: **A** = Admin · **G** = Agent on assigned units · **S** = substitute (t
 |---|---|---|---|---|
 | POST | `/tenancies/{id}/agreements` | A | Upload PDF (`source=upload\|scan`) → next version | FR-DOC-001/002/009 |
 | GET | `/tenancies/{id}/agreements` | A | Version list | FR-DOC-001, FR-ACL-006 |
-| GET | `/files/{id}` | A (agreements); A, G (photos, receipts); S (unit photos only) | Stream file after permission check; agreements audit-logged | FR-DOC-003, FR-ACL-006 |
+| GET | `/files/{id}` | A (all); G (unit photos of units they may see) | Stream file after permission check; agreements audit-logged | FR-DOC-003, FR-ACL-006 |
 | GET | `/files/{id}/thumb` | same as above | Thumbnail | FR-DOC-012 |
-| POST | `/tenancies/{id}/photo-sets/{kind}/photos` | A, G | Upload condition photos (`kind` = `move-in`\|`move-out`) | FR-DOC-011/012 |
-| POST | `/units/{id}/photos` | A, G | Upload unit photos | FR-DOC-013 |
-| PATCH / DELETE | `/photos/{id}` | A, G | Caption, order / remove | FR-DOC-011 |
+| POST | `/tenancies/{id}/photo-sets/{kind}/photos` | A | Upload condition photos (`kind` = `move-in`\|`move-out`) | FR-DOC-011/012 |
+| POST | `/units/{id}/photos` | A | Upload unit photos | FR-DOC-013 |
+| PATCH / DELETE | `/photos/{id}` | A | Caption, order / remove | FR-DOC-011 |
 
 ### 2.7 Viewings and calendar
 
 | Method | Path | Who | Purpose | Requirements |
 |---|---|---|---|---|
 | GET | `/viewings?unitId=&userId=&date=` | A, G (own) | List | FR-VIEW-011 |
-| POST | `/viewings` | A, G (assigned unit) | Create with prospect (new or existing) → `warnings` | FR-VIEW-001–004/008/009 |
-| GET | `/viewings/{id}` | A, G, S | Detail (S: unit basics, unit photos, prospect contact) | FR-ACL-003 |
-| PATCH | `/viewings/{id}` | A, G | Reschedule, duration, notes | FR-VIEW-001 |
-| POST | `/viewings/{id}/handover` | A, assigned person | `{ attendingUserId }` | FR-VIEW-006/007 |
-| POST | `/viewings/{id}/outcome` | A, G, S | `{ status }`; `converted` → `suggestUnitStatus: reserved` | FR-VIEW-005 |
+| POST | `/viewings` | A (approved at once), G (available unit → `requested`) | Create with prospect (new or existing) → `warnings` | FR-VIEW-001–004/008/009/012 |
+| GET | `/viewings/slots?unitId=&date=` | A, G | Time slots of that unit: `pending` / `busy`, no names or prospects | FR-VIEW-014 |
+| POST | `/viewings/{id}/approve` · `/decline` | A | Approve (declines overlapping requests) / decline `{ reason? }` | FR-VIEW-012/013 |
+| GET | `/viewings/{id}` | A, G (assigned or attending) | Detail incl. prospect contact | FR-ACL-003 |
+| PATCH | `/viewings/{id}` | A, G | Reschedule, duration, notes (G: a new linked request) | FR-VIEW-001/015 |
+| POST | `/viewings/{id}/handover` | A, assigned person (as a request) | `{ attendingUserId }` | FR-VIEW-006/015 |
+| POST | `/viewings/{id}/outcome` | A, G (attending) | `{ status }`; `converted` notifies every Admin | FR-VIEW-005 |
 | POST | `/viewings/{id}/duplicate` | A, G | `{ unitId }` → follows the original | FR-VIEW-010 |
-| GET | `/calendar?from=&to=&types=&agentId=&propertyId=` | A (all), G (own) | Events: rent due/overdue, renewal, viewing (with assigned/attending names + role labels) | FR-CAL-001–006 |
+| GET | `/calendar?from=&to=&types=&agentId=&propertyId=` | A (all), G (own viewings and requests only) | Events: rent due/overdue, renewal, viewing (with assigned/attending names + role labels) | FR-CAL-001–006 |
 
 ### 2.8 Search, dashboard, notifications, settings, audit, health
 
@@ -202,7 +202,7 @@ Content-Type: application/json
 ```
 
 Server steps: session → CSRF → Zod (`PaymentCreate`) → load period → `can(user, "payment:create", period)`
-(scope: unit assigned?) → reject future `paidOn` (MYT) → if `amountSen` > remaining and no `confirm` → 422
+(Admin only, CR-006) → reject future `paidOn` (MYT) → if `amountSen` > remaining and no `confirm` → 422
 → `BEGIN` → insert payment → insert audit → `COMMIT` → return recomputed status.
 
 ## 4. Approval

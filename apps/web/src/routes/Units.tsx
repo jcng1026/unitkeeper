@@ -1,10 +1,17 @@
-import { UNIT_STATUSES, type UnitStatus, can } from "@unitkeeper/shared";
+import {
+  AVAILABLE_STATUSES,
+  UNIT_STATUSES,
+  type UnitStatus,
+  can,
+  formatRM,
+  parseRM,
+} from "@unitkeeper/shared";
 import { Building2, ChevronRight, Plus } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useOutletContext, useSearchParams } from "react-router";
 import type { Me } from "../api/auth.ts";
 import { type Unit, useProperties, useUnits } from "../api/properties.ts";
-import { useUsers } from "../api/users.ts";
 import { FormError } from "../components/AuthShell.tsx";
 import { UnitStatusLabel } from "../components/UnitStatus.tsx";
 import { errorMessage } from "../lib/errors.ts";
@@ -20,31 +27,43 @@ export function useUnitFacts() {
     ].filter(Boolean) as string[];
 }
 
+/** "At least" choices for bedrooms and bathrooms (FR-PROP-009, CR-006). */
+const AT_LEAST = [1, 2, 3, 4];
+
+/** A whole number from the address, or undefined when it's missing or not a number someone could have chosen. */
+const countParam = (value: string | null) => (value && /^\d+$/.test(value) ? Number(value) : undefined);
+
 /**
- * FR-PROP-009: units, filterable by property and status. The filters live in the address (?propertyId=&status=),
- * so Back, reload and a shared link all keep them. An Agent's list holds only their assigned units (US-08).
+ * FR-PROP-009: units, filterable by property, status, bedrooms and bathrooms (at least N) and asking rent
+ * (RM range). The filters live in the address (?propertyId=&status=&minBedrooms=&minRent=…), so Back, reload and
+ * a shared link all keep them. An Agent's list holds only available units (US-08, CR-006).
  */
 export function Units() {
   const { t } = useTranslation();
   const me = useOutletContext<Me>();
+  const facts = useUnitFacts();
   const [params, setParams] = useSearchParams();
   const propertyId = params.get("propertyId") ?? "";
   const status = (params.get("status") ?? "") as UnitStatus | "";
-  // "agent" is an Agent's id, or "none" for FR-PROP-007's "Needs assignment".
-  const agent = params.get("agent") ?? "";
-  // Adding units and properties, and the Agent filter, are Admin work (permission matrix); hiding them is tidiness,
-  // the API refuses anyway.
+  const minBedrooms = countParam(params.get("minBedrooms"));
+  const minBathrooms = countParam(params.get("minBathrooms"));
+  // Rent is kept in the address as typed (RM, "1,500" or "1500.50") and sent to the API in sen.
+  const minRent = params.get("minRent") ?? "";
+  const maxRent = params.get("maxRent") ?? "";
+  // Adding units and properties is Admin work (permission matrix); hiding it is tidiness, the API refuses anyway.
   const isAdmin = can(me.role, "property:manage");
   const properties = useProperties();
-  const users = useUsers(isAdmin);
-  const agents = (users.data ?? []).filter((u) => u.role === "agent" && u.status !== "deactivated");
   const units = useUnits({
     propertyId: propertyId || undefined,
     status: status || undefined,
-    agentId: agent && agent !== "none" ? agent : undefined,
-    needsAssignment: agent === "none" || undefined,
+    minBedrooms,
+    minBathrooms,
+    minRentSen: parseRM(minRent) ?? undefined,
+    maxRentSen: parseRM(maxRent) ?? undefined,
   });
-  const filtered = Boolean(propertyId || status || agent);
+  const filtered = Boolean(
+    propertyId || status || minBedrooms !== undefined || minBathrooms !== undefined || minRent || maxRent,
+  );
 
   const setFilter = (key: string, value: string) => {
     const next = new URLSearchParams(params);
@@ -92,27 +111,51 @@ export function Units() {
             <span className="sr-only">{t("status")}</span>
             <select value={status} onChange={(e) => setFilter("status", e.target.value)}>
               <option value="">{t("allStatus")}</option>
-              {UNIT_STATUSES.map((s) => (
+              {/* An Agent only ever sees available units: other statuses could never match (CR-006). */}
+              {(isAdmin ? UNIT_STATUSES : AVAILABLE_STATUSES).map((s) => (
                 <option key={s} value={s}>
                   {t(`st_${s}`)}
                 </option>
               ))}
             </select>
           </label>
-          {isAdmin && (
-            <label className="field">
-              <span className="sr-only">{t("agentFilter")}</span>
-              <select value={agent} onChange={(e) => setFilter("agent", e.target.value)}>
-                <option value="">{t("allAgents")}</option>
-                <option value="none">{t("needsAssignment")}</option>
-                {agents.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.displayName}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
+          <label className="field">
+            <span className="sr-only">{t("bedrooms")}</span>
+            <select value={minBedrooms ?? ""} onChange={(e) => setFilter("minBedrooms", e.target.value)}>
+              <option value="">{t("anyBedrooms")}</option>
+              {AT_LEAST.map((n) => (
+                <option key={n} value={n}>
+                  {t("minBedroomsN", { n })}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span className="sr-only">{t("bathrooms")}</span>
+            <select value={minBathrooms ?? ""} onChange={(e) => setFilter("minBathrooms", e.target.value)}>
+              <option value="">{t("anyBathrooms")}</option>
+              {AT_LEAST.map((n) => (
+                <option key={n} value={n}>
+                  {t("minBathroomsN", { n })}
+                </option>
+              ))}
+            </select>
+          </label>
+          <RentFilter
+            min={minRent}
+            max={maxRent}
+            onApply={(min, max) => {
+              const next = new URLSearchParams(params);
+              for (const [key, value] of [
+                ["minRent", min],
+                ["maxRent", max],
+              ] as const) {
+                if (value) next.set(key, value);
+                else next.delete(key);
+              }
+              setParams(next, { replace: true });
+            }}
+          />
         </div>
       )}
 
@@ -150,13 +193,16 @@ export function Units() {
             <Link key={u.id} to={`/units/${u.id}`} className="row link">
               <span className="grow">
                 <span className="l1 mono">{u.unitNumber}</span>
-                <span className="l2">
-                  {u.propertyName} ·{" "}
-                  {u.agents.length > 0 ? (
-                    u.agents.map((a) => a.displayName).join(", ")
-                  ) : (
-                    <span className="warn-text-inline">{t("noAgent")}</span>
-                  )}
+                {/* Wraps rather than cutting off the asking rent on a phone. */}
+                <span className="l2 wrap">
+                  {[
+                    u.propertyName,
+                    ...facts(u),
+                    // "RM" and the amount stay on one line.
+                    u.askingRentSen !== null && formatRM(u.askingRentSen).replace(" ", "\u00a0"),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </span>
               </span>
               <span className="end">
@@ -168,5 +214,63 @@ export function Units() {
         </div>
       )}
     </>
+  );
+}
+
+/**
+ * FR-PROP-009 (CR-006): asking rent from / up to, in RM. Applied when the user leaves a box or presses Enter, not
+ * on every key press; text that isn't an amount is shown as an error and not applied.
+ */
+function RentFilter({
+  min,
+  max,
+  onApply,
+}: {
+  min: string;
+  max: string;
+  onApply: (min: string, max: string) => void;
+}) {
+  const { t } = useTranslation();
+  const [from, setFrom] = useState(min);
+  const [to, setTo] = useState(max);
+  useEffect(() => {
+    setFrom(min);
+    setTo(max);
+  }, [min, max]);
+  const bad = (text: string) => text.trim() !== "" && parseRM(text) === null;
+  const apply = () => {
+    if (!bad(from) && !bad(to) && (from.trim() !== min || to.trim() !== max)) onApply(from.trim(), to.trim());
+  };
+  return (
+    <form
+      className="rent-range"
+      onSubmit={(e) => {
+        e.preventDefault();
+        apply();
+      }}
+    >
+      {(
+        [
+          [t("rentFrom"), from, setFrom],
+          [t("rentTo"), to, setTo],
+        ] as const
+      ).map(([label, value, set]) => (
+        <label key={label} className="field">
+          <span className="sr-only">{label}</span>
+          <input
+            inputMode="decimal"
+            placeholder={label}
+            value={value}
+            aria-invalid={bad(value) || undefined}
+            onChange={(e) => set(e.target.value)}
+            onBlur={apply}
+          />
+        </label>
+      ))}
+      {/* Enter in either box applies; the button is for those who look for one. */}
+      <button type="submit" className="sr-only">
+        {t("applyRent")}
+      </button>
+    </form>
   );
 }

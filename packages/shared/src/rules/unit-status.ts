@@ -1,5 +1,8 @@
 import type { UnitStatus } from "../schemas/properties.ts";
 
+/** FR-ACL-002 (CR-006): the statuses in which a unit is available, and so the only units Agents see. */
+export const AVAILABLE_STATUSES = ["vacant", "notice_given"] as const satisfies readonly UnitStatus[];
+
 /** What a unit's tenancies say its status is: Occupied while one is active, otherwise Vacant (FR-PROP-004). */
 export type ImpliedStatus = "vacant" | "occupied";
 
