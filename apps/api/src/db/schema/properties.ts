@@ -108,3 +108,23 @@ export const unitAssignments = pgTable(
   },
   (t) => [primaryKey({ columns: [t.unitId, t.userId] }), index("unit_assignments_user").on(t.userId)],
 );
+
+/**
+ * FR-PROP-005: every status change, manual or automatic, with who, when and why. `changed_by` is null when the
+ * system changed it (a tenancy starting or closing, FR-PROP-004).
+ */
+export const unitStatusHistory = pgTable(
+  "unit_status_history",
+  {
+    id: uuid("id").primaryKey(),
+    unitId: uuid("unit_id")
+      .notNull()
+      .references(() => units.id),
+    fromStatus: unitStatus("from_status"),
+    toStatus: unitStatus("to_status").notNull(),
+    changedBy: uuid("changed_by").references(() => users.id),
+    reason: text("reason"),
+    changedAt: tsz("changed_at").notNull().defaultNow(),
+  },
+  (t) => [index("unit_status_history_unit").on(t.unitId, t.changedAt)],
+);

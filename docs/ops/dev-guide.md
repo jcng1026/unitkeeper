@@ -4,7 +4,7 @@
 |---|---|
 | Purpose | Every command needed to run UnitKeeper locally, start over with a clean database, and test it by hand and automatically |
 | Machine | The development PC (Windows 11, PowerShell 5.1), **not** the server. The server has its own [runbook](server-runbook.md) |
-| Status | Sprint 1 complete (US-01 to US-05). Sprint 2 in progress: properties and units (US-06), assigning agents (US-07), Agents see only their units, search (US-08) |
+| Status | Sprint 1 complete (US-01 to US-05). Sprint 2 in progress: properties and units (US-06), assigning agents (US-07), Agents see only their units, search (US-08), unit status by hand with history (US-09) |
 | Keep it current | When a command changes or a new one appears, update this page in the same pull request |
 
 > **What a full-stack developer does here:** keeps one page that takes anyone from a fresh clone to a
@@ -287,8 +287,28 @@ that Agent in a private window.
 | 67 | As Admin, remove the Agent from their unit; in the Agent's window, click anything on that unit's page | Next request: "not found". Their *Units* list is empty |
 | 68 | As the Agent, type `/units/new` or `/properties` in the address bar | Sent to Home: those are Admin pages (and the API refuses them anyway) |
 
+### 6.11 Unit status by hand, with history (US-09)
+
+This story adds a database table: run `npm run db:migrate -w @unitkeeper/api` first (§2 step 3). Use a unit
+added **after** migrating: older units have no first history line ("Unit added").
+
+| # | Do | Expect |
+|---|---|---|
+| 69 | As Admin, open a *Vacant* unit | *Change status* offers only *Reserved* and *Unavailable*. *Status history*: "Vacant · Unit added · your name · date and time" |
+| 70 | Choose *Reserved*, reason "Booking fee paid"; *Save status* | The badge says Reserved; the history's top line has your name, the time (Malaysia) and "“Booking fee paid”". The form now offers only *Vacant* |
+| 71 | Choose *Vacant* with no reason; save | Back to Vacant; a third history line, without a reason |
+| 72 | Set *Unavailable*; open the menu again | Only *Vacant* (Unavailable never goes straight to Reserved) |
+| 73 | Open the same unit in two windows; in the first set *Reserved*; in the second (not reloaded) choose *Unavailable* and save | "That change isn't possible from the unit's current status…", and the second window now shows Reserved |
+| 74 | As the unit's Agent (private window), set *Reserved* with a reason | Allowed; the history shows the Agent's name. On a unit not assigned to them there is no way in (§6.10) |
+| 75 | *Units*: filter *Reserved* and the property | Only the reserved units of that property |
+| 76 | Audit log (§7): `select at, action, details from audit_entries where action = 'unit.status_changed' order by at desc limit 5;` | One entry per change, with `from`, `to` and the reason |
+
+*Notice Given* starts from *Occupied*, and units become Occupied only from a tenancy (US-12). To try it now on
+your **development** database only: in psql (§7) `update units set status = 'occupied' where unit_number = 'B-12-3';`,
+reload the unit, set *Notice Given* with reason "Renter leaving end of May", then set it back the same way.
+
 Not yet possible, by design: flagging a deactivated Agent's future viewings (viewings, Sprint 5); renters in search
-(US-11).
+(US-11); Occupied and Vacant set automatically by tenancies starting and closing (US-12, US-13).
 
 ## 7. Useful extras
 

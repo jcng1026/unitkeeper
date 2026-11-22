@@ -11,6 +11,7 @@ import { useUsers } from "../api/users.ts";
 import { FormError } from "../components/AuthShell.tsx";
 import { UnitStatusLabel } from "../components/UnitStatus.tsx";
 import { errorMessage } from "../lib/errors.ts";
+import { UnitStatusSection } from "./UnitStatusSection.tsx";
 import { useUnitFacts } from "./Units.tsx";
 
 /**
@@ -91,6 +92,8 @@ export function UnitPage() {
           )}
         </div>
       </section>
+
+      <UnitStatusSection unit={u} canChange={can(me.role, "unit:status")} />
     </>
   );
 }

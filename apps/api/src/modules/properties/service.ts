@@ -1,13 +1,21 @@
 import type { FastifyRequest } from "fastify";
-import type { PropertyInput, Role, UnitCreate, UnitStatus, UnitUpdate } from "@unitkeeper/shared";
+import {
+  type PropertyInput,
+  type Role,
+  type UnitCreate,
+  type UnitStatus,
+  type UnitUpdate,
+  manualStatusOptions,
+} from "@unitkeeper/shared";
 import { and, asc, count, eq, exists, ilike, inArray, isNull, not, or, sql } from "drizzle-orm";
 import { changedFields, isUniqueViolation } from "../../audit/diff.ts";
 import { audit } from "../../audit/write.ts";
 import type { Db } from "../../db/client.ts";
-import { properties, unitAssignments, units, users } from "../../db/schema/index.ts";
+import { properties, unitAssignments, unitStatusHistory, units, users } from "../../db/schema/index.ts";
 import type { Clock } from "../../lib/clock.ts";
 import { AppError, notFound } from "../../lib/errors.ts";
 import { newId } from "../../lib/security.ts";
+import { impliedStatus } from "./status.ts";
 
 export interface PropertyDeps {
   db: Db;
@@ -216,7 +224,12 @@ export async function getUnit(deps: PropertyDeps, viewer: Viewer, id: string) {
     .where(and(eq(units.id, id), isNull(units.deletedAt), isNull(properties.deletedAt), unitScope(viewer)));
   if (!row) throw notFound();
   const agents = await agentsFor(deps.db, [id]);
-  return { ...row, agents: agents.get(id) ?? [] };
+  // FR-PROP-005: the statuses that may be set by hand from here, so the page offers only those.
+  return {
+    ...row,
+    agents: agents.get(id) ?? [],
+    statusOptions: manualStatusOptions(row.status, impliedStatus()),
+  };
 }
 
 /** FR-PROP-002/003: a new unit always starts as Vacant (the database default). */
@@ -231,6 +244,14 @@ export async function createUnit(
   try {
     await deps.db.transaction(async (tx) => {
       await tx.insert(units).values({ id, ...input });
+      // The history starts with the unit: "Vacant, created by …".
+      await tx.insert(unitStatusHistory).values({
+        id: newId(),
+        unitId: id,
+        toStatus: "vacant",
+        changedBy: actorId,
+        changedAt: deps.clock.now(),
+      });
       await audit(tx, {
         action: "unit.created",
         userId: actorId,

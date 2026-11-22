@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import type { PropertyInput, UnitCreate, UnitStatus, UnitUpdate } from "@unitkeeper/shared";
+import type { PropertyInput, UnitCreate, UnitStatus, UnitStatusChange, UnitUpdate } from "@unitkeeper/shared";
 import { api } from "./client.ts";
 
 export interface Property {
@@ -29,6 +29,18 @@ export interface Unit {
   statusChangedAt: string;
   /** FR-PROP-006: the Agents looking after this unit (several are allowed). */
   agents: { id: string; displayName: string }[];
+  /** FR-PROP-005: the statuses that may be set by hand from the current one (single unit only, not lists). */
+  statusOptions?: UnitStatus[];
+}
+
+/** FR-PROP-005: one status change. `changedBy` is null when the system made it (a tenancy starting or ending). */
+export interface StatusChange {
+  id: string;
+  fromStatus: UnitStatus | null;
+  toStatus: UnitStatus;
+  reason: string | null;
+  changedAt: string;
+  changedBy: string | null;
 }
 
 export interface UnitFilters {
@@ -82,12 +94,23 @@ export function useUnit(id: string) {
   });
 }
 
+/** Under the unit's key, so refreshing the portfolio (after any change) refreshes the history too. */
+export function useStatusHistory(id: string) {
+  return useQuery({
+    queryKey: [...portfolioKey, "unit", id, "history"],
+    queryFn: async () =>
+      (await api<{ history: StatusChange[] }>("GET", `/units/${id}/status-history`)).history,
+  });
+}
+
 export const portfolioApi = {
   createProperty: (input: PropertyInput) => api<{ property: Property }>("POST", "/properties", input),
   updateProperty: (id: string, input: PropertyInput) =>
     api<{ property: Property }>("PATCH", `/properties/${id}`, input),
   createUnit: (input: UnitCreate) => api<{ unit: Unit }>("POST", "/units", input),
   updateUnit: (id: string, input: UnitUpdate) => api<{ unit: Unit }>("PATCH", `/units/${id}`, input),
+  setStatus: (id: string, input: UnitStatusChange) =>
+    api<{ unit: Unit }>("POST", `/units/${id}/status`, input),
   assign: (unitId: string, agentId: string) =>
     api<{ unit: Unit }>("PUT", `/units/${unitId}/assignments/${agentId}`),
   unassign: (unitId: string, agentId: string) =>

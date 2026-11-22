@@ -9,6 +9,7 @@ test.each([
   ["unit:assign", true, false],
   ["unit:view", true, true],
   ["unit:edit", true, true],
+  ["unit:status", true, true],
   ["search", true, true],
 ] as const)("%s: Admin %s, Agent %s", (action, admin, agent) => {
   expect(can("admin", action)).toBe(admin);
