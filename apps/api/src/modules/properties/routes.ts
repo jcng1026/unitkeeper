@@ -4,12 +4,14 @@ import {
   PropertyInput,
   UNIT_STATUSES,
   UnitCreate,
+  UnitStatusChange,
   UnitUpdate,
 } from "@unitkeeper/shared";
 import type { FastifyInstance, FastifyRequest, preHandlerAsyncHookHandler } from "fastify";
 import { z } from "zod";
 import { denyAccess } from "../../auth/session.ts";
 import { assignAgent, assignAllUnits, unassignAgent } from "./assignments.ts";
+import { changeUnitStatus, statusHistory } from "./status.ts";
 import {
   type PropertyDeps,
   type Viewer,
@@ -108,6 +110,21 @@ export function propertyRoutes(app: FastifyInstance, deps: RouteDeps) {
     const input = UnitUpdate.parse(request.body);
     await unitFor(request, id);
     return { unit: await updateUnit(deps, viewerOf(request).id, id, input, request) };
+  });
+
+  // US-09 (FR-PROP-005): set Reserved, Notice Given or Unavailable by hand, or return from them, with a reason.
+  app.post("/api/v1/units/:id/status", may("unit:status"), async (request) => {
+    const { id } = IdParams.parse(request.params);
+    const input = UnitStatusChange.parse(request.body);
+    await unitFor(request, id);
+    await changeUnitStatus(deps, viewerOf(request).id, id, input, request);
+    return { unit: await unitFor(request, id) };
+  });
+
+  app.get("/api/v1/units/:id/status-history", may("unit:view"), async (request) => {
+    const { id } = IdParams.parse(request.params);
+    await unitFor(request, id);
+    return { history: await statusHistory(deps, id) };
   });
 
   // US-07 Assign agents (FR-PROP-006). PUT and DELETE are safe to repeat: assigning twice is still one assignment.

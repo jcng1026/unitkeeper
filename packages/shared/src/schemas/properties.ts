@@ -72,3 +72,10 @@ export type UnitCreate = z.infer<typeof UnitCreate>;
 /** Editing a unit never moves it to another property: create it again there instead. */
 export const UnitUpdate = z.strictObject(unitFields);
 export type UnitUpdate = z.infer<typeof UnitUpdate>;
+
+/** FR-PROP-005: a manual status change. The reason is optional but recorded with who and when. */
+export const UnitStatusChange = z.strictObject({
+  status: z.enum(UNIT_STATUSES),
+  reason: optionalText(200),
+});
+export type UnitStatusChange = z.infer<typeof UnitStatusChange>;
