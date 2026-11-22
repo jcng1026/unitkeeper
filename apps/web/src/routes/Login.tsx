@@ -21,8 +21,11 @@ export function Login() {
 
   const login = useMutation({
     mutationFn: () => authApi.login(email.trim(), password),
-    onSuccess: async ({ totpRequired }) => {
-      if (totpRequired) {
+    onSuccess: async ({ totpRequired, enrolmentRequired, totp }) => {
+      if (enrolmentRequired && totp) {
+        // FR-AUTH-013: an Admin reset this user's 2FA; set it up again before going in.
+        navigate("/login/setup", { state: { email: email.trim(), totp } });
+      } else if (totpRequired) {
         navigate("/login/code", { state: { email: email.trim() } });
       } else {
         await queryClient.resetQueries({ queryKey: meKey });

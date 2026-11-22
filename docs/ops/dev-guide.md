@@ -4,7 +4,7 @@
 |---|---|
 | Purpose | Every command needed to run UnitKeeper locally, start over with a clean database, and test it by hand and automatically |
 | Machine | The development PC (Windows 11, PowerShell 5.1), **not** the server. The server has its own [runbook](server-runbook.md) |
-| Status | Current for Sprint 1: invitation, 2FA setup, sign-in, password reset (US-01 to US-03). US-04 (managing users) works in the API; its screens and hand-test rows come with the Users page |
+| Status | Current for Sprint 1: invitation, 2FA setup, sign-in, password reset, managing users and sessions (US-01 to US-04) |
 | Keep it current | When a command changes or a new one appears, update this page in the same pull request |
 
 > **What a full-stack developer does here:** keeps one page that takes anyone from a fresh clone to a
@@ -211,8 +211,27 @@ To get back in sooner than 15 minutes during testing, reset the database (§4).
 | 25 | Press 中文 on each page above | Every text changes, including error messages |
 | 26 | F12, then Ctrl+Shift+M, choose an iPhone or Pixel size; also type 320 as the width (the narrowest phones) | Everything fits, no sideways scrolling; the desktop guide panel is replaced by a hint card; step names stay on one line; the setup key wraps only between its 4-letter groups |
 
-Not yet possible, by design: inviting people from the screen and managing sessions (US-04); remembering the
-chosen language after a reload (US-05).
+### 6.6 Users and sessions (US-04)
+
+You need a second person. Invite one from the screen: any made-up email works, Mailpit catches the
+invitation. Complete their setup in a **private window** (Ctrl+Shift+N), so their sign-in doesn't replace
+yours, and use the same authenticator app on your phone for both.
+
+| # | Do | Expect |
+|---|---|---|
+| 27 | As Admin: sidebar *Admin → Users and sessions* (phone: *More → Users and sessions*) | Everyone listed with a status; you are marked "· you" |
+| 28 | *Invite someone*: email, name, role *Agent*; *Send invitation* | "Invitation sent to …"; the email in Mailpit; they show as *Invited* |
+| 29 | Open that link in the private window and finish setup (§6.1) | Back in your window, after a reload: *Active*, *Sessions: 1* |
+| 30 | Open them; under *Active sessions* press *Sign out* | "Signed out on that device"; in the private window the next click goes to the sign-in page |
+| 31 | Open yourself; choose *Agent* as your role while you are the only Admin | "UnitKeeper needs at least one active Admin…"; nothing changes |
+| 32 | Open them; *Reset two-step verification* | A warning to confirm with the person first; after *Yes, reset*: signed out everywhere |
+| 33 | In the private window, sign in as them | After the password: "Set up two-step verification again", a new QR code, then ten new recovery codes. One of their old recovery codes no longer works |
+| 34 | Open them; *Deactivate*, then *Yes, deactivate* | Their sign-in now says "Email or password is incorrect"; still listed, as *Deactivated* |
+| 35 | *Reactivate* | They can sign in again |
+| 36 | Signed in as the Agent, type `/users` in the address bar | Back on Home; no *Admin* section anywhere |
+
+Not yet possible, by design: unassigning a deactivated Agent's units and flagging their viewings (needs
+units, US-07); remembering the chosen language after a reload (US-05).
 
 ## 7. Useful extras
 

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { formatDate, formatRM } from "./format.ts";
+import { formatDate, formatDateTime, formatRM } from "./format.ts";
 
 test("formatRM formats integer sen as ringgit", () => {
   expect(formatRM(180_000)).toBe("RM 1,800.00");
@@ -14,4 +14,10 @@ test("formatRM refuses fractional sen", () => {
 
 test("formatDate uses DD/MM/YYYY", () => {
   expect(formatDate("2027-03-15")).toBe("15/03/2027");
+});
+
+test("formatDateTime shows Malaysia time (UTC+8), 24-hour, and crosses midnight correctly", () => {
+  expect(formatDateTime("2027-03-16T00:58:00Z")).toBe("16/03/2027 08:58");
+  // 17:30 UTC is already the next day in Kuala Lumpur.
+  expect(formatDateTime(new Date("2027-12-31T17:30:00Z"))).toBe("01/01/2028 01:30");
 });

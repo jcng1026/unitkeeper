@@ -23,7 +23,13 @@ const activeSession = (clock: Clock) =>
 
 /** Everyone, for the Users screen: active first, then invited, then deactivated; by name within each group. */
 export async function listUsers(deps: AdminDeps) {
-  const lastSeen = sql<Date | null>`max(${sessions.lastSeenAt})`;
+  // Over every session, ended ones included: signing out or timing out mustn't erase when someone was last here.
+  // mapWith: read the raw SQL value like that timestamp column, so it becomes a Date (and ISO in JSON), not
+  // Postgres's own "2026-11-22 06:23:14+00" text, which some browsers (Safari) can't parse.
+  const lastSeen =
+    sql<Date | null>`(select max(s.last_seen_at) from sessions s where s.user_id = ${users.id})`.mapWith(
+      sessions.lastSeenAt,
+    );
   return deps.db
     .select({
       id: users.id,
