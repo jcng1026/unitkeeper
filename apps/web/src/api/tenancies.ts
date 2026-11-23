@@ -1,5 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import type { TenancyInput, TenancyStatus } from "@unitkeeper/shared";
+import type {
+  RentAmendmentInput,
+  TenancyClose,
+  TenancyInput,
+  TenancyRenew,
+  TenancyStatus,
+} from "@unitkeeper/shared";
 import { api } from "./client.ts";
 
 /** A tenancy in a list (unit page, renter page). The renter's ID only ever masked (FR-RNT-004). */
@@ -34,8 +40,22 @@ export interface Tenancy extends TenancySummary {
   notes: string | null;
   /** FR-TEN-005: due date of the last month paid before UnitKeeper, if any. */
   paidUpTo: string | null;
+  /** FR-TEN-008: the tenancy this one renews, and the one that renews it. */
+  renewedFromId: string | null;
+  renewedById: string | null;
+  /** FR-TEN-009: rent changes, by the month they start from. */
+  amendments: RentAmendment[];
   createdAt: string;
   periods: RentPeriod[];
+}
+
+export interface RentAmendment {
+  id: string;
+  effectivePeriodNo: number;
+  monthlyRentSen: number;
+  reason: string | null;
+  createdAt: string;
+  createdBy: string;
 }
 
 export const tenanciesKey = ["tenancies"] as const;
@@ -61,7 +81,14 @@ export function useTenancy(id: string) {
   });
 }
 
-/** US-12: Admin-only on the server (CR-006). */
+/** US-12, US-14: Admin-only on the server (CR-006). */
 export const tenanciesApi = {
   create: (input: TenancyInput) => api<{ tenancy: Tenancy }>("POST", "/tenancies", input),
+  /** US-14 */
+  close: (id: string, input: TenancyClose) =>
+    api<{ tenancy: Tenancy }>("POST", `/tenancies/${id}/close`, input),
+  renew: (id: string, input: TenancyRenew) =>
+    api<{ tenancy: Tenancy }>("POST", `/tenancies/${id}/renew`, input),
+  amend: (id: string, input: RentAmendmentInput) =>
+    api<{ tenancy: Tenancy }>("POST", `/tenancies/${id}/amendments`, input),
 };

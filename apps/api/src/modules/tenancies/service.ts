@@ -1,24 +1,38 @@
 import type { FastifyRequest } from "fastify";
 import {
+  type RentAmendmentInput,
+  type TenancyClose,
   type TenancyInput,
+  type TenancyRenew,
+  addDays,
   businessDate,
   isMigrated,
   maskIdNumber,
   paidUpToProblem,
+  rentForPeriod,
   rentPeriods as periodDates,
   tenancyStatus,
 } from "@unitkeeper/shared";
-import { type SQL, and, asc, desc, eq, isNull } from "drizzle-orm";
+import { type SQL, and, asc, desc, eq, gt, gte, isNull } from "drizzle-orm";
+import { isUniqueViolation } from "../../audit/diff.ts";
 import { audit } from "../../audit/write.ts";
 import type { Db } from "../../db/client.ts";
-import { properties, rentPeriods, renters, tenancies, units } from "../../db/schema/index.ts";
+import {
+  properties,
+  rentAmendments,
+  rentPeriods,
+  renters,
+  tenancies,
+  units,
+  users,
+} from "../../db/schema/index.ts";
 import type { Clock } from "../../lib/clock.ts";
 import { AppError, notFound } from "../../lib/errors.ts";
 import { newId } from "../../lib/security.ts";
-import { occupyIfStarted } from "./occupy.ts";
+import { occupyIfStarted, settleAfterMoveOut } from "./occupy.ts";
 
-// US-12 Create a tenancy (FR-TEN-001 to -004, FR-RENT-001/002, FR-PROP-004). Admin-only (CR-006): the routes
-// check the permission matrix before anything here runs.
+// US-12 Create a tenancy (FR-TEN-001 to -005, FR-RENT-001/002, FR-PROP-004) and US-14 close, renew and amend
+// (FR-TEN-006, -008, -009). Admin-only (CR-006): the routes check the permission matrix before anything here runs.
 
 export interface TenancyDeps {
   db: Db;
@@ -27,6 +41,15 @@ export interface TenancyDeps {
 
 const unitUnavailable = () => new AppError(409, "UNIT_UNAVAILABLE", "errors.tenancies.unitUnavailable");
 const overlap = () => new AppError(409, "TENANCY_OVERLAP", "errors.tenancies.overlap");
+const closed = () => new AppError(409, "TENANCY_CLOSED", "errors.tenancies.closed");
+const alreadyRenewed = () => new AppError(409, "ALREADY_RENEWED", "errors.tenancies.alreadyRenewed");
+/** Ending a renewed tenancy early would leave its renewal starting after the renter left: end the renewal instead. */
+const renewedCantEndEarly = () => new AppError(409, "TENANCY_RENEWED", "errors.tenancies.renewed");
+/** FR-TEN-009: months already paid keep their amount (now: paid before UnitKeeper; payments arrive in US-20). */
+const monthsPaid = () => new AppError(409, "MONTHS_PAID", "errors.tenancies.monthsPaid");
+const amendmentExists = () => new AppError(409, "AMENDMENT_EXISTS", "errors.tenancies.amendmentExists");
+const fieldRefused = (path: string, code: string) =>
+  new AppError(400, "VALIDATION_FAILED", "errors.validation", { fields: [{ path, code }] });
 /** FR-TEN-005: "rent paid up to" is missing (a past start), not allowed (a future one) or outside the tenancy. */
 const paidUpToRefused = (code: string) =>
   new AppError(400, "VALIDATION_FAILED", "errors.validation", { fields: [{ path: "paidUpTo", code }] });
@@ -104,10 +127,29 @@ export async function getTenancy(deps: TenancyDeps, id: string) {
       occupantsNote: tenancies.occupantsNote,
       notes: tenancies.notes,
       paidUpTo: tenancies.paidUpTo,
+      renewedFromId: tenancies.renewedFromId,
       createdAt: tenancies.createdAt,
     })
     .from(tenancies)
     .where(eq(tenancies.id, id));
+  // FR-TEN-008: the renewal that follows this tenancy, if any.
+  const [renewal] = await deps.db
+    .select({ id: tenancies.id })
+    .from(tenancies)
+    .where(and(eq(tenancies.renewedFromId, id), isNull(tenancies.deletedAt)));
+  const amendments = await deps.db
+    .select({
+      id: rentAmendments.id,
+      effectivePeriodNo: rentAmendments.effectivePeriodNo,
+      monthlyRentSen: rentAmendments.monthlyRentSen,
+      reason: rentAmendments.reason,
+      createdAt: rentAmendments.createdAt,
+      createdBy: users.displayName,
+    })
+    .from(rentAmendments)
+    .innerJoin(users, eq(users.id, rentAmendments.createdBy))
+    .where(eq(rentAmendments.tenancyId, id))
+    .orderBy(asc(rentAmendments.effectivePeriodNo));
   const periods = await deps.db
     .select({
       id: rentPeriods.id,
@@ -120,7 +162,7 @@ export async function getTenancy(deps: TenancyDeps, id: string) {
     .from(rentPeriods)
     .where(eq(rentPeriods.tenancyId, id))
     .orderBy(asc(rentPeriods.periodNo));
-  return { ...summary, ...extra, periods };
+  return { ...summary, ...extra, renewedById: renewal?.id ?? null, amendments, periods };
 }
 
 /**
@@ -134,6 +176,7 @@ export async function createTenancy(
   actorId: string,
   input: TenancyInput,
   request?: FastifyRequest,
+  renewedFromId?: string,
 ) {
   const now = deps.clock.now();
   const today = businessDate(now);
@@ -169,6 +212,7 @@ export async function createTenancy(
         initialRentSen: input.monthlyRentSen,
         occupantsNote: input.occupantsNote ?? null,
         notes: input.notes ?? null,
+        renewedFromId: renewedFromId ?? null,
         // Stored as the due date of the last month paid before UnitKeeper (database design).
         paidUpTo: periods.filter((p) => p.isMigrated).at(-1)?.dueDate ?? null,
         createdBy: actorId,
@@ -196,6 +240,7 @@ export async function createTenancy(
           durationMonths: input.durationMonths,
           monthlyRentSen: input.monthlyRentSen,
           paidUpTo: input.paidUpTo ?? null,
+          ...(renewedFromId ? { renewedFromId } : {}),
         },
         request,
       });
@@ -203,6 +248,197 @@ export async function createTenancy(
     });
   } catch (err) {
     if (isExclusionViolation(err)) throw overlap();
+    // Two renewals of one tenancy at the same moment: the database lets only one through.
+    if (isUniqueViolation(err, "tenancies_renewed_from_id_unique")) throw alreadyRenewed();
+    throw err;
+  }
+  return getTenancy(deps, id);
+}
+
+/** A live tenancy row, locked for this transaction; 404 if it doesn't exist. */
+async function lockedTenancy(tx: Parameters<Parameters<Db["transaction"]>[0]>[0], id: string) {
+  const [row] = await tx
+    .select()
+    .from(tenancies)
+    .where(and(eq(tenancies.id, id), isNull(tenancies.deletedAt)))
+    .for("update");
+  if (!row) throw notFound();
+  return row;
+}
+
+/**
+ * FR-TEN-006: records the move-out. Months due after the move-out date are cancelled; the unit becomes Vacant
+ * (or Occupied, if a renewal or a new renter already lives there) once the move-out date has come: at once for
+ * today or earlier, else in the nightly job.
+ */
+export async function closeTenancy(
+  deps: TenancyDeps,
+  actorId: string,
+  id: string,
+  input: TenancyClose,
+  request?: FastifyRequest,
+) {
+  const now = deps.clock.now();
+  const today = businessDate(now);
+  try {
+    await deps.db.transaction(async (tx) => {
+      const t = await lockedTenancy(tx, id);
+      if (t.moveOutDate) throw closed();
+      if (input.moveOutDate < t.startDate) throw fieldRefused("moveOutDate", "before_start");
+      const [renewal] = await tx
+        .select({ id: tenancies.id })
+        .from(tenancies)
+        .where(and(eq(tenancies.renewedFromId, id), isNull(tenancies.deletedAt)));
+      if (renewal && t.endDate && input.moveOutDate < t.endDate) throw renewedCantEndEarly();
+
+      await tx
+        .update(tenancies)
+        .set({ moveOutDate: input.moveOutDate, closedBy: actorId, updatedAt: now })
+        .where(eq(tenancies.id, id));
+      const cancelled = await tx
+        .update(rentPeriods)
+        .set({ cancelledAt: now })
+        .where(
+          and(
+            eq(rentPeriods.tenancyId, id),
+            gt(rentPeriods.dueDate, input.moveOutDate),
+            isNull(rentPeriods.cancelledAt),
+          ),
+        )
+        .returning({ id: rentPeriods.id });
+      await audit(tx, {
+        action: "tenancy.closed",
+        userId: actorId,
+        entityType: "tenancy",
+        entityId: id,
+        details: { moveOutDate: input.moveOutDate, periodsCancelled: cancelled.length },
+        request,
+      });
+      if (input.moveOutDate <= today) await settleAfterMoveOut(tx, t.unitId, today, now);
+    });
+  } catch (err) {
+    // A move-out after the end date stretches the tenancy into the next one's dates.
+    if (isExclusionViolation(err)) throw overlap();
+    throw err;
+  }
+  return getTenancy(deps, id);
+}
+
+/**
+ * FR-TEN-008: a new tenancy for the same renter and unit, starting the day after this one's end date, linked as
+ * "renewed from". Not for a closed tenancy (the renter has left), and only once.
+ */
+export async function renewTenancy(
+  deps: TenancyDeps,
+  actorId: string,
+  id: string,
+  input: TenancyRenew,
+  request?: FastifyRequest,
+) {
+  const [t] = await deps.db
+    .select()
+    .from(tenancies)
+    .where(and(eq(tenancies.id, id), isNull(tenancies.deletedAt)));
+  if (!t?.endDate) throw notFound();
+  if (t.moveOutDate) throw closed();
+  const [renewal] = await deps.db
+    .select({ id: tenancies.id })
+    .from(tenancies)
+    .where(and(eq(tenancies.renewedFromId, id), isNull(tenancies.deletedAt)));
+  if (renewal) throw alreadyRenewed();
+  return createTenancy(
+    deps,
+    actorId,
+    {
+      unitId: t.unitId,
+      renterId: t.renterId,
+      startDate: addDays(t.endDate, 1),
+      durationMonths: input.durationMonths,
+      monthlyRentSen: input.monthlyRentSen,
+      paidUpTo: input.paidUpTo,
+    },
+    request,
+    id,
+  );
+}
+
+/**
+ * FR-TEN-009: a new monthly rent from one month onwards. Every open month is recalculated from all the
+ * amendments, so changes entered in any order give each month the right amount. Months already paid can't be
+ * changed: now the months paid before UnitKeeper; recorded payments join the rule in US-20.
+ */
+export async function amendRent(
+  deps: TenancyDeps,
+  actorId: string,
+  id: string,
+  input: RentAmendmentInput,
+  request?: FastifyRequest,
+) {
+  const now = deps.clock.now();
+  try {
+    await deps.db.transaction(async (tx) => {
+      const t = await lockedTenancy(tx, id);
+      if (t.moveOutDate) throw closed();
+      if (input.effectivePeriodNo > t.durationMonths) throw fieldRefused("effectivePeriodNo", "outside");
+      const [paid] = await tx
+        .select({ id: rentPeriods.id })
+        .from(rentPeriods)
+        .where(
+          and(
+            eq(rentPeriods.tenancyId, id),
+            gte(rentPeriods.periodNo, input.effectivePeriodNo),
+            eq(rentPeriods.isMigrated, true),
+          ),
+        )
+        .limit(1);
+      if (paid) throw monthsPaid();
+
+      await tx.insert(rentAmendments).values({
+        id: newId(),
+        tenancyId: id,
+        effectivePeriodNo: input.effectivePeriodNo,
+        monthlyRentSen: input.monthlyRentSen,
+        reason: input.reason ?? null,
+        createdBy: actorId,
+        createdAt: now,
+      });
+      const amendments = await tx
+        .select({
+          effectivePeriodNo: rentAmendments.effectivePeriodNo,
+          monthlyRentSen: rentAmendments.monthlyRentSen,
+        })
+        .from(rentAmendments)
+        .where(eq(rentAmendments.tenancyId, id));
+      const periods = await tx
+        .select({ id: rentPeriods.id, periodNo: rentPeriods.periodNo, amountSen: rentPeriods.amountSen })
+        .from(rentPeriods)
+        .where(
+          and(
+            eq(rentPeriods.tenancyId, id),
+            isNull(rentPeriods.cancelledAt),
+            eq(rentPeriods.isMigrated, false),
+          ),
+        );
+      for (const p of periods) {
+        const amount = rentForPeriod(p.periodNo, t.initialRentSen, amendments);
+        if (amount !== p.amountSen)
+          await tx.update(rentPeriods).set({ amountSen: amount }).where(eq(rentPeriods.id, p.id));
+      }
+      await audit(tx, {
+        action: "tenancy.rent_amended",
+        userId: actorId,
+        entityType: "tenancy",
+        entityId: id,
+        details: {
+          effectivePeriodNo: input.effectivePeriodNo,
+          monthlyRentSen: input.monthlyRentSen,
+          reason: input.reason ?? null,
+        },
+        request,
+      });
+    });
+  } catch (err) {
+    if (isUniqueViolation(err, "rent_amendments_tenancy_period")) throw amendmentExists();
     throw err;
   }
   return getTenancy(deps, id);

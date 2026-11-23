@@ -20,17 +20,8 @@ import { type RenterSummary, useRenters } from "../api/renters.ts";
 import { tenanciesApi, tenanciesKey } from "../api/tenancies.ts";
 import { FormError } from "../components/AuthShell.tsx";
 import { errorMessage, fieldFailed } from "../lib/errors.ts";
+import { monthName } from "../lib/months.ts";
 import { useDebounced } from "../lib/useDebounced.ts";
-
-/** "June 2026" / "2026年6月" for a "2026-06" month, in the reader's language. */
-function monthName(month: string, language: string) {
-  const [y, m] = month.split("-").map(Number);
-  return new Intl.DateTimeFormat(language === "zh-CN" ? "zh-CN" : "en-MY", {
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(Date.UTC(y ?? 2000, (m ?? 1) - 1, 1)));
-}
 
 /**
  * US-12 (FR-TEN-001 to -003): a new tenancy on this unit. US-13 (FR-TEN-005): one that started before today

@@ -66,3 +66,46 @@ export function tenancyStatus(
   if (t.endDate < today) return "expired";
   return "active";
 }
+
+/** FR-TEN-006: closing a tenancy. The move-out date is the day the renter leaves (on or after the start). */
+export const TenancyClose = z.strictObject({ moveOutDate: isoDate });
+export type TenancyClose = z.infer<typeof TenancyClose>;
+
+/**
+ * FR-TEN-008: a renewal starts the day after the current end date, for the same renter and unit. Like any
+ * tenancy, one that would start before today needs "rent paid up to" (FR-TEN-005).
+ */
+export const TenancyRenew = z.strictObject({
+  durationMonths: z.number().int().min(1).max(120),
+  monthlyRentSen: z.number().int().min(1).max(100_000_000),
+  paidUpTo: z
+    .string()
+    .regex(/^\d{4}-(0[1-9]|1[0-2])$/)
+    .nullable()
+    .optional(),
+});
+export type TenancyRenew = z.infer<typeof TenancyRenew>;
+
+/** FR-TEN-009: a new monthly rent from one month (rent period number) of the tenancy onwards. */
+export const RentAmendmentInput = z.strictObject({
+  effectivePeriodNo: z.number().int().min(1).max(120),
+  monthlyRentSen: z.number().int().min(1).max(100_000_000),
+  reason: optionalText(200),
+});
+export type RentAmendmentInput = z.infer<typeof RentAmendmentInput>;
+
+/**
+ * FR-TEN-009: each month's rent with the amendments applied. A month uses the latest amendment that starts at or
+ * before it, else the initial rent, so a later change never overwrites an earlier one's months, whatever order
+ * they were entered in.
+ */
+export function rentForPeriod(
+  periodNo: number,
+  initialRentSen: number,
+  amendments: { effectivePeriodNo: number; monthlyRentSen: number }[],
+): number {
+  const applicable = amendments
+    .filter((a) => a.effectivePeriodNo <= periodNo)
+    .sort((a, b) => b.effectivePeriodNo - a.effectivePeriodNo)[0];
+  return applicable?.monthlyRentSen ?? initialRentSen;
+}

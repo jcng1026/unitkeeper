@@ -4,4 +4,4 @@
 export { createDb, createPool } from "./db/client.ts";
 export { loadEnv } from "./env.ts";
 export { systemClock } from "./lib/clock.ts";
-export { occupyStartedTenancies } from "./modules/tenancies/occupy.ts";
+export { updateOccupancy } from "./modules/tenancies/occupy.ts";

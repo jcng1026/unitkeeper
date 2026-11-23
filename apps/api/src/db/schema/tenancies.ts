@@ -91,3 +91,26 @@ export const rentPeriods = pgTable(
       .where(sql`${t.cancelledAt} IS NULL AND NOT ${t.isMigrated}`),
   ],
 );
+
+/** FR-TEN-009: a new monthly rent from one rent period of a tenancy onwards. One per starting month. */
+export const rentAmendments = pgTable(
+  "rent_amendments",
+  {
+    id: uuid("id").primaryKey(),
+    tenancyId: uuid("tenancy_id")
+      .notNull()
+      .references(() => tenancies.id),
+    effectivePeriodNo: smallint("effective_period_no").notNull(),
+    monthlyRentSen: integer("monthly_rent_sen").notNull(),
+    reason: text("reason"),
+    createdBy: uuid("created_by")
+      .notNull()
+      .references(() => users.id),
+    createdAt: tsz("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    check("rent_amendments_period_positive", sql`${t.effectivePeriodNo} >= 1`),
+    check("rent_amendments_rent_positive", sql`${t.monthlyRentSen} > 0`),
+    unique("rent_amendments_tenancy_period").on(t.tenancyId, t.effectivePeriodNo),
+  ],
+);

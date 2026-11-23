@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router";
 import { type TenancySummary, useTenancy } from "../api/tenancies.ts";
+import { TenancyActions } from "./TenancyActions.tsx";
 
 /** Colour of the dot per tenancy status: active is calm, expired needs attention. */
 const TONE: Record<TenancyStatus, string> = { upcoming: "acc", active: "pos", expired: "warn", closed: "" };
@@ -41,7 +42,10 @@ export function TenancyList({ tenancies, show }: { tenancies: TenancySummary[]; 
   );
 }
 
-/** US-12: one tenancy, its dates and its rent schedule (FR-RENT-001). Admin only (CR-006). */
+/**
+ * US-12: one tenancy, its dates and its rent schedule (FR-RENT-001); US-14: its move-out, renewal links, rent
+ * changes, and the actions for them. Admin only (CR-006).
+ */
 export function TenancyPage() {
   const { t } = useTranslation();
   const id = useParams().id ?? "";
@@ -60,6 +64,7 @@ export function TenancyPage() {
     [t("endDate"), formatDate(x.endDate)],
     [t("durationMonths"), String(x.durationMonths)],
     [t("monthlyRent"), formatRM(x.monthlyRentSen)],
+    ...(x.moveOutDate ? ([[t("movedOut"), formatDate(x.moveOutDate)]] as [string, string][]) : []),
   ];
   return (
     <>
@@ -93,8 +98,50 @@ export function TenancyPage() {
           </dl>
           {x.occupantsNote && <p className="notes">{`${t("occupants")}: ${x.occupantsNote}`}</p>}
           {x.notes && <p className="notes">{x.notes}</p>}
+          {/* FR-TEN-008: the chain of renewals, both ways. */}
+          {x.renewedFromId && (
+            <Link to={`/tenancies/${x.renewedFromId}`} className="text-link">
+              {t("renewedFrom")}
+            </Link>
+          )}
+          {x.renewedById && (
+            <Link to={`/tenancies/${x.renewedById}`} className="text-link">
+              {t("renewedBy")}
+            </Link>
+          )}
         </div>
       </section>
+
+      <TenancyActions tenancy={x} />
+
+      {x.amendments.length > 0 && (
+        <section className="section">
+          <div className="sechead">
+            <h3>{t("rentChanges")}</h3>
+          </div>
+          <div className="card list">
+            {x.amendments.map((a) => {
+              const from = x.periods.find((p) => p.periodNo === a.effectivePeriodNo);
+              return (
+                <div key={a.id} className="row">
+                  <span className="grow">
+                    <span className="l1">
+                      {t("rentFromPeriod", {
+                        amount: formatRM(a.monthlyRentSen),
+                        n: a.effectivePeriodNo,
+                        date: from ? formatDate(from.dueDate) : "",
+                      })}
+                    </span>
+                    <span className="l2 wrap">
+                      {[a.createdBy, a.reason && `“${a.reason}”`].filter(Boolean).join(" · ")}
+                    </span>
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       <section className="section">
         <div className="sechead">
@@ -102,12 +149,13 @@ export function TenancyPage() {
         </div>
         <div className="card list">
           {x.periods.map((p) => (
-            <div key={p.id} className="row">
+            <div key={p.id} className={`row ${p.cancelledAt ? "cancelled" : ""}`}>
               <span className="grow">
                 <span className="l1">{formatDate(p.dueDate)}</span>
                 <span className="l2">
                   {t("periodN", { n: p.periodNo })}
                   {p.isMigrated && ` · ${t("paidBefore")}`}
+                  {p.cancelledAt && ` · ${t("periodCancelled")}`}
                 </span>
               </span>
               <span className="end mono">{formatRM(p.amountSen)}</span>

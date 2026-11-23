@@ -910,6 +910,16 @@ a.btn {
   margin: 0;
 }
 
+/* tenancy actions and cancelled months (US-14) */
+.action-form {
+  margin-top: 12px;
+}
+.row.cancelled .l1,
+.row.cancelled .end {
+  text-decoration: line-through;
+  color: var(--text-3);
+}
+
 /* tenancies (US-12) */
 .renter-pick {
   border: 0;
