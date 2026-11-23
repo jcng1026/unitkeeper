@@ -52,6 +52,8 @@ export function useTenancy(id: string) {
   return useQuery({
     queryKey: [...tenanciesKey, id],
     queryFn: async () => (await api<{ tenancy: Tenancy }>("GET", `/tenancies/${id}`)).tenancy,
+    // The unit page asks only once it knows there is a current tenancy.
+    enabled: id !== "",
   });
 }
 

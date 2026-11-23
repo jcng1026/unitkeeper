@@ -4,7 +4,7 @@
 |---|---|
 | Purpose | Every command needed to run UnitKeeper locally, start over with a clean database, and test it by hand and automatically |
 | Machine | The development PC (Windows 11, PowerShell 5.1), **not** the server. The server has its own [runbook](server-runbook.md) |
-| Status | Sprint 1 complete (US-01 to US-05). Sprint 2 in progress: properties and units (US-06), unit status by hand with history (US-09), and CR-006: Agents see available units only, read-only, with search and filters (US-08); renters, Admin-only (US-11); tenancies and the nightly status job (US-12). Assigning agents (US-07) was removed by CR-006 |
+| Status | Sprint 1 complete (US-01 to US-05). Sprint 2 in progress: properties and units (US-06), unit status by hand with history (US-09), and CR-006: Agents see available units only, read-only, with search and filters (US-08); renters, Admin-only (US-11); tenancies and the nightly status job (US-12); the unit page's "now" card (US-10). Assigning agents (US-07) was removed by CR-006 |
 | Keep it current | When a command changes or a new one appears, update this page in the same pull request |
 
 > **What a full-stack developer does here:** keeps one page that takes anyone from a fresh clone to a
@@ -341,9 +341,22 @@ This story adds the `tenancies` and `rent_periods` tables: run `npm run db:migra
 | 97 | Nightly job: in psql (§7) move a future tenancy to today, `update tenancies set start_date = (now() at time zone 'Asia/Kuala_Lumpur')::date where id = '<id>';` then start the worker (`npm run dev:worker`) | It prints "1 unit(s) now Occupied"; the unit shows *Occupied* (history: *Automatic*). Start it again: "0 unit(s)" |
 | 98 | As an Agent | No *Tenancies* on the unit page; `/units/<id>/tenancies/new` sends them Home |
 
+### 6.14 The unit page (US-10, first part)
+
+Use the units from §6.13: one with a tenancy starting today, one with only a future tenancy, one with none.
+
+| # | Do | Expect |
+|---|---|---|
+| 99 | On a phone (or a narrow window): *Home* → *Units* → the unit with today's tenancy | Two taps. At the top, under the unit number: "Lives here now", the renter (tap → their page), the dates and rent, and "This month's rent: RM …, due …" |
+| 100 | The unit with only a future tenancy | "Next tenancy" with the renter and dates; no "This month" line |
+| 101 | A unit with no tenancy | "No tenancy: nobody lives here…" and *New tenancy* |
+| 102 | As an Agent, an available unit | No card: the unit's details and asking rent only (CR-006) |
+
 Not yet possible, by design: viewing requests and their approval, and what deactivating an Agent does to their
 viewings (viewings, Sprint 5, CR-006); archiving and purging renters (Sprint 6); tenancies that started before
-today, with "rent paid up to" (US-13); closing a tenancy and Vacant set automatically by a move-out (US-14).
+today, with "rent paid up to" (US-13); closing a tenancy and Vacant set automatically by a move-out (US-14); on
+the unit page: the agreement and photo sets (Sprint 3), this month's rent *status* (payments, Sprint 4) and
+upcoming viewings (Sprint 5).
 
 ## 7. Useful extras
 

@@ -1,15 +1,15 @@
-import { can, formatRM } from "@unitkeeper/shared";
+import { businessDate, can, formatDate, formatRM } from "@unitkeeper/shared";
 import { ChevronLeft, Pencil, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link, useOutletContext, useParams } from "react-router";
 import type { Me } from "../api/auth.ts";
 import { ApiError } from "../api/client.ts";
 import { useUnit } from "../api/properties.ts";
-import { useTenancies } from "../api/tenancies.ts";
+import { type TenancySummary, useTenancies, useTenancy } from "../api/tenancies.ts";
 import { FormError } from "../components/AuthShell.tsx";
 import { UnitStatusLabel } from "../components/UnitStatus.tsx";
 import { errorMessage } from "../lib/errors.ts";
-import { TenancyList } from "./TenancyPage.tsx";
+import { TenancyList, TenancyStatusLabel } from "./TenancyPage.tsx";
 import { UnitStatusSection } from "./UnitStatusSection.tsx";
 import { useUnitFacts } from "./Units.tsx";
 
@@ -65,6 +65,9 @@ export function UnitPage() {
         <UnitStatusLabel status={u.status} />
       </div>
 
+      {/* US-10: what an Admin needs first, at the top: who lives here and this month's rent. */}
+      {can(me.role, "tenancy:manage") && <NowCard unitId={u.id} />}
+
       <section className="section">
         <div className="sechead">
           <h3>{t("unitDetails")}</h3>
@@ -118,6 +121,76 @@ function UnitTenancies({ unitId }: { unitId: string }) {
         )}
         {tenancies.isPending && <p className="row help">{t("loading")}</p>}
         {tenancies.data && <TenancyList tenancies={tenancies.data} show="renter" />}
+      </div>
+    </section>
+  );
+}
+
+/**
+ * The tenancy someone lives under now (Active, or Expired without a move-out: the renter is still there), else
+ * the next one to start. The list comes newest first.
+ */
+function nowAndNext(tenancies: TenancySummary[]) {
+  const current = tenancies.find((x) => x.status === "active" || x.status === "expired");
+  const upcoming = tenancies.filter((x) => x.status === "upcoming");
+  return { current, next: upcoming.at(-1) };
+}
+
+/**
+ * US-10 (FR-PROP-008, first part): the current renter and tenancy, and this month's due date and amount; or the
+ * next tenancy; or "No tenancy" with a way to add one. Agreement, photo sets, rent status and viewings join with
+ * their sprints. Admin only (CR-006).
+ */
+function NowCard({ unitId }: { unitId: string }) {
+  const { t } = useTranslation();
+  const tenancies = useTenancies({ unitId });
+  const { current, next } = nowAndNext(tenancies.data ?? []);
+  // The current tenancy's rent schedule, for this month's due date.
+  const detail = useTenancy(current?.id ?? "");
+  const month = businessDate(new Date()).slice(0, 7);
+  const thisMonth = detail.data?.periods.find((p) => p.dueDate.startsWith(month) && !p.cancelledAt);
+
+  if (tenancies.isPending || tenancies.isError) return null;
+  const shown = current ?? next;
+  return (
+    <section className="section">
+      <div className="card pad stack now-card">
+        {shown ? (
+          <>
+            <div className="now-head">
+              <span className="t3 small">{t(current ? "currentTenancy" : "nextTenancy")}</span>
+              <TenancyStatusLabel status={shown.status} />
+            </div>
+            <Link to={`/renters/${shown.renterId}`} className="plain-link now-renter">
+              {shown.renterName} <span className="mono t3">{shown.renterIdMasked}</span>
+            </Link>
+            <p className="facts">
+              {`${formatDate(shown.startDate)} – ${formatDate(shown.endDate)} · ${formatRM(shown.monthlyRentSen)}`}
+            </p>
+            {thisMonth && (
+              <p className="now-rent">
+                {t("thisMonthRent", {
+                  date: formatDate(thisMonth.dueDate),
+                  amount: formatRM(thisMonth.amountSen),
+                })}
+              </p>
+            )}
+            <div className="btns">
+              <Link className="btn secondary small" to={`/tenancies/${shown.id}`}>
+                {t("openTenancy")}
+              </Link>
+            </div>
+          </>
+        ) : (
+          <>
+            <p>{t("noTenancyNow")}</p>
+            <div className="btns">
+              <Link className="btn small" to={`/units/${unitId}/tenancies/new`}>
+                {t("newTenancy")}
+              </Link>
+            </div>
+          </>
+        )}
       </div>
     </section>
   );
