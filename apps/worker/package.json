@@ -10,7 +10,9 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@unitkeeper/shared": "^0.1.0"
+    "@unitkeeper/api": "^0.1.0",
+    "@unitkeeper/shared": "^0.1.0",
+    "pg-boss": "12.38.1"
   },
   "devDependencies": {
     "tsx": "^4.23.15"

@@ -6,6 +6,7 @@ import {
   type UnitCreate,
   type UnitStatus,
   type UnitUpdate,
+  businessDate,
   manualStatusOptions,
 } from "@unitkeeper/shared";
 import { and, asc, count, eq, gte, ilike, inArray, isNull, lte, or } from "drizzle-orm";
@@ -221,7 +222,10 @@ export async function getUnit(deps: PropertyDeps, viewer: Viewer, id: string) {
     ...shownTo(viewer)(row),
     // FR-PROP-005: the statuses that may be set by hand from here, so the page offers only those. Only Admins
     // change status (CR-006).
-    statusOptions: viewer.role === "admin" ? manualStatusOptions(row.status, impliedStatus()) : [],
+    statusOptions:
+      viewer.role === "admin"
+        ? manualStatusOptions(row.status, await impliedStatus(deps.db, id, businessDate(deps.clock.now())))
+        : [],
   };
 }
 

@@ -13,6 +13,7 @@
   "scripts": {
     "dev:api": "npm run dev -w @unitkeeper/api",
     "dev:web": "npm run dev -w @unitkeeper/web",
+    "dev:worker": "npm run dev -w @unitkeeper/worker",
     "build": "npm run build --workspaces --if-present",
     "lint": "eslint .",
     "format": "prettier --write .",

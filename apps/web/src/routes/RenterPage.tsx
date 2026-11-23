@@ -4,18 +4,20 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router";
 import { rentersApi, useRenter } from "../api/renters.ts";
+import { useTenancies } from "../api/tenancies.ts";
 import { FormError } from "../components/AuthShell.tsx";
 import { errorMessage } from "../lib/errors.ts";
+import { TenancyList } from "./TenancyPage.tsx";
 
 /**
  * US-11: one renter's details. The ID number is masked; "Show" fetches the full number on request, and the
- * server records every time it is shown (FR-RNT-004). Admin only (CR-006). Tenancy history (FR-RNT-005) joins
- * with tenancies (US-12).
+ * server records every time it is shown (FR-RNT-004). Admin only (CR-006). Below: their tenancies (FR-RNT-005).
  */
 export function RenterPage() {
   const { t } = useTranslation();
   const id = useParams().id ?? "";
   const renter = useRenter(id);
+  const tenancies = useTenancies({ renterId: id });
   const [shown, setShown] = useState<string | null>(null);
   const reveal = useMutation({
     mutationFn: () => rentersApi.revealId(id),
@@ -97,6 +99,21 @@ export function RenterPage() {
             ))}
           </dl>
           {r.notes && <p className="notes">{r.notes}</p>}
+        </div>
+      </section>
+
+      {/* FR-RNT-005: their tenancies across units, newest first. */}
+      <section className="section">
+        <div className="sechead">
+          <h3>{t("tenancies")}</h3>
+        </div>
+        <div className="card list">
+          {tenancies.isError && (
+            <div className="row">
+              <FormError>{errorMessage(t, tenancies.error)}</FormError>
+            </div>
+          )}
+          {tenancies.data && <TenancyList tenancies={tenancies.data} show="unit" />}
         </div>
       </section>
     </>

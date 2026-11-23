@@ -19,6 +19,8 @@ import { RenterForm } from "./routes/RenterForm.tsx";
 import { RenterPage } from "./routes/RenterPage.tsx";
 import { Renters } from "./routes/Renters.tsx";
 import { SearchPage } from "./routes/Search.tsx";
+import { TenancyForm } from "./routes/TenancyForm.tsx";
+import { TenancyPage } from "./routes/TenancyPage.tsx";
 import { UnitForm } from "./routes/UnitForm.tsx";
 import { UnitPage } from "./routes/UnitPage.tsx";
 import { Units } from "./routes/Units.tsx";
@@ -99,6 +101,9 @@ export function AppRoutes() {
           <Route path="renters/new" element={<RenterForm />} />
           <Route path="renters/:id" element={<RenterPage />} />
           <Route path="renters/:id/edit" element={<RenterForm />} />
+          {/* US-12: tenancies are Admin-only (CR-006). */}
+          <Route path="units/:id/tenancies/new" element={<TenancyForm />} />
+          <Route path="tenancies/:id" element={<TenancyPage />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

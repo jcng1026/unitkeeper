@@ -1,17 +1,44 @@
 import type { FastifyRequest } from "fastify";
-import { type ImpliedStatus, type UnitStatusChange, manualStatusOptions } from "@unitkeeper/shared";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import {
+  type ImpliedStatus,
+  type IsoDate,
+  type UnitStatusChange,
+  businessDate,
+  manualStatusOptions,
+} from "@unitkeeper/shared";
+import { and, desc, eq, gte, isNull, lte, or } from "drizzle-orm";
 import { audit } from "../../audit/write.ts";
-import { unitStatusHistory, units, users } from "../../db/schema/index.ts";
+import type { Db } from "../../db/client.ts";
+import { tenancies, unitStatusHistory, units, users } from "../../db/schema/index.ts";
 import { AppError, notFound } from "../../lib/errors.ts";
 import { newId } from "../../lib/security.ts";
 import type { PropertyDeps } from "./service.ts";
 
 /**
- * What the unit's tenancies say its status is (FR-PROP-004). There are no tenancies yet: US-12 makes this look
- * at them (Occupied while one is active).
+ * A tenancy someone lives under on `today` (FR-PROP-004): started, and not moved out. Its end date doesn't matter:
+ * a tenancy past its end without a move-out is Expired, but the renter is still there until the move-out is
+ * recorded (US-14). The one definition, used by the unit page and the nightly job alike.
  */
-export const impliedStatus = (): ImpliedStatus => "vacant";
+export const livedIn = (today: IsoDate) =>
+  and(
+    isNull(tenancies.deletedAt),
+    lte(tenancies.startDate, today),
+    or(isNull(tenancies.moveOutDate), gte(tenancies.moveOutDate, today)),
+  );
+
+/** What the unit's tenancies say its status is (FR-PROP-004): Occupied while one is lived in, else Vacant. */
+export async function impliedStatus(
+  db: Pick<Db, "select">,
+  unitId: string,
+  today: IsoDate,
+): Promise<ImpliedStatus> {
+  const [row] = await db
+    .select({ id: tenancies.id })
+    .from(tenancies)
+    .where(and(eq(tenancies.unitId, unitId), livedIn(today)))
+    .limit(1);
+  return row ? "occupied" : "vacant";
+}
 
 const statusNotAllowed = (from: string, to: string) =>
   new AppError(409, "STATUS_NOT_ALLOWED", "errors.units.statusNotAllowed", { from, to });
@@ -35,7 +62,8 @@ export async function changeUnitStatus(
       .where(and(eq(units.id, id), isNull(units.deletedAt)))
       .for("update");
     if (!unit) throw notFound();
-    if (!manualStatusOptions(unit.status, impliedStatus()).includes(input.status)) {
+    const implied = await impliedStatus(tx, id, businessDate(deps.clock.now()));
+    if (!manualStatusOptions(unit.status, implied).includes(input.status)) {
       throw statusNotAllowed(unit.status, input.status);
     }
     const now = deps.clock.now();

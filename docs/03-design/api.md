@@ -55,7 +55,7 @@ endpoints to fix the conventions and teach the format.
 | 401 | Not logged in / session expired | `UNAUTHENTICATED`, `SESSION_EXPIRED` |
 | 403 | Logged in but CSRF missing, 2FA not enrolled, account locked | `CSRF_INVALID`, `TOTP_REQUIRED`, `ACCOUNT_LOCKED` |
 | 404 | Not found **or not allowed** (never reveal existence — FR-ACL-004) | `NOT_FOUND` |
-| 409 | Business rule conflict | `TENANCY_OVERLAP`, `UNIT_UNAVAILABLE`, `AMENDMENT_HAS_PAYMENTS`, `LAST_ADMIN`, `USER_NOT_ACTIVE`, `PROPERTY_EXISTS`, `UNIT_NUMBER_TAKEN`, `STATUS_NOT_ALLOWED`, `POSSIBLE_DUPLICATE` |
+| 409 | Business rule conflict | `TENANCY_OVERLAP`, `UNIT_UNAVAILABLE`, `AMENDMENT_HAS_PAYMENTS`, `LAST_ADMIN`, `USER_NOT_ACTIVE`, `PROPERTY_EXISTS`, `UNIT_NUMBER_TAKEN`, `STATUS_NOT_ALLOWED`, `POSSIBLE_DUPLICATE`, `START_IN_PAST` |
 | 413 | File too large | `FILE_TOO_LARGE` |
 | 415 | File type not allowed (magic bytes) | `FILE_TYPE_REJECTED` |
 | 422 | Valid but needs confirmation | `PAYMENT_EXCEEDS_REMAINING` (resend with `"confirm": true`) |
@@ -126,9 +126,9 @@ Roles: **A** = Admin · **G** = Agent, limited to available units and their own 
 
 | Method | Path | Who | Purpose | Requirements |
 |---|---|---|---|---|
-| POST | `/tenancies/preview` | A | Dry run: returns end date + rent periods without saving (powers the form preview) | FR-TEN-002, FR-RENT-002 |
-| POST | `/tenancies` | A | Create (incl. `paidUpTo` for migration) → generates periods | FR-TEN-001–005 |
-| GET | `/tenancies/{id}` | A | Detail incl. status, periods with status, deposits, photo sets, agreements | FR-TEN-004, FR-ACL-006 |
+| GET | `/tenancies?unitId=` · `?renterId=` | A | A unit's or a renter's tenancies, newest first, with derived `status` and the renter's ID masked (one filter required) | FR-TEN-004, FR-RNT-005 |
+| POST | `/tenancies` | A | Create `{ unitId, renterId, startDate, durationMonths, monthlyRentSen, occupantsNote?, notes? }` → generates the rent periods; starting today makes the unit Occupied at once. 409 `TENANCY_OVERLAP` (also enforced by the database), `UNIT_UNAVAILABLE`, `START_IN_PAST` (until US-13 adds `paidUpTo` for existing tenants). The form previews the end date and due dates with the shared rules, so there is no separate preview endpoint | FR-TEN-001–004, FR-RENT-001/002, FR-PROP-004 |
+| GET | `/tenancies/{id}` | A | Detail: status, rent periods (now: due date and amount; rent status with payments, US-20), later deposits, photo sets, agreements | FR-TEN-004, FR-ACL-006 |
 | PATCH | `/tenancies/{id}` | A | Edit notes/occupants (dates locked once payments exist) | FR-TEN-001 |
 | POST | `/tenancies/{id}/close` | A | `{ moveOutDate }` → cancels later periods, updates unit | FR-TEN-006 |
 | POST | `/tenancies/{id}/renew` | A | New linked tenancy | FR-TEN-008 |

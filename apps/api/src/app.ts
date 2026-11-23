@@ -12,6 +12,7 @@ import { type Mailer, memoryMailer } from "./mail/mailer.ts";
 import { type RateLimit, authRoutes } from "./modules/auth/routes.ts";
 import { propertyRoutes } from "./modules/properties/routes.ts";
 import { renterRoutes } from "./modules/renters/routes.ts";
+import { tenancyRoutes } from "./modules/tenancies/routes.ts";
 import { userRoutes } from "./modules/users/routes.ts";
 
 export interface AppOptions {
@@ -134,6 +135,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
       });
       propertyRoutes(api, { db, clock, requirePermission });
       renterRoutes(api, { db, clock, requirePermission });
+      tenancyRoutes(api, { db, clock, requirePermission });
     });
   }
 
