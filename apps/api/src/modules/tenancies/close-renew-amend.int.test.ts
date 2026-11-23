@@ -110,7 +110,7 @@ describe.skipIf(!url)("US-14 close, renew and amend", () => {
     });
   });
 
-  test("a move-out today makes the unit Vacant at once; closing twice or before the start is refused", async () => {
+  test("TC-TEN-006.2 a move-out today makes the unit Vacant at once; closing twice or before the start is refused", async () => {
     await at("2027-01-15T10:00");
     const { unitId, t } = await lived();
     await at("2027-03-01T10:00");
@@ -124,7 +124,7 @@ describe.skipIf(!url)("US-14 close, renew and amend", () => {
     expect(early.json().error.details.fields).toEqual([{ path: "moveOutDate", code: "before_start" }]);
   });
 
-  test("Notice Given stays Notice Given every night while the renter still lives there (US-12 bug)", async () => {
+  test("TC-PROP-004.3 Notice Given stays Notice Given every night while the renter still lives there (US-12 bug)", async () => {
     await at("2027-01-15T10:00");
     const { unitId, t } = await lived();
     await call("POST", `/units/${unitId}/status`, admin, {
@@ -137,6 +137,29 @@ describe.skipIf(!url)("US-14 close, renew and amend", () => {
     // When they move out, it settles to Vacant.
     await call("POST", `/tenancies/${t.id}/close`, admin, { moveOutDate: "2027-04-01" });
     expect(await unitStatus(unitId)).toBe("vacant");
+  });
+
+  test("TC-PROP-004.4 an old move-out doesn't undo a Notice Given set later for the current renter", async () => {
+    await at("2027-01-15T10:00");
+    const { unitId, t } = await lived({ durationMonths: 3 }); // to 14/04/2027
+    await at("2027-04-14T10:00");
+    // Left the day before the new renter's move-in (the overlap rule still counts the move-out day itself).
+    await call("POST", `/tenancies/${t.id}/close`, admin, { moveOutDate: "2027-04-13" });
+    expect(await unitStatus(unitId)).toBe("vacant");
+    // A new renter moves in; months later they give notice.
+    await call("POST", "/tenancies", admin, {
+      unitId,
+      renterId,
+      startDate: "2027-04-14",
+      durationMonths: 12,
+      monthlyRentSen: 180000,
+    });
+    expect(await unitStatus(unitId)).toBe("occupied");
+    await at("2027-08-01T10:00");
+    await call("POST", `/units/${unitId}/status`, admin, { status: "notice_given" });
+    await at("2027-08-02T00:00");
+    await updateOccupancy({ db, clock });
+    expect(await unitStatus(unitId)).toBe("notice_given");
   });
 
   test("TC-TEN-008 renewal: starts the day after the end, linked both ways, once; not for a closed tenancy", async () => {
@@ -183,6 +206,27 @@ describe.skipIf(!url)("US-14 close, renew and amend", () => {
     expect(refused.json().error.code).toBe("TENANCY_CLOSED");
   });
 
+  test("TC-TEN-008.3 a renewal and a move-out at the same moment: never both", async () => {
+    await at("2027-01-15T10:00");
+    const { unitId, t } = await lived();
+    // Hold the unit's row so the renewal waits inside its transaction, after its first checks; the move-out
+    // (a future date, which doesn't touch the unit) then commits in between, the worst case for the renewal.
+    const holder = await pool.connect();
+    await holder.query("begin");
+    await holder.query("select 1 from units where id = $1 for update", [unitId]);
+    const renewing = call("POST", `/tenancies/${t.id}/renew`, admin, {
+      durationMonths: 12,
+      monthlyRentSen: 1,
+    });
+    await new Promise((r) => setTimeout(r, 200));
+    const closing = await call("POST", `/tenancies/${t.id}/close`, admin, { moveOutDate: "2027-06-30" });
+    await holder.query("commit");
+    holder.release();
+    const renewal = await renewing;
+    expect(closing.statusCode).toBe(200);
+    expect([renewal.statusCode, renewal.json().error?.code]).toEqual([409, "TENANCY_CLOSED"]);
+  });
+
   test("TC-TEN-009 rent change from July: earlier months keep RM 1,800; changes in any order stack right", async () => {
     await at("2027-01-15T10:00");
     const { t } = await lived();
@@ -226,7 +270,7 @@ describe.skipIf(!url)("US-14 close, renew and amend", () => {
     expect(beyond.json().error.details.fields).toEqual([{ path: "effectivePeriodNo", code: "outside" }]);
   });
 
-  test("months already paid keep their rent; a closed tenancy's rent can't change", async () => {
+  test("TC-TEN-009.3 months already paid keep their rent; a closed tenancy's rent can't change", async () => {
     await at("2027-01-15T10:00");
     const unitId = await newUnit();
     const existing = (
@@ -263,7 +307,7 @@ describe.skipIf(!url)("US-14 close, renew and amend", () => {
     expect(after.json().error.code).toBe("TENANCY_CLOSED");
   });
 
-  test("CR-006 an Agent can't close, renew or change the rent", async () => {
+  test("TC-ACL-006.4 CR-006 an Agent can't close, renew or change the rent", async () => {
     await at("2027-01-15T10:00");
     const { t } = await lived();
     const tries = await Promise.all([

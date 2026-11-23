@@ -75,7 +75,9 @@ function useRefresh() {
 function MoveOutForm({ tenancy, done }: { tenancy: Tenancy; done: () => void }) {
   const { t } = useTranslation();
   const refresh = useRefresh();
-  const [date, setDate] = useState(businessDate(new Date()));
+  // Today, or the start date for a tenancy that hasn't started yet (a move-out can't come before it).
+  const today = businessDate(new Date());
+  const [date, setDate] = useState(today < tenancy.startDate ? tenancy.startDate : today);
   const save = useMutation({
     mutationFn: () => tenanciesApi.close(tenancy.id, { moveOutDate: date }),
     onSuccess: async () => {

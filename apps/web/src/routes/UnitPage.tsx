@@ -127,11 +127,17 @@ function UnitTenancies({ unitId }: { unitId: string }) {
 }
 
 /**
- * The tenancy someone lives under now (Active, or Expired without a move-out: the renter is still there), else
- * the next one to start. The list comes newest first.
+ * The tenancy someone lives under now (Active; Expired without a move-out; or closed with a move-out still to
+ * come: the renter is still there), else the next one to start. The list comes newest first.
  */
-function nowAndNext(tenancies: TenancySummary[]) {
-  const current = tenancies.find((x) => x.status === "active" || x.status === "expired");
+function nowAndNext(tenancies: TenancySummary[], today: string) {
+  // A recorded move-out in the future closes the tenancy, but the renter still lives here until that day.
+  const current = tenancies.find(
+    (x) =>
+      x.status === "active" ||
+      x.status === "expired" ||
+      (x.status === "closed" && x.startDate <= today && (x.moveOutDate ?? "") > today),
+  );
   const upcoming = tenancies.filter((x) => x.status === "upcoming");
   return { current, next: upcoming.at(-1) };
 }
@@ -144,10 +150,11 @@ function nowAndNext(tenancies: TenancySummary[]) {
 function NowCard({ unitId }: { unitId: string }) {
   const { t } = useTranslation();
   const tenancies = useTenancies({ unitId });
-  const { current, next } = nowAndNext(tenancies.data ?? []);
+  const today = businessDate(new Date());
+  const { current, next } = nowAndNext(tenancies.data ?? [], today);
   // The current tenancy's rent schedule, for this month's due date.
   const detail = useTenancy(current?.id ?? "");
-  const month = businessDate(new Date()).slice(0, 7);
+  const month = today.slice(0, 7);
   const thisMonth = detail.data?.periods.find((p) => p.dueDate.startsWith(month) && !p.cancelledAt);
 
   if (tenancies.isPending || tenancies.isError) return null;
@@ -167,6 +174,9 @@ function NowCard({ unitId }: { unitId: string }) {
             <p className="facts">
               {`${formatDate(shown.startDate)} – ${formatDate(shown.endDate)} · ${formatRM(shown.monthlyRentSen)}`}
             </p>
+            {shown.moveOutDate && shown.moveOutDate > today && (
+              <p className="now-rent">{t("movingOut", { date: formatDate(shown.moveOutDate) })}</p>
+            )}
             {thisMonth && (
               <p className="now-rent">
                 {t("thisMonthRent", {

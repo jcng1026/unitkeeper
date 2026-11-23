@@ -202,6 +202,12 @@ export async function createTenancy(
         .from(renters)
         .where(and(eq(renters.id, input.renterId), isNull(renters.deletedAt), isNull(renters.purgedAt)));
       if (!renter) throw notFound();
+      // A renewal: lock the tenancy it renews and check again here, so a move-out recorded at the same moment
+      // can't slip between the check and the insert (closeTenancy locks the same row).
+      if (renewedFromId) {
+        const renewed = await lockedTenancy(tx, renewedFromId);
+        if (renewed.moveOutDate) throw closed();
+      }
 
       await tx.insert(tenancies).values({
         id,

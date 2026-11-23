@@ -1,5 +1,5 @@
 import { type IsoDate, type UnitStatus, businessDate } from "@unitkeeper/shared";
-import { and, desc, eq, inArray, isNotNull, isNull, lte } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, isNull, lte } from "drizzle-orm";
 import { audit } from "../../audit/write.ts";
 import type { Db } from "../../db/client.ts";
 import { tenancies, unitStatusHistory, units } from "../../db/schema/index.ts";
@@ -54,14 +54,14 @@ async function setAutomatically(
   });
 }
 
-/** The unit's status, locked for this transaction; undefined if it doesn't exist. */
+/** The unit's status and the Malaysia date it last changed, locked for this transaction; undefined if none. */
 async function lockedStatus(tx: Tx, unitId: string) {
   const [unit] = await tx
-    .select({ status: units.status })
+    .select({ status: units.status, changedAt: units.statusChangedAt })
     .from(units)
     .where(and(eq(units.id, unitId), isNull(units.deletedAt)))
     .for("update");
-  return unit?.status;
+  return unit && { status: unit.status, changedOn: businessDate(unit.changedAt) };
 }
 
 /** A tenancy lived in on `today` in this unit, if any. */
@@ -76,7 +76,7 @@ async function livedInTenancy(tx: Tx, unitId: string, today: IsoDate) {
 
 /** Marks one Vacant or Reserved unit Occupied if a tenancy is lived in on `today`. */
 export async function occupyIfStarted(tx: Tx, unitId: string, today: IsoDate, now: Date) {
-  const status = await lockedStatus(tx, unitId);
+  const status = (await lockedStatus(tx, unitId))?.status;
   if (!status || !(BEFORE_MOVE_IN as readonly string[]).includes(status)) return false;
   const tenancy = await livedInTenancy(tx, unitId, today);
   if (!tenancy) return false;
@@ -91,11 +91,14 @@ export async function occupyIfStarted(tx: Tx, unitId: string, today: IsoDate, no
 
 /**
  * After a move-out on or before `today` (FR-TEN-006): an Occupied or Notice Given unit becomes Vacant if nobody
- * else lives there, or Occupied if another tenancy (a renewal, a new renter) already does.
+ * else lives there, or Occupied if another tenancy (a renewal, a new renter) already does. Only a move-out on or
+ * after the unit's last status change counts: an old one was settled long ago, and must not undo a Notice Given
+ * set since for the current renter.
  */
 export async function settleAfterMoveOut(tx: Tx, unitId: string, today: IsoDate, now: Date) {
-  const status = await lockedStatus(tx, unitId);
-  if (!status || !(LIVED_IN as readonly string[]).includes(status)) return false;
+  const unit = await lockedStatus(tx, unitId);
+  if (!unit || !(LIVED_IN as readonly string[]).includes(unit.status)) return false;
+  const status = unit.status;
   const [movedOut] = await tx
     .select({ id: tenancies.id })
     .from(tenancies)
@@ -105,6 +108,7 @@ export async function settleAfterMoveOut(tx: Tx, unitId: string, today: IsoDate,
         isNull(tenancies.deletedAt),
         isNotNull(tenancies.moveOutDate),
         lte(tenancies.moveOutDate, today),
+        gte(tenancies.moveOutDate, unit.changedOn),
       ),
     )
     .orderBy(desc(tenancies.moveOutDate))
