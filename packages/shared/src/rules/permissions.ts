@@ -15,6 +15,7 @@ const MATRIX = {
   "unit:edit": ["admin"],
   "unit:status": ["admin"],
   "renter:manage": ["admin"],
+  "tenancy:manage": ["admin"],
   search: ["admin", "agent"],
 } as const satisfies Record<string, readonly Role[]>;
 

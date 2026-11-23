@@ -1,13 +1,15 @@
 import { can, formatRM } from "@unitkeeper/shared";
-import { ChevronLeft, Pencil } from "lucide-react";
+import { ChevronLeft, Pencil, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link, useOutletContext, useParams } from "react-router";
 import type { Me } from "../api/auth.ts";
 import { ApiError } from "../api/client.ts";
 import { useUnit } from "../api/properties.ts";
+import { useTenancies } from "../api/tenancies.ts";
 import { FormError } from "../components/AuthShell.tsx";
 import { UnitStatusLabel } from "../components/UnitStatus.tsx";
 import { errorMessage } from "../lib/errors.ts";
+import { TenancyList } from "./TenancyPage.tsx";
 import { UnitStatusSection } from "./UnitStatusSection.tsx";
 import { useUnitFacts } from "./Units.tsx";
 
@@ -89,7 +91,34 @@ export function UnitPage() {
       </section>
 
       {/* Status changes and their history are Admin-only: reasons can mention the renter (CR-006). */}
+      {can(me.role, "tenancy:manage") && <UnitTenancies unitId={u.id} />}
       {can(me.role, "unit:status") && <UnitStatusSection unit={u} />}
     </>
+  );
+}
+
+/** US-12: this unit's tenancies, newest first, and "New tenancy". Admin only (CR-006). */
+function UnitTenancies({ unitId }: { unitId: string }) {
+  const { t } = useTranslation();
+  const tenancies = useTenancies({ unitId });
+  return (
+    <section className="section">
+      <div className="sechead">
+        <h3>{t("tenancies")}</h3>
+        <Link className="btn small" to={`/units/${unitId}/tenancies/new`}>
+          <Plus size={14} strokeWidth={1.5} aria-hidden="true" />
+          {t("newTenancy")}
+        </Link>
+      </div>
+      <div className="card list">
+        {tenancies.isError && (
+          <div className="row">
+            <FormError>{errorMessage(t, tenancies.error)}</FormError>
+          </div>
+        )}
+        {tenancies.isPending && <p className="row help">{t("loading")}</p>}
+        {tenancies.data && <TenancyList tenancies={tenancies.data} show="renter" />}
+      </div>
+    </section>
   );
 }

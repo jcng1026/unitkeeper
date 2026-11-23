@@ -4,7 +4,7 @@
 |---|---|
 | Purpose | Every command needed to run UnitKeeper locally, start over with a clean database, and test it by hand and automatically |
 | Machine | The development PC (Windows 11, PowerShell 5.1), **not** the server. The server has its own [runbook](server-runbook.md) |
-| Status | Sprint 1 complete (US-01 to US-05). Sprint 2 in progress: properties and units (US-06), unit status by hand with history (US-09), and CR-006: Agents see available units only, read-only, with search and filters (US-08); renters, Admin-only (US-11). Assigning agents (US-07) was removed by CR-006 |
+| Status | Sprint 1 complete (US-01 to US-05). Sprint 2 in progress: properties and units (US-06), unit status by hand with history (US-09), and CR-006: Agents see available units only, read-only, with search and filters (US-08); renters, Admin-only (US-11); tenancies and the nightly status job (US-12). Assigning agents (US-07) was removed by CR-006 |
 | Keep it current | When a command changes or a new one appears, update this page in the same pull request |
 
 > **What a full-stack developer does here:** keeps one page that takes anyone from a fresh clone to a
@@ -70,8 +70,8 @@ Needs **Node.js 26** (see `.nvmrc`), npm 11, Git and **Docker Desktop**.
    npm run db:migrate -w @unitkeeper/api
    ```
 
-4. Start the API in one terminal and the web app in a second one. Both keep running and reload when you
-   save a file:
+4. Start the API in one terminal, the web app in a second and the background worker in a third. They keep
+   running and reload when you save a file:
 
    ```powershell
    npm run dev:api
@@ -81,10 +81,17 @@ Needs **Node.js 26** (see `.nvmrc`), npm 11, Git and **Docker Desktop**.
    npm run dev:web
    ```
 
+   ```powershell
+   npm run dev:worker
+   ```
+
    - API: http://127.0.0.1:3000/api/v1/health should answer `"status":"ok"`.
    - Web app: **http://127.0.0.1:5173**
+   - Worker: prints `unit-status-nightly (start-up catch-up) for <date>: N unit(s) now Occupied.` and then waits
+     for 00:00 Malaysia time. You only need it when you want units to turn Occupied by themselves (US-12); the
+     app works without it. The first start creates pg-boss's own tables (schema `pgboss`).
 
-5. To stop: press Ctrl+C in both terminals, then:
+5. To stop: press Ctrl+C in each terminal, then:
 
    ```powershell
    docker compose -f compose.dev.yaml stop
@@ -314,9 +321,29 @@ This story adds the `renters` table: run `npm run db:migrate -w @unitkeeper/api`
 | 85 | *Renters*: type part of a name, a phone number without dashes, then the ID's last 4 | The list narrows each time; *Search* (all of it) shows a *Renters* group too |
 | 86 | As an Agent, look for *Renters*; type `/renters` in the address bar | Not in the menu or *More*; the address sends them Home. *Search* never shows renters |
 
+### 6.13 Tenancies and the nightly status job (US-12, Admin only)
+
+This story adds the `tenancies` and `rent_periods` tables: run `npm run db:migrate -w @unitkeeper/api` first
+(§2 step 3). You need a renter (§6.12) and a *Vacant* unit with an asking rent.
+
+| # | Do | Expect |
+|---|---|---|
+| 87 | Open the unit → *Tenancies* → *New tenancy* | The renter search, today's date, 12 months and the unit's asking rent already filled in |
+| 88 | *Save tenancy* without choosing a renter | "Choose the renter"; nothing is saved |
+| 89 | Find and pick the renter; start date the **31st** of a coming month | Under the rent: "Ends …" (the day before the same date a year on) and the first three due dates, e.g. 31/01, 28/02, 31/03 |
+| 90 | *Save tenancy* | The tenancy page: *Upcoming*, the renter (ID masked), and a rent schedule of 12 months, each on the 31st or the month's last day |
+| 91 | Back on the unit: its status | Still *Vacant*: the tenancy hasn't started. The unit page lists the tenancy |
+| 92 | *New tenancy* again on the same unit, starting inside the first one's dates | "This unit already has a tenancy for some of these dates." Starting the day after its end date is fine |
+| 93 | Another unit set to *Unavailable* (§6.11): *New tenancy* | "This unit is Unavailable…" |
+| 94 | A *Reserved* unit: *New tenancy* starting **today** | Saved as *Active*; the unit is *Occupied* straight away. Its status history: "Occupied · Automatic", reason "Tenancy started" |
+| 95 | The date box: a date before today | Can't be picked; typed anyway, "Choose today or a later date…" (earlier starts come with existing tenants, US-13) |
+| 96 | The renter's page | *Tenancies* lists them with unit, dates and rent |
+| 97 | Nightly job: in psql (§7) move a future tenancy to today, `update tenancies set start_date = (now() at time zone 'Asia/Kuala_Lumpur')::date where id = '<id>';` then start the worker (`npm run dev:worker`) | It prints "1 unit(s) now Occupied"; the unit shows *Occupied* (history: *Automatic*). Start it again: "0 unit(s)" |
+| 98 | As an Agent | No *Tenancies* on the unit page; `/units/<id>/tenancies/new` sends them Home |
+
 Not yet possible, by design: viewing requests and their approval, and what deactivating an Agent does to their
-viewings (viewings, Sprint 5, CR-006); a renter's tenancy history (US-12); archiving and purging renters
-(Sprint 6); Occupied and Vacant set automatically by tenancies starting and closing (US-12, US-13).
+viewings (viewings, Sprint 5, CR-006); archiving and purging renters (Sprint 6); tenancies that started before
+today, with "rent paid up to" (US-13); closing a tenancy and Vacant set automatically by a move-out (US-14).
 
 ## 7. Useful extras
 
@@ -325,6 +352,7 @@ viewings (viewings, Sprint 5, CR-006); a renter's tenancy history (US-12); archi
 | See every email the app sent | http://127.0.0.1:8025 |
 | Look inside the development database | `docker compose -f compose.dev.yaml exec db psql -U uk_owner -d unitkeeper`, then e.g. `select email, status, role from users;` and `\q` to leave |
 | Read the audit log | In psql: `select at, action, user_id, details from audit_entries order by at desc limit 20;` |
+| Run the nightly status job now (instead of waiting for 00:00) | Restart the worker: it catches up on start-up (`npm run dev:worker`) |
 | Generate a migration after changing `apps/api/src/db/schema/` | `npm run db:generate -w @unitkeeper/api -- --name what_changed`, then `npm run db:migrate -w @unitkeeper/api` |
 | See which containers are running | `docker compose -f compose.dev.yaml ps` |
 

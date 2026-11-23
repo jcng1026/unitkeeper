@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { addMonths, daysBetween, endDate, rentPeriods, rentStatus } from "./dates.ts";
+import { addMonths, businessDate, daysBetween, endDate, rentPeriods, rentStatus } from "./dates.ts";
 
 const dues = (start: string, months: number) => rentPeriods(start, months).map((p) => p.dueDate);
 
@@ -79,4 +79,9 @@ describe("TC-RENT-005 rent status", () => {
   test("lead time comes from settings", () => {
     expect(rentStatus({ ...base, today: "2027-03-05", leadDays: 10 })).toBe("due");
   });
+});
+
+test("the business date is Malaysia's: 23:30 UTC is already tomorrow in Kuala Lumpur", () => {
+  expect(businessDate(new Date("2027-02-28T15:59:59Z"))).toBe("2027-02-28"); // 23:59:59 MYT
+  expect(businessDate(new Date("2027-02-28T16:00:00Z"))).toBe("2027-03-01"); // 00:00 MYT
 });

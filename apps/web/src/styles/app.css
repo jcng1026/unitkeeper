@@ -888,6 +888,35 @@ a.btn {
   height: 36px;
 }
 
+/* tenancies (US-12) */
+.renter-pick {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.renter-pick legend {
+  padding: 0;
+  margin-bottom: 4px;
+}
+.renter-pick .picked {
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+}
+.pick-list .row {
+  width: 100%;
+  text-align: left;
+}
+.preview {
+  border-left: 3px solid var(--accent);
+  padding: 4px 0 4px 12px;
+}
+.preview p {
+  margin: 0;
+}
+
 /* renters (US-11) */
 .dup-warning {
   border: 1px solid var(--warn);

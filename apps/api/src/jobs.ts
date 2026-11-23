@@ -1,0 +1,7 @@
+// What the background worker (apps/worker) runs, exported from here so both programs share one database schema
+// and one copy of each rule. The worker only schedules; the work itself lives with the API's modules and is
+// tested there.
+export { createDb, createPool } from "./db/client.ts";
+export { loadEnv } from "./env.ts";
+export { systemClock } from "./lib/clock.ts";
+export { occupyStartedTenancies } from "./modules/tenancies/occupy.ts";

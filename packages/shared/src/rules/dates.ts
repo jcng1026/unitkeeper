@@ -98,3 +98,11 @@ export function rentStatus(input: RentStatusInput): RentStatus {
   if (today >= addDays(dueDate, -leadDays)) return "due";
   return "upcoming";
 }
+
+const malaysiaDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kuala_Lumpur" });
+
+/**
+ * The business date in Malaysia at a moment (database design: `uk_today()`). The server runs in UTC, so at
+ * 07:30 in Kuala Lumpur it is still yesterday there; every "today" in the rules comes from this.
+ */
+export const businessDate = (at: Date): IsoDate => malaysiaDate.format(at);

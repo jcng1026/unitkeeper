@@ -1,0 +1,117 @@
+import { type TenancyStatus, formatDate, formatRM } from "@unitkeeper/shared";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import { Link, useParams } from "react-router";
+import { type TenancySummary, useTenancy } from "../api/tenancies.ts";
+
+/** Colour of the dot per tenancy status: active is calm, expired needs attention. */
+const TONE: Record<TenancyStatus, string> = { upcoming: "acc", active: "pos", expired: "warn", closed: "" };
+
+export function TenancyStatusLabel({ status }: { status: TenancyStatus }) {
+  const { t } = useTranslation();
+  return <span className={`status ${TONE[status]}`}>{t(`ten_${status}`)}</span>;
+}
+
+/**
+ * A unit's or a renter's tenancies, newest first (FR-RNT-005, US-10 to come). `show` picks what each row names:
+ * the renter on a unit's page, the unit on a renter's page.
+ */
+export function TenancyList({ tenancies, show }: { tenancies: TenancySummary[]; show: "renter" | "unit" }) {
+  const { t } = useTranslation();
+  if (tenancies.length === 0) return <p className="row help">{t("noTenancies")}</p>;
+  return (
+    <>
+      {tenancies.map((x) => (
+        <Link key={x.id} to={`/tenancies/${x.id}`} className="row link">
+          <span className="grow">
+            <span className={`l1 ${show === "unit" ? "mono" : ""}`}>
+              {show === "renter" ? x.renterName : `${x.unitNumber} · ${x.propertyName}`}
+            </span>
+            <span className="l2">
+              {`${formatDate(x.startDate)} – ${formatDate(x.endDate)} · ${formatRM(x.monthlyRentSen)}`}
+            </span>
+          </span>
+          <span className="end">
+            <TenancyStatusLabel status={x.status} />
+          </span>
+          <ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" className="chev" />
+        </Link>
+      ))}
+    </>
+  );
+}
+
+/** US-12: one tenancy, its dates and its rent schedule (FR-RENT-001). Admin only (CR-006). */
+export function TenancyPage() {
+  const { t } = useTranslation();
+  const id = useParams().id ?? "";
+  const tenancy = useTenancy(id);
+  if (tenancy.isPending) return <p className="help">{t("loading")}</p>;
+  if (tenancy.isError) {
+    return (
+      <div className="card empty-state">
+        <p>{t("notFoundTenancy")}</p>
+      </div>
+    );
+  }
+  const x = tenancy.data;
+  const facts: [string, string][] = [
+    [t("startDate"), formatDate(x.startDate)],
+    [t("endDate"), formatDate(x.endDate)],
+    [t("durationMonths"), String(x.durationMonths)],
+    [t("monthlyRent"), formatRM(x.monthlyRentSen)],
+  ];
+  return (
+    <>
+      <Link to={`/units/${x.unitId}`} className="text-link back-link">
+        <ChevronLeft size={16} strokeWidth={1.5} aria-hidden="true" />
+        {x.unitNumber}
+      </Link>
+      <div className="pagehead">
+        <div>
+          <h2>{t("tenancy")}</h2>
+          <p className="facts">{`${x.unitNumber} · ${x.propertyName}`}</p>
+        </div>
+        <TenancyStatusLabel status={x.status} />
+      </div>
+
+      <section className="section">
+        <div className="card pad stack">
+          <Link to={`/renters/${x.renterId}`} className="plain-link">
+            <span className="t3 small">{t("renter")}</span>
+            <div>
+              {x.renterName} <span className="mono t3">{x.renterIdMasked}</span>
+            </div>
+          </Link>
+          <dl className="kv">
+            {facts.map(([label, value]) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+          {x.occupantsNote && <p className="notes">{`${t("occupants")}: ${x.occupantsNote}`}</p>}
+          {x.notes && <p className="notes">{x.notes}</p>}
+        </div>
+      </section>
+
+      <section className="section">
+        <div className="sechead">
+          <h3>{t("rentSchedule")}</h3>
+        </div>
+        <div className="card list">
+          {x.periods.map((p) => (
+            <div key={p.id} className="row">
+              <span className="grow">
+                <span className="l1">{formatDate(p.dueDate)}</span>
+                <span className="l2">{t("periodN", { n: p.periodNo })}</span>
+              </span>
+              <span className="end mono">{formatRM(p.amountSen)}</span>
+            </div>
+          ))}
+        </div>
+      </section>
+    </>
+  );
+}

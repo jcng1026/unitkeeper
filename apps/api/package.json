@@ -4,6 +4,9 @@
   "private": true,
   "type": "module",
   "description": "Fastify REST API: auth, permissions, business rules, file streaming",
+  "exports": {
+    "./jobs": "./src/jobs.ts"
+  },
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "start": "tsx src/server.ts",
