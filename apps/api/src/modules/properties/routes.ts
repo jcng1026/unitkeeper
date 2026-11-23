@@ -1,5 +1,6 @@
 import {
   type Action,
+  can,
   IdParams,
   PropertyInput,
   UNIT_STATUSES,
@@ -10,6 +11,7 @@ import {
 import type { FastifyInstance, FastifyRequest, preHandlerAsyncHookHandler } from "fastify";
 import { z } from "zod";
 import { denyAccess } from "../../auth/session.ts";
+import { listRenters } from "../renters/service.ts";
 import { changeUnitStatus, statusHistory } from "./status.ts";
 import {
   type PropertyDeps,
@@ -126,9 +128,13 @@ export function propertyRoutes(app: FastifyInstance, deps: RouteDeps) {
     return { history: await statusHistory(deps, id) };
   });
 
-  // FR-SRCH-001, units part (renters and prospects join with their stories), within the viewer's scope.
+  // FR-SRCH-001: units within the viewer's scope; renters (name, phone, last 4 of the ID) for Admins only, and
+  // Agents' answers don't even carry the key (CR-006). Prospects join with viewings.
   app.get("/api/v1/search", may("search"), async (request) => {
     const { q } = SearchQuery.parse(request.query);
-    return { units: await searchUnits(deps, viewerOf(request), q) };
+    const viewer = viewerOf(request);
+    const units = await searchUnits(deps, viewer, q);
+    if (!can(viewer.role, "renter:manage")) return { units };
+    return { units, renters: await listRenters(deps, q, 20) };
   });
 }

@@ -15,6 +15,9 @@ import { ForgotPassword, ResetPassword } from "./routes/PasswordReset.tsx";
 import { Properties } from "./routes/Properties.tsx";
 import { PropertyForm } from "./routes/PropertyForm.tsx";
 import { Reenrol } from "./routes/Reenrol.tsx";
+import { RenterForm } from "./routes/RenterForm.tsx";
+import { RenterPage } from "./routes/RenterPage.tsx";
+import { Renters } from "./routes/Renters.tsx";
 import { SearchPage } from "./routes/Search.tsx";
 import { UnitForm } from "./routes/UnitForm.tsx";
 import { UnitPage } from "./routes/UnitPage.tsx";
@@ -91,6 +94,11 @@ export function AppRoutes() {
           <Route path="properties" element={<Properties />} />
           <Route path="properties/new" element={<PropertyForm />} />
           <Route path="properties/:id/edit" element={<PropertyForm />} />
+          {/* US-11: renters are Admin-only (CR-006). */}
+          <Route path="renters" element={<Renters />} />
+          <Route path="renters/new" element={<RenterForm />} />
+          <Route path="renters/:id" element={<RenterPage />} />
+          <Route path="renters/:id/edit" element={<RenterForm />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

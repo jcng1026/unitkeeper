@@ -6,16 +6,7 @@ import { useSearch } from "../api/properties.ts";
 import { FormError } from "../components/AuthShell.tsx";
 import { UnitStatusLabel } from "../components/UnitStatus.tsx";
 import { errorMessage } from "../lib/errors.ts";
-
-/** Wait until typing pauses (300 ms) before asking the server, instead of one request per key press. */
-function useDebounced(value: string, ms = 300) {
-  const [settled, setSettled] = useState(value);
-  useEffect(() => {
-    const timer = setTimeout(() => setSettled(value), ms);
-    return () => clearTimeout(timer);
-  }, [value, ms]);
-  return settled;
-}
+import { useDebounced } from "../lib/useDebounced.ts";
 
 /**
  * FR-SRCH-001/002, units part: one box for unit numbers and property names (renters and prospects join with their
@@ -54,18 +45,18 @@ export function SearchPage() {
 
       {!query.trim() && <p className="help">{t("searchHint")}</p>}
       {results.isError && <FormError>{errorMessage(t, results.error)}</FormError>}
-      {query.trim() && results.data?.length === 0 && (
+      {query.trim() && results.data && results.data.units.length + results.data.renters.length === 0 && (
         <div className="card empty-state">
           <p>{t("searchNone", { q: query.trim() })}</p>
         </div>
       )}
-      {query.trim() && results.data && results.data.length > 0 && (
+      {query.trim() && results.data && results.data.units.length > 0 && (
         <section className="section">
           <div className="sechead">
             <h3>{t("units")}</h3>
           </div>
           <div className="card list">
-            {results.data.map((u) => (
+            {results.data.units.map((u) => (
               <Link key={u.id} to={`/units/${u.id}`} className="row link">
                 <span className="grow">
                   <span className="l1 mono">{u.unitNumber}</span>
@@ -73,6 +64,26 @@ export function SearchPage() {
                 </span>
                 <span className="end">
                   <UnitStatusLabel status={u.status} />
+                </span>
+                <ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" className="chev" />
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+      {query.trim() && results.data && results.data.renters.length > 0 && (
+        <section className="section">
+          <div className="sechead">
+            <h3>{t("renters")}</h3>
+          </div>
+          <div className="card list">
+            {results.data.renters.map((r) => (
+              <Link key={r.id} to={`/renters/${r.id}`} className="row link">
+                <span className="grow">
+                  <span className="l1">{r.fullName}</span>
+                  <span className="l2">
+                    {r.phone} · <span className="mono">{r.idMasked}</span>
+                  </span>
                 </span>
                 <ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" className="chev" />
               </Link>

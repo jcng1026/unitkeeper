@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import type { PropertyInput, UnitCreate, UnitStatus, UnitStatusChange, UnitUpdate } from "@unitkeeper/shared";
 import { api } from "./client.ts";
+import type { RenterSummary } from "./renters.ts";
 
 export interface Property {
   id: string;
@@ -79,7 +80,14 @@ export function useSearch(text: string) {
   const q = text.trim();
   return useQuery({
     queryKey: [...portfolioKey, "search", q],
-    queryFn: async () => (await api<{ units: Unit[] }>("GET", `/search?q=${encodeURIComponent(q)}`)).units,
+    // Renters come back for Admins only; an Agent's answer has no "renters" at all (CR-006).
+    queryFn: async () => {
+      const found = await api<{ units: Unit[]; renters?: RenterSummary[] }>(
+        "GET",
+        `/search?q=${encodeURIComponent(q)}`,
+      );
+      return { units: found.units, renters: found.renters ?? [] };
+    },
     enabled: q.length > 0,
     // Keep the previous results on screen while the next ones load, instead of flashing an empty list.
     placeholderData: (previous) => previous,

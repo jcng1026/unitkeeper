@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { can } from "@unitkeeper/shared";
-import { Building2, House, LogOut, Menu, Search, ShieldCheck } from "lucide-react";
+import { Building2, Contact, House, LogOut, Menu, Search, ShieldCheck } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
@@ -45,11 +45,13 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
         ? t("usersTitle")
         : inPortfolio
           ? t(pathname.startsWith("/properties") ? "properties" : "units")
-          : pathname === "/more"
-            ? t("more")
-            : pathname === "/search"
-              ? t("search")
-              : null;
+          : pathname.startsWith("/renters")
+            ? t("renters")
+            : pathname === "/more"
+              ? t("more")
+              : pathname === "/search"
+                ? t("search")
+                : null;
   // US-08: everyone has Units; an Agent's list holds only available units (the API decides, CR-006).
   const showUnits = can(me.role, "unit:view");
 
@@ -68,6 +70,12 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
           <NavLink to="/units" className={() => navClass({ isActive: inPortfolio })}>
             <Building2 size={18} strokeWidth={1.5} aria-hidden="true" />
             {t("units")}
+          </NavLink>
+        )}
+        {can(me.role, "renter:manage") && (
+          <NavLink to="/renters" className={navClass}>
+            <Contact size={18} strokeWidth={1.5} aria-hidden="true" />
+            {t("renters")}
           </NavLink>
         )}
         <NavLink to="/search" className={navClass}>
@@ -127,7 +135,11 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
           <NavLink
             to="/more"
             // Admin pages are reached through More on a phone, so More stays highlighted there.
-            className={({ isActive }) => tabClass({ isActive: isActive || pathname.startsWith("/users") })}
+            className={({ isActive }) =>
+              tabClass({
+                isActive: isActive || pathname.startsWith("/users") || pathname.startsWith("/renters"),
+              })
+            }
           >
             <Menu size={22} strokeWidth={1.5} aria-hidden="true" />
             <span>{t("more")}</span>

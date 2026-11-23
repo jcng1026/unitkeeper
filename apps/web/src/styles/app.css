@@ -888,6 +888,33 @@ a.btn {
   height: 36px;
 }
 
+/* renters (US-11) */
+.dup-warning {
+  border: 1px solid var(--warn);
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.dup-warning p,
+.dup-warning ul {
+  margin: 0;
+}
+.dup-warning ul {
+  padding-left: 18px;
+}
+.id-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.id-value {
+  font-size: 17px;
+  margin-top: 2px;
+}
+
 /* search (US-08) */
 .iconbtn {
   width: 40px;
