@@ -17,5 +17,8 @@ export default defineConfig({
     globalSetup: ["./src/test/global-setup.ts"],
     // Database tests share one database; run files one at a time.
     fileParallelism: false,
+    // Sign-in tests hash passwords with production-strength Argon2 (64 MB, 3 passes) several times each. That takes
+    // about 3 s here and twice that on GitHub's runners, past Vitest's 5 s default; the hashing stays real.
+    testTimeout: 20_000,
   },
 });

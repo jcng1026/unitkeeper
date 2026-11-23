@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
-import { TenancyInput, tenancyStatus } from "./tenancies.ts";
+import { rentPeriods } from "../rules/dates.ts";
+import { TenancyInput, isMigrated, paidUpToProblem, tenancyStatus } from "./tenancies.ts";
 
 test("TC-TEN-004 status is derived from the dates and the move-out (Malaysia's today)", () => {
   const t = { startDate: "2027-01-15", endDate: "2028-01-14", moveOutDate: null };
@@ -30,4 +31,37 @@ test("the tenancy form: whole months 1–120, rent above zero, a real calendar d
   ]) {
     expect(TenancyInput.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
   }
+});
+
+test("TC-TEN-005.1 'rent paid up to': required for a past start, refused for a future one, within the tenancy", () => {
+  const today = "2026-11-20";
+  const june = { startDate: "2026-06-10", durationMonths: 12 };
+  expect(paidUpToProblem({ ...june, paidUpTo: undefined }, today)).toBe("required");
+  expect(paidUpToProblem({ ...june, paidUpTo: "2026-11" }, today)).toBeNull();
+  expect(paidUpToProblem({ ...june, paidUpTo: null }, today)).toBeNull(); // nothing paid yet
+  expect(paidUpToProblem({ ...june, paidUpTo: "2027-02" }, today)).toBeNull(); // paid in advance
+  expect(paidUpToProblem({ ...june, paidUpTo: "2026-05" }, today)).toBe("outside"); // before the start
+  expect(paidUpToProblem({ ...june, paidUpTo: "2027-05" }, today)).toBeNull(); // the last rent due
+  expect(paidUpToProblem({ ...june, paidUpTo: "2027-06" }, today)).toBe("outside"); // no rent due in June 2027
+  expect(
+    paidUpToProblem({ startDate: "2026-11-20", durationMonths: 12, paidUpTo: undefined }, today),
+  ).toBeNull();
+  expect(paidUpToProblem({ startDate: "2026-12-01", durationMonths: 12, paidUpTo: "2026-12" }, today)).toBe(
+    "not_allowed",
+  );
+  expect(TenancyInput.safeParse({ ...june, paidUpTo: "2026-13" }).success).toBe(false);
+});
+
+test("US-13 story: paid up to November 2026 marks June–November as migrated, December onwards open", () => {
+  const dues = rentPeriods("2026-06-10", 12).map((p) => p.dueDate);
+  expect(dues.filter((d) => isMigrated(d, "2026-11"))).toEqual([
+    "2026-06-10",
+    "2026-07-10",
+    "2026-08-10",
+    "2026-09-10",
+    "2026-10-10",
+    "2026-11-10",
+  ]);
+  expect(isMigrated("2026-12-10", "2026-11")).toBe(false);
+  expect(isMigrated("2026-06-10", null)).toBe(false);
 });

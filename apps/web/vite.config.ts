@@ -8,6 +8,9 @@ export default defineConfig({
     host: "127.0.0.1",
     port: 5173,
     strictPort: true,
+    // Phone testing (dev guide §9): Tailscale Serve brings https://<pc>.<tailnet>.ts.net to this server, and the
+    // phone's camera only works over HTTPS. Only devices in your own tailnet can reach that name.
+    allowedHosts: [".ts.net"],
     // During development the PWA calls the API through this proxy, the same path it uses in production.
     proxy: { "/api": "http://127.0.0.1:3000" },
   },

@@ -4,7 +4,7 @@
 |---|---|
 | Purpose | Every command needed to run UnitKeeper locally, start over with a clean database, and test it by hand and automatically |
 | Machine | The development PC (Windows 11, PowerShell 5.1), **not** the server. The server has its own [runbook](server-runbook.md) |
-| Status | Sprint 1 complete (US-01 to US-05). Sprint 2 in progress: properties and units (US-06), unit status by hand with history (US-09), and CR-006: Agents see available units only, read-only, with search and filters (US-08); renters, Admin-only (US-11); tenancies and the nightly status job (US-12); the unit page's "now" card (US-10). Assigning agents (US-07) was removed by CR-006 |
+| Status | Sprint 1 complete (US-01 to US-05). Sprint 2 in progress: properties and units (US-06), unit status by hand with history (US-09), and CR-006: Agents see available units only, read-only, with search and filters (US-08); renters, Admin-only (US-11); tenancies and the nightly status job (US-12); the unit page's "now" card (US-10). Sprint 3 in progress: existing tenants (US-13). Assigning agents (US-07) was removed by CR-006 |
 | Keep it current | When a command changes or a new one appears, update this page in the same pull request |
 
 > **What a full-stack developer does here:** keeps one page that takes anyone from a fresh clone to a
@@ -159,9 +159,9 @@ database.
 ## 6. Testing by hand
 
 Use your browser on the PC and an authenticator app on your phone (Google Authenticator, Microsoft
-Authenticator or similar). The development servers listen only on the PC itself, so the phone is just the
-authenticator, not a second screen for the app. Start from an empty database (§4) and a fresh first-Admin
-link (§3).
+Authenticator or similar). The development servers listen only on the PC itself; to use the app on your
+phone as well (camera, photos, phone layout), see §9. Start from an empty database (§4) and a fresh
+first-Admin link (§3).
 
 Tick each line. If something behaves differently, write down the step number and what you saw.
 
@@ -336,7 +336,7 @@ This story adds the `tenancies` and `rent_periods` tables: run `npm run db:migra
 | 92 | *New tenancy* again on the same unit, starting inside the first one's dates | "This unit already has a tenancy for some of these dates." Starting the day after its end date is fine |
 | 93 | Another unit set to *Unavailable* (§6.11): *New tenancy* | "This unit is Unavailable…" |
 | 94 | A *Reserved* unit: *New tenancy* starting **today** | Saved as *Active*; the unit is *Occupied* straight away. Its status history: "Occupied · Automatic", reason "Tenancy started" |
-| 95 | The date box: a date before today | Can't be picked; typed anyway, "Choose today or a later date…" (earlier starts come with existing tenants, US-13) |
+| 95 | The date box: a date before today | A *Rent paid up to* choice appears (existing tenants, §6.15) |
 | 96 | The renter's page | *Tenancies* lists them with unit, dates and rent |
 | 97 | Nightly job: in psql (§7) move a future tenancy to today, `update tenancies set start_date = (now() at time zone 'Asia/Kuala_Lumpur')::date where id = '<id>';` then start the worker (`npm run dev:worker`) | It prints "1 unit(s) now Occupied"; the unit shows *Occupied* (history: *Automatic*). Start it again: "0 unit(s)" |
 | 98 | As an Agent | No *Tenancies* on the unit page; `/units/<id>/tenancies/new` sends them Home |
@@ -352,9 +352,20 @@ Use the units from §6.13: one with a tenancy starting today, one with only a fu
 | 101 | A unit with no tenancy | "No tenancy: nobody lives here…" and *New tenancy* |
 | 102 | As an Agent, an available unit | No card: the unit's details and asking rent only (CR-006) |
 
+### 6.15 Existing tenants (US-13)
+
+No database change. Have a renter and a *Vacant* unit.
+
+| # | Do | Expect |
+|---|---|---|
+| 103 | *New tenancy*: pick the renter, start date **10/06** of this year (or any date months ago), 12 months | *Rent paid up to* appears: *Nothing paid yet*, then one month per rent due, from June on |
+| 104 | *Save tenancy* without choosing | "Choose the last month already paid…"; nothing saved |
+| 105 | Choose last month; save | The tenancy is *Active*; months up to last month say "Paid before UnitKeeper" in the rent schedule; this month onwards don't. The unit is *Occupied* at once (history: *Automatic*) |
+| 106 | Another unit: a past start with *Nothing paid yet* | Saved; no month says "Paid before UnitKeeper" |
+| 107 | On a phone (§9): the same form | The month list is readable and selectable |
+
 Not yet possible, by design: viewing requests and their approval, and what deactivating an Agent does to their
-viewings (viewings, Sprint 5, CR-006); archiving and purging renters (Sprint 6); tenancies that started before
-today, with "rent paid up to" (US-13); closing a tenancy and Vacant set automatically by a move-out (US-14); on
+viewings (viewings, Sprint 5, CR-006); archiving and purging renters (Sprint 6); closing a tenancy and Vacant set automatically by a move-out (US-14); on
 the unit page: the agreement and photo sets (Sprint 3), this month's rent *status* (payments, Sprint 4) and
 upcoming viewings (Sprint 5).
 
@@ -383,3 +394,42 @@ upcoming viewings (Sprint 5).
 | Port 5173 or 3000 already in use | A dev server is still running in another terminal; stop it with Ctrl+C |
 | `docker` not found in **Git Bash** (PowerShell is fine) | Git Bash doesn't see the per-user Docker install: `export PATH="/c/Users/$USER/AppData/Local/Programs/DockerDesktop/resources/bin:$PATH"` |
 | Authenticator codes always rejected | The phone's clock is off. Turn on automatic date and time on the phone |
+
+## 9. Testing on your phone (HTTPS through Tailscale)
+
+The phone's camera (scanner, photos) only works over HTTPS. Tailscale Serve gives this PC a real HTTPS address
+that only devices signed in to **your** tailnet can open. The same set-up serves the app in production
+(architecture ADR-013).
+
+Once per phone:
+
+1. Install **Tailscale** from the App Store (iPhone) or Play Store, and sign in with the same account as this PC.
+2. On this PC, look up the PC's address (it ends in `.ts.net`; for this PC it is `jayce.tail9afb93.ts.net`):
+
+   ```powershell
+   (& "C:\Program Files\Tailscale\tailscale.exe" status --json | ConvertFrom-Json).Self.DNSName
+   ```
+
+Each time you want to test on the phone:
+
+1. Start the API and the web app as usual (§2 step 4).
+2. Turn on HTTPS for the web app. It stays on until you turn it off, even after a restart:
+
+   ```powershell
+   & "C:\Program Files\Tailscale\tailscale.exe" serve --bg 5173
+   ```
+
+3. On the phone, with Tailscale connected, open `https://jayce.tail9afb93.ts.net` in Safari and sign in with your
+   development account. *Share → Add to Home Screen* makes it open like an app.
+
+To stop sharing the dev app with your tailnet:
+
+```powershell
+& "C:\Program Files\Tailscale\tailscale.exe" serve reset
+```
+
+| Problem | Fix |
+|---|---|
+| Phone: "Safari can't connect to the server" | Tailscale on the phone is off, the PC is asleep, or the dev servers aren't running |
+| "Blocked request. This host is not allowed." | Restart `npm run dev:web`; `.ts.net` names are allowed in `apps/web/vite.config.ts` |
+| Emailed links (invitations, password resets) open `127.0.0.1` | They use `APP_URL` from `.env`: open them on the PC, or set `APP_URL` to the `https://….ts.net` address (and restart the API) while testing on the phone |
