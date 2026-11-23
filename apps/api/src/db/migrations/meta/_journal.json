@@ -71,6 +71,13 @@
       "when": 1795353440124,
       "tag": "0009_drop_unit_assignments",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1795354179032,
+      "tag": "0010_renters",
+      "breakpoints": true
     }
   ]
 }

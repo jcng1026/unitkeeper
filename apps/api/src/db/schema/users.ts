@@ -14,7 +14,7 @@ import {
 // Mirrors docs/03-design/schema.sql (users). Keep the two in step; schema.sql is the design reference.
 
 /** citext: case-insensitive text, so "Tan@Example.com" and "tan@example.com" are the same email. */
-const citext = customType<{ data: string }>({ dataType: () => "citext" });
+export const citext = customType<{ data: string }>({ dataType: () => "citext" });
 /** bytea for encrypted secrets (TOTP); never stored in plain text. */
 const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
 

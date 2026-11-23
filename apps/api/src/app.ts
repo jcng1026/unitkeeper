@@ -11,6 +11,7 @@ import { AppError } from "./lib/errors.ts";
 import { type Mailer, memoryMailer } from "./mail/mailer.ts";
 import { type RateLimit, authRoutes } from "./modules/auth/routes.ts";
 import { propertyRoutes } from "./modules/properties/routes.ts";
+import { renterRoutes } from "./modules/renters/routes.ts";
 import { userRoutes } from "./modules/users/routes.ts";
 
 export interface AppOptions {
@@ -132,6 +133,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
         rateLimit: options.authRateLimit ?? { max: 10, timeWindow: 60_000 },
       });
       propertyRoutes(api, { db, clock, requirePermission });
+      renterRoutes(api, { db, clock, requirePermission });
     });
   }
 

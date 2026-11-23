@@ -55,7 +55,7 @@ endpoints to fix the conventions and teach the format.
 | 401 | Not logged in / session expired | `UNAUTHENTICATED`, `SESSION_EXPIRED` |
 | 403 | Logged in but CSRF missing, 2FA not enrolled, account locked | `CSRF_INVALID`, `TOTP_REQUIRED`, `ACCOUNT_LOCKED` |
 | 404 | Not found **or not allowed** (never reveal existence — FR-ACL-004) | `NOT_FOUND` |
-| 409 | Business rule conflict | `TENANCY_OVERLAP`, `UNIT_UNAVAILABLE`, `AMENDMENT_HAS_PAYMENTS`, `LAST_ADMIN`, `USER_NOT_ACTIVE`, `PROPERTY_EXISTS`, `UNIT_NUMBER_TAKEN`, `STATUS_NOT_ALLOWED` |
+| 409 | Business rule conflict | `TENANCY_OVERLAP`, `UNIT_UNAVAILABLE`, `AMENDMENT_HAS_PAYMENTS`, `LAST_ADMIN`, `USER_NOT_ACTIVE`, `PROPERTY_EXISTS`, `UNIT_NUMBER_TAKEN`, `STATUS_NOT_ALLOWED`, `POSSIBLE_DUPLICATE` |
 | 413 | File too large | `FILE_TOO_LARGE` |
 | 415 | File type not allowed (magic bytes) | `FILE_TYPE_REJECTED` |
 | 422 | Valid but needs confirmation | `PAYMENT_EXCEEDS_REMAINING` (resend with `"confirm": true`) |
@@ -114,11 +114,11 @@ Roles: **A** = Admin · **G** = Agent, limited to available units and their own 
 
 | Method | Path | Who | Purpose | Requirements |
 |---|---|---|---|---|
-| GET | `/renters` | A | List (ID masked) | FR-RNT-004 |
-| POST | `/renters` | A | Create; returns `warnings` for duplicate phone/ID | FR-RNT-001–003 |
-| GET | `/renters/{id}` | A | Detail + tenancy history — ID still masked | FR-RNT-005 |
-| POST | `/renters/{id}/reveal-id` | A | Returns full ID number; audit-logged | FR-RNT-004, FR-ACL-006 |
-| PATCH | `/renters/{id}` | A | Edit | FR-RNT-001 |
+| GET | `/renters?q=` | A | List by name, ID masked (`idMasked`, never the number); `q` matches part of the name, part of the phone (digits, `+60` = `0`) or the ID's last 4 | FR-RNT-004, FR-SRCH-001 |
+| POST | `/renters` | A | Create. The same phone or ID as an existing renter → 409 `POSSIBLE_DUPLICATE` with `{ matches: [{ id, fullName, idMasked, matchedOn }] }`; resend with `allowDuplicate: true` to save anyway (audited) | FR-RNT-001–003 |
+| GET | `/renters/{id}` | A | Detail — ID still masked; tenancy history joins with US-12 | FR-RNT-005 |
+| POST | `/renters/{id}/reveal-id` | A | `{ idNumber }` formatted (`900101-14-5678`); every call writes `renter.id_revealed` | FR-RNT-004, FR-ACL-006 |
+| PATCH | `/renters/{id}` | A | Edit; an empty `idNumber` keeps the current one (changing `idType` needs it). Duplicate check as for create, but only for the phone or ID if that changed (a duplicate already saved anyway is not re-raised). The audit entry never holds a full ID number | FR-RNT-001 |
 | POST | `/renters/{id}/archive` · `/unarchive` | A | Archive / restore | FR-RET-002 |
 | POST | `/renters/{id}/purge` | A | Body `{ "confirmName": "…" }` | FR-RET-003 |
 
@@ -169,7 +169,7 @@ Roles: **A** = Admin · **G** = Agent, limited to available units and their own 
 
 | Method | Path | Who | Purpose | Requirements |
 |---|---|---|---|---|
-| GET | `/search?q=` | A, G (scoped) | Grouped results: units (now: unit number or property name, case-insensitive, Chinese as typed, max 20); renters and prospects join with their stories | FR-SRCH-001/002 |
+| GET | `/search?q=` | A, G (scoped) | Grouped results: `units` (unit number or property name, case-insensitive, Chinese as typed, max 20); `renters` for Admins only, as in `GET /renters?q=` (Agents' answers have no `renters` key, CR-006); prospects join with viewings | FR-SRCH-001/002 |
 | GET | `/dashboard` | A, G | Role-specific dashboard bundle | FR-DASH-001/002 |
 | GET | `/notifications?unread=true` | Any | In-app list | FR-NOT-014 |
 | POST | `/notifications/{id}/read` · `/notifications/read-all` | Any | Mark read | FR-NOT-014 |

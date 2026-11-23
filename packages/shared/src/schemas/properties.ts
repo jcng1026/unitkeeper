@@ -26,7 +26,7 @@ export const UNIT_STATUSES = ["vacant", "reserved", "occupied", "notice_given", 
 export type UnitStatus = (typeof UNIT_STATUSES)[number];
 
 /** Optional text: "" from an empty form field means "not filled in", stored as null. */
-const optionalText = (max: number) =>
+export const optionalText = (max: number) =>
   z
     .string()
     .trim()

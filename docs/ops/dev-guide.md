@@ -4,7 +4,7 @@
 |---|---|
 | Purpose | Every command needed to run UnitKeeper locally, start over with a clean database, and test it by hand and automatically |
 | Machine | The development PC (Windows 11, PowerShell 5.1), **not** the server. The server has its own [runbook](server-runbook.md) |
-| Status | Sprint 1 complete (US-01 to US-05). Sprint 2 in progress: properties and units (US-06), unit status by hand with history (US-09), and CR-006: Agents see available units only, read-only, with search and filters (US-08). Assigning agents (US-07) was removed by CR-006 |
+| Status | Sprint 1 complete (US-01 to US-05). Sprint 2 in progress: properties and units (US-06), unit status by hand with history (US-09), and CR-006: Agents see available units only, read-only, with search and filters (US-08); renters, Admin-only (US-11). Assigning agents (US-07) was removed by CR-006 |
 | Keep it current | When a command changes or a new one appears, update this page in the same pull request |
 
 > **What a full-stack developer does here:** keeps one page that takes anyone from a fresh clone to a
@@ -297,9 +297,26 @@ added **after** migrating: older units have no first history line ("Unit added")
 your **development** database only: in psql (§7) `update units set status = 'occupied' where unit_number = 'B-12-3';`,
 reload the unit, set *Notice Given* with reason "Renter leaving end of May", then set it back the same way.
 
+### 6.12 Renters (US-11, Admin only)
+
+This story adds the `renters` table: run `npm run db:migrate -w @unitkeeper/api` first (§2 step 3).
+
+| # | Do | Expect |
+|---|---|---|
+| 77 | As Admin, *Renters* (sidebar; on a phone, *More*) → *Add renter*; save with nothing filled in | Full name, ID number and phone are marked; nothing is saved |
+| 78 | NRIC `90010114567` (11 digits) | "Enter the 12 digits of the NRIC…"; with `900101-14-5678` it saves |
+| 79 | After saving | The renter's page: NRIC `******-**-5678`; the list shows the same masked number |
+| 80 | *Show*, then *Hide* | `900101-14-5678`, with "Showing the full number is recorded…"; *Hide* masks it again. The audit log (§7) has one `renter.id_revealed` per *Show* |
+| 81 | *Add renter* again with phone `+60 12-345 6789` (the same number written differently) | A warning naming the first renter, with a link to open them and "same phone"; nothing saved yet |
+| 82 | *Save anyway* | Saved. The audit entry `renter.created` has `duplicateConfirmed: true` |
+| 83 | *Edit* the first renter | Every field filled in except the ID number, which is empty with the masked number as a hint ("Leave empty to keep…"); change the employer and save: the NRIC is unchanged |
+| 84 | Switch *ID type* to *Passport* without typing a number; save | The ID number is marked; with `a1234567` it saves as `****4567` |
+| 85 | *Renters*: type part of a name, a phone number without dashes, then the ID's last 4 | The list narrows each time; *Search* (all of it) shows a *Renters* group too |
+| 86 | As an Agent, look for *Renters*; type `/renters` in the address bar | Not in the menu or *More*; the address sends them Home. *Search* never shows renters |
+
 Not yet possible, by design: viewing requests and their approval, and what deactivating an Agent does to their
-viewings (viewings, Sprint 5, CR-006); renters in search (US-11); Occupied and Vacant set automatically by
-tenancies starting and closing (US-12, US-13).
+viewings (viewings, Sprint 5, CR-006); a renter's tenancy history (US-12); archiving and purging renters
+(Sprint 6); Occupied and Vacant set automatically by tenancies starting and closing (US-12, US-13).
 
 ## 7. Useful extras
 
