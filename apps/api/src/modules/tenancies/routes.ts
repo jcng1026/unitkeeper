@@ -24,7 +24,7 @@ export function tenancyRoutes(app: FastifyInstance, deps: RouteDeps) {
     return { tenancies: await listTenancies(deps, filter) };
   });
 
-  // FR-TEN-003: 409 TENANCY_OVERLAP or UNIT_UNAVAILABLE; 409 START_IN_PAST until US-13 (existing tenants).
+  // FR-TEN-003: 409 TENANCY_OVERLAP or UNIT_UNAVAILABLE. FR-TEN-005: a past start needs paidUpTo (400).
   app.post("/api/v1/tenancies", admin, async (request, reply) => {
     const input = TenancyInput.parse(request.body);
     reply.code(201);

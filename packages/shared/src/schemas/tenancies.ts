@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { type IsoDate } from "../rules/dates.ts";
+import { type IsoDate, rentPeriods } from "../rules/dates.ts";
 import { optionalText } from "./properties.ts";
 
 /** A calendar date as the forms and API send it: "2027-01-15". */
@@ -14,8 +14,42 @@ export const TenancyInput = z.strictObject({
   monthlyRentSen: z.number().int().min(1).max(100_000_000),
   occupantsNote: optionalText(500),
   notes: optionalText(2000),
+  /**
+   * FR-TEN-005, existing tenants: the last month whose rent was paid before UnitKeeper ("2026-11"), or null for
+   * "nothing paid yet". Required when the tenancy started before today; see paidUpToProblem().
+   */
+  paidUpTo: z
+    .string()
+    .regex(/^\d{4}-(0[1-9]|1[0-2])$/)
+    .nullable()
+    .optional(),
 });
 export type TenancyInput = z.infer<typeof TenancyInput>;
+
+/**
+ * FR-TEN-005: what is wrong with the "rent paid up to" answer, or null. A tenancy that started before today must
+ * say how far rent was paid (a month, or null for nothing); one starting today or later must not. The month must
+ * be one with rent due in this tenancy (it may be ahead of today: rent paid in advance).
+ */
+export function paidUpToProblem(
+  t: Pick<TenancyInput, "startDate" | "durationMonths" | "paidUpTo">,
+  today: IsoDate,
+): "required" | "not_allowed" | "outside" | null {
+  if (t.startDate < today) {
+    if (t.paidUpTo === undefined) return "required";
+  } else if (t.paidUpTo != null) {
+    return "not_allowed";
+  }
+  if (t.paidUpTo == null) return null;
+  const first = t.startDate.slice(0, 7);
+  // The month of the last rent due, not of the end date: 10/06/2026 for 12 months ends 09/06/2027, last due May.
+  const last = (rentPeriods(t.startDate, t.durationMonths).at(-1)?.dueDate ?? t.startDate).slice(0, 7);
+  return t.paidUpTo < first || t.paidUpTo > last ? "outside" : null;
+}
+
+/** FR-TEN-005: a rent period counts as paid before UnitKeeper (migrated) if it is due in or before that month. */
+export const isMigrated = (dueDate: IsoDate, paidUpTo: string | null | undefined) =>
+  paidUpTo != null && dueDate.slice(0, 7) <= paidUpTo;
 
 export type TenancyStatus = "upcoming" | "active" | "expired" | "closed";
 

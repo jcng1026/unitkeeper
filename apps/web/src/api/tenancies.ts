@@ -24,12 +24,16 @@ export interface RentPeriod {
   periodNo: number;
   dueDate: string;
   amountSen: number;
+  /** FR-TEN-005: paid before UnitKeeper (an existing tenant); no payment records. */
+  isMigrated: boolean;
   cancelledAt: string | null;
 }
 
 export interface Tenancy extends TenancySummary {
   occupantsNote: string | null;
   notes: string | null;
+  /** FR-TEN-005: due date of the last month paid before UnitKeeper, if any. */
+  paidUpTo: string | null;
   createdAt: string;
   periods: RentPeriod[];
 }

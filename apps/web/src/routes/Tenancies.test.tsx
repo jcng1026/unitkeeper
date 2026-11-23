@@ -191,3 +191,40 @@ test("CR-006 an Agent typing the new-tenancy address is sent Home", async () => 
   renderAt(`/units/${UNIT}/tenancies/new`);
   expect(await screen.findByRole("heading", { name: /Hello, Wong/ })).toBeTruthy();
 });
+
+test("US-13 a start before today asks how far rent was paid, and sends the month", async () => {
+  const calls = fakeApi({
+    "GET /me": me("admin"),
+    [`GET /units/${UNIT}`]: () => ({ status: 200, json: { unit } }),
+    "GET /renters": () => ({ status: 200, json: { renters: [ali] } }),
+    "GET /renters?q=ali": () => ({ status: 200, json: { renters: [ali] } }),
+    "POST /tenancies": () => ({ status: 201, json: { tenancy } }),
+    [`GET /tenancies/${TEN}`]: () => ({ status: 200, json: { tenancy } }),
+  });
+  renderAt(`/units/${UNIT}/tenancies/new`);
+  fireEvent.change(await screen.findByPlaceholderText("Name, phone or last 4 of the ID"), {
+    target: { value: "ali" },
+  });
+  fireEvent.click(await screen.findByRole("button", { name: /Ali bin Abu/ }));
+  // A future start doesn't ask.
+  expect(screen.queryByLabelText(/^Rent paid up to/)).toBeNull();
+  fireEvent.change(screen.getByLabelText("Start (move-in) date"), { target: { value: "2020-01-15" } });
+
+  const paid = screen.getByLabelText(/^Rent paid up to/) as HTMLSelectElement;
+  const options = [...paid.querySelectorAll("option")].map((o) => o.textContent);
+  expect(options.slice(0, 3)).toEqual(["Choose…", "Nothing paid yet", "January 2020"]);
+  expect(options.at(-1)).toBe("December 2020");
+
+  fireEvent.click(screen.getByRole("button", { name: "Save tenancy" }));
+  expect(await screen.findByText(/Choose the last month already paid/)).toBeTruthy();
+  expect(calls.some((c) => c.route === "POST /tenancies")).toBe(false);
+
+  fireEvent.change(paid, { target: { value: "2020-06" } });
+  expect(screen.getByText("6 months recorded as paid before UnitKeeper")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Save tenancy" }));
+  await screen.findByRole("heading", { name: "Rent schedule" });
+  expect(calls.find((c) => c.route === "POST /tenancies")?.body).toMatchObject({
+    startDate: "2020-01-15",
+    paidUpTo: "2020-06",
+  });
+});

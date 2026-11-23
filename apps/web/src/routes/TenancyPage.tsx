@@ -105,7 +105,10 @@ export function TenancyPage() {
             <div key={p.id} className="row">
               <span className="grow">
                 <span className="l1">{formatDate(p.dueDate)}</span>
-                <span className="l2">{t("periodN", { n: p.periodNo })}</span>
+                <span className="l2">
+                  {t("periodN", { n: p.periodNo })}
+                  {p.isMigrated && ` · ${t("paidBefore")}`}
+                </span>
               </span>
               <span className="end mono">{formatRM(p.amountSen)}</span>
             </div>

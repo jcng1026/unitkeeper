@@ -5,6 +5,8 @@ import {
   endDate,
   formatDate,
   formatRM,
+  isMigrated,
+  paidUpToProblem,
   parseRM,
   rentPeriods,
 } from "@unitkeeper/shared";
@@ -17,19 +19,27 @@ import { portfolioKey, useUnit } from "../api/properties.ts";
 import { type RenterSummary, useRenters } from "../api/renters.ts";
 import { tenanciesApi, tenanciesKey } from "../api/tenancies.ts";
 import { FormError } from "../components/AuthShell.tsx";
-import { errorMessage } from "../lib/errors.ts";
+import { errorMessage, fieldFailed } from "../lib/errors.ts";
 import { useDebounced } from "../lib/useDebounced.ts";
 
-/** API refusals that belong to one field rather than the whole form. */
-const FIELD_OF: Record<string, string> = { START_IN_PAST: "startDate" };
+/** "June 2026" / "2026年6月" for a "2026-06" month, in the reader's language. */
+function monthName(month: string, language: string) {
+  const [y, m] = month.split("-").map(Number);
+  return new Intl.DateTimeFormat(language === "zh-CN" ? "zh-CN" : "en-MY", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(Date.UTC(y ?? 2000, (m ?? 1) - 1, 1)));
+}
 
 /**
- * US-12 (FR-TEN-001 to -003): a new tenancy on this unit. The end date and the first due dates are worked out
+ * US-12 (FR-TEN-001 to -003): a new tenancy on this unit. US-13 (FR-TEN-005): one that started before today
+ * belongs to an existing tenant, so the form asks how far rent was already paid. The end date and the first due dates are worked out
  * as you type, with the same rules the server uses (packages/shared), so what you confirm is what gets saved.
  * Admin only (CR-006).
  */
 export function TenancyForm() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const unitId = useParams().id ?? "";
   const unit = useUnit(unitId);
   const navigate = useNavigate();
@@ -40,6 +50,8 @@ export function TenancyForm() {
   const [find, setFind] = useState("");
   const found = useRenters(useDebounced(find));
   const [startDate, setStartDate] = useState(today);
+  // "" = not answered yet, "none" = nothing paid yet, else a month ("2026-11").
+  const [paidUpTo, setPaidUpTo] = useState("");
   const [months, setMonths] = useState("12");
   const [rent, setRent] = useState<string | null>(null);
   const [occupantsNote, setOccupantsNote] = useState("");
@@ -58,13 +70,15 @@ export function TenancyForm() {
     monthlyRentSen: parseRM(rentText) ?? Number.NaN,
     occupantsNote,
     notes,
+    // Only asked for, and only sent, when the tenancy started before today.
+    paidUpTo: startDate < today ? (paidUpTo === "none" ? null : paidUpTo || undefined) : undefined,
   });
 
   const save = useMutation({
     mutationFn: () => tenanciesApi.create(TenancyInput.parse(body())),
     onSuccess: async ({ tenancy }) => {
       await queryClient.invalidateQueries({ queryKey: tenanciesKey });
-      // A tenancy starting today changes the unit's status.
+      // A tenancy that has already started changes the unit's status.
       await queryClient.invalidateQueries({ queryKey: portfolioKey });
       navigate(`/tenancies/${tenancy.id}`, { replace: true });
     },
@@ -74,7 +88,7 @@ export function TenancyForm() {
     e.preventDefault();
     const check = TenancyInput.safeParse(body());
     const failed = new Set(check.success ? [] : check.error.issues.map((i) => String(i.path[0])));
-    if (startDate && startDate < today) failed.add("startDate");
+    if (check.success && paidUpToProblem(check.data, today)) failed.add("paidUpTo");
     setLocal(failed);
     if (failed.size === 0) save.mutate();
   }
@@ -84,8 +98,8 @@ export function TenancyForm() {
     setRenter(r);
     setLocal((prev) => new Set([...prev].filter((f) => f !== "renterId")));
   };
-  const refusedField = save.error instanceof ApiError ? FIELD_OF[save.error.code] : undefined;
-  const bad = (path: string) => local.has(path) || refusedField === path;
+  const refusedField = save.error instanceof ApiError && save.error.code === "VALIDATION_FAILED";
+  const bad = (path: string) => local.has(path) || fieldFailed(save.error, path);
   const optional = <span className="t3"> · {t("optional")}</span>;
 
   // The preview (UC-03 step 3): only once the dates make sense.
@@ -94,6 +108,13 @@ export function TenancyForm() {
     /^\d{4}-\d{2}-\d{2}$/.test(startDate) && Number.isInteger(duration) && duration >= 1 && duration <= 120
       ? { end: endDate(startDate, duration), firstDue: rentPeriods(startDate, Math.min(duration, 3)) }
       : null;
+  // An existing tenant: the months with rent due so far, to choose "paid up to" from.
+  const past = /^\d{4}-\d{2}-\d{2}$/.test(startDate) && startDate < today;
+  const months_ = past && preview ? rentPeriods(startDate, duration).map((p) => p.dueDate.slice(0, 7)) : [];
+  const migratedCount =
+    past && preview && paidUpTo && paidUpTo !== "none"
+      ? rentPeriods(startDate, duration).filter((p) => isMigrated(p.dueDate, paidUpTo)).length
+      : 0;
 
   if (unit.isPending) return <p className="help">{t("loading")}</p>;
   if (unit.isError) {
@@ -174,7 +195,7 @@ export function TenancyForm() {
         <div className="grid2">
           <label className={`field ${bad("startDate") ? "err" : ""}`}>
             {t("startDate")}
-            <input type="date" value={startDate} min={today} onChange={(e) => setStartDate(e.target.value)} />
+            <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
             {bad("startDate") && <span className="errmsg">{t("startDateErr")}</span>}
           </label>
           <label className={`field ${bad("durationMonths") ? "err" : ""}`}>
@@ -194,6 +215,23 @@ export function TenancyForm() {
           {bad("monthlyRentSen") && <span className="errmsg">{t("monthlyRentErr")}</span>}
         </label>
 
+        {past && (
+          <label className={`field ${bad("paidUpTo") ? "err" : ""}`}>
+            {t("paidUpTo")}
+            <select value={paidUpTo} onChange={(e) => setPaidUpTo(e.target.value)}>
+              <option value="">{t("chooseStatus")}</option>
+              <option value="none">{t("paidNothing")}</option>
+              {months_.map((m) => (
+                <option key={m} value={m}>
+                  {monthName(m, i18n.language)}
+                </option>
+              ))}
+            </select>
+            <span className="help">{t("paidUpToHelp")}</span>
+            {bad("paidUpTo") && <span className="errmsg">{t("paidUpToErr")}</span>}
+          </label>
+        )}
+
         {preview && (
           <div className="preview" aria-live="polite">
             <p>{t("tenancyEnds", { date: formatDate(preview.end) })}</p>
@@ -201,6 +239,7 @@ export function TenancyForm() {
               {t("firstDueDates", { dates: preview.firstDue.map((p) => formatDate(p.dueDate)).join(", ") })}
               {parseRM(rentText) !== null && ` · ${formatRM(parseRM(rentText) ?? 0)}`}
             </p>
+            {migratedCount > 0 && <p className="t3">{t("migratedCount", { count: migratedCount })}</p>}
           </div>
         )}
 

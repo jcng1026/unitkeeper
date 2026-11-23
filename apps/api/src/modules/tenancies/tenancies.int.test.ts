@@ -143,14 +143,70 @@ describe.skipIf(!url)("US-12 create a tenancy", () => {
     expect(results.map((r) => r.statusCode).sort()).toEqual([201, 409]);
   });
 
-  test("a start before today is refused for now (existing tenants come with US-13); today is fine", async () => {
-    await at("2027-01-10T10:00");
-    const past = await create({ unitId: await newUnit(), startDate: "2027-01-09" });
-    expect([past.statusCode, past.json().error.code]).toEqual([409, "START_IN_PAST"]);
-    // Just after midnight in Malaysia it is already the 11th, though it is still the 10th in UTC.
-    await at("2027-01-11T00:30");
-    const yesterday = await create({ unitId: await newUnit(), startDate: "2027-01-10" });
-    expect(yesterday.json().error.code).toBe("START_IN_PAST");
+  type Period = { dueDate: string; isMigrated: boolean };
+  const migrated = (periods: Period[]) => periods.filter((p) => p.isMigrated).map((p) => p.dueDate);
+
+  test("TC-TEN-005.2 US-13 story: started 10/06/2026, paid up to November 2026 (today 20/11/2026)", async () => {
+    await at("2026-11-20T10:00");
+    const unitId = await newUnit();
+    const res = await create({ unitId, startDate: "2026-06-10", paidUpTo: "2026-11" });
+    expect(res.statusCode).toBe(201);
+    const t = res.json().tenancy;
+    expect(migrated(t.periods)).toEqual([
+      "2026-06-10",
+      "2026-07-10",
+      "2026-08-10",
+      "2026-09-10",
+      "2026-10-10",
+      "2026-11-10",
+    ]);
+    // The first month still to be paid: December (its reminder, from Sprint 4, goes out 03/12/2026).
+    expect(t.periods.find((p: Period) => !p.isMigrated).dueDate).toBe("2026-12-10");
+    expect(t).toMatchObject({ status: "active", paidUpTo: "2026-11-10" });
+    // Already lived in: the unit is Occupied at once, not at the next midnight.
+    expect(await unitStatus(unitId)).toBe("occupied");
+    const [entry] = await db
+      .select()
+      .from(auditEntries)
+      .where(and(eq(auditEntries.action, "tenancy.created"), eq(auditEntries.entityId, t.id)));
+    expect(entry?.details).toMatchObject({ paidUpTo: "2026-11" });
+  });
+
+  test("TC-TEN-005.3 US-13 story: started 25/09/2026, paid up to October: the 25/11/2026 month is open", async () => {
+    await at("2026-11-20T10:00");
+    const t = (await create({ unitId: await newUnit(), startDate: "2026-09-25", paidUpTo: "2026-10" })).json()
+      .tenancy;
+    expect(migrated(t.periods)).toEqual(["2026-09-25", "2026-10-25"]);
+    expect(t.periods[2]).toMatchObject({ dueDate: "2026-11-25", isMigrated: false });
+  });
+
+  test("'rent paid up to': needed for a past start, refused for a future one, inside the tenancy", async () => {
+    await at("2026-11-20T10:00");
+    const field = async (body: object) => {
+      const res = await create({ unitId: await newUnit(), ...body });
+      return res.statusCode === 400 ? res.json().error.details.fields : res.statusCode;
+    };
+    expect(await field({ startDate: "2026-06-10" })).toEqual([{ path: "paidUpTo", code: "required" }]);
+    expect(await field({ startDate: "2026-12-01", paidUpTo: "2026-12" })).toEqual([
+      { path: "paidUpTo", code: "not_allowed" },
+    ]);
+    expect(await field({ startDate: "2026-06-10", paidUpTo: "2026-05" })).toEqual([
+      { path: "paidUpTo", code: "outside" },
+    ]);
+    // "Nothing paid yet" is an answer too: no month is migrated.
+    const none = (await create({ unitId: await newUnit(), startDate: "2026-10-01", paidUpTo: null })).json();
+    expect(migrated(none.tenancy.periods)).toEqual([]);
+    // Just after midnight in Malaysia it is already the 21st, though it is still the 20th in UTC: the 20th is past.
+    await at("2026-11-21T00:30");
+    expect(await field({ startDate: "2026-11-20" })).toEqual([{ path: "paidUpTo", code: "required" }]);
+  });
+
+  test("an existing tenancy still can't overlap another on the same unit", async () => {
+    await at("2026-11-20T10:00");
+    const unitId = await newUnit();
+    await create({ unitId, startDate: "2026-06-10", paidUpTo: "2026-11" }); // to 09/06/2027
+    const clash = await create({ unitId, startDate: "2027-01-01" });
+    expect(clash.json().error.code).toBe("TENANCY_OVERLAP");
   });
 
   test("FR-PROP-004 a tenancy starting today makes the unit Occupied at once, recorded as automatic", async () => {

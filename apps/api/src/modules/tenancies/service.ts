@@ -2,7 +2,9 @@ import type { FastifyRequest } from "fastify";
 import {
   type TenancyInput,
   businessDate,
+  isMigrated,
   maskIdNumber,
+  paidUpToProblem,
   rentPeriods as periodDates,
   tenancyStatus,
 } from "@unitkeeper/shared";
@@ -25,11 +27,9 @@ export interface TenancyDeps {
 
 const unitUnavailable = () => new AppError(409, "UNIT_UNAVAILABLE", "errors.tenancies.unitUnavailable");
 const overlap = () => new AppError(409, "TENANCY_OVERLAP", "errors.tenancies.overlap");
-/** Until US-13: a tenancy that already started needs "rent paid up to…", or its past months would look unpaid. */
-const startInPast = () =>
-  new AppError(409, "START_IN_PAST", "errors.tenancies.startInPast", {
-    fields: [{ path: "startDate", code: "past" }],
-  });
+/** FR-TEN-005: "rent paid up to" is missing (a past start), not allowed (a future one) or outside the tenancy. */
+const paidUpToRefused = (code: string) =>
+  new AppError(400, "VALIDATION_FAILED", "errors.validation", { fields: [{ path: "paidUpTo", code }] });
 
 /** PostgreSQL refused a row because of an EXCLUDE constraint (error 23P01): here, overlapping tenancies. */
 const isExclusionViolation = (err: unknown) => {
@@ -103,6 +103,7 @@ export async function getTenancy(deps: TenancyDeps, id: string) {
     .select({
       occupantsNote: tenancies.occupantsNote,
       notes: tenancies.notes,
+      paidUpTo: tenancies.paidUpTo,
       createdAt: tenancies.createdAt,
     })
     .from(tenancies)
@@ -113,6 +114,7 @@ export async function getTenancy(deps: TenancyDeps, id: string) {
       periodNo: rentPeriods.periodNo,
       dueDate: rentPeriods.dueDate,
       amountSen: rentPeriods.amountSen,
+      isMigrated: rentPeriods.isMigrated,
       cancelledAt: rentPeriods.cancelledAt,
     })
     .from(rentPeriods)
@@ -122,8 +124,10 @@ export async function getTenancy(deps: TenancyDeps, id: string) {
 }
 
 /**
- * FR-TEN-001 to -003, FR-RENT-001/002: saves the tenancy and its rent periods together, and marks the unit
- * Occupied straight away if it starts today (FR-PROP-004; later starts are the nightly job's).
+ * FR-TEN-001 to -003, -005, FR-RENT-001/002: saves the tenancy and its rent periods together, and marks the
+ * unit Occupied straight away if it has already started (FR-PROP-004; later starts are the nightly job's). An
+ * existing tenant (start before today) says how far rent was paid: those months are created as paid, labelled
+ * migrated, with no payment records, so reminders only ever cover the months after.
  */
 export async function createTenancy(
   deps: TenancyDeps,
@@ -133,7 +137,12 @@ export async function createTenancy(
 ) {
   const now = deps.clock.now();
   const today = businessDate(now);
-  if (input.startDate < today) throw startInPast();
+  const problem = paidUpToProblem(input, today);
+  if (problem) throw paidUpToRefused(problem);
+  const periods = periodDates(input.startDate, input.durationMonths).map((p) => ({
+    ...p,
+    isMigrated: isMigrated(p.dueDate, input.paidUpTo),
+  }));
   const id = newId();
   try {
     await deps.db.transaction(async (tx) => {
@@ -160,15 +169,18 @@ export async function createTenancy(
         initialRentSen: input.monthlyRentSen,
         occupantsNote: input.occupantsNote ?? null,
         notes: input.notes ?? null,
+        // Stored as the due date of the last month paid before UnitKeeper (database design).
+        paidUpTo: periods.filter((p) => p.isMigrated).at(-1)?.dueDate ?? null,
         createdBy: actorId,
       });
       await tx.insert(rentPeriods).values(
-        periodDates(input.startDate, input.durationMonths).map((p) => ({
+        periods.map((p) => ({
           id: newId(),
           tenancyId: id,
           periodNo: p.periodNo,
           dueDate: p.dueDate,
           amountSen: input.monthlyRentSen,
+          isMigrated: p.isMigrated,
         })),
       );
       await audit(tx, {
@@ -183,10 +195,11 @@ export async function createTenancy(
           startDate: input.startDate,
           durationMonths: input.durationMonths,
           monthlyRentSen: input.monthlyRentSen,
+          paidUpTo: input.paidUpTo ?? null,
         },
         request,
       });
-      if (input.startDate === today) await occupyIfStarted(tx, input.unitId, today, now);
+      if (input.startDate <= today) await occupyIfStarted(tx, input.unitId, today, now);
     });
   } catch (err) {
     if (isExclusionViolation(err)) throw overlap();
