@@ -888,6 +888,28 @@ a.btn {
   height: 36px;
 }
 
+/* unit page "now" card (US-10) */
+.now-card {
+  border-left: 3px solid var(--accent);
+}
+.now-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.now-renter {
+  font-size: 18px;
+  font-weight: 600;
+}
+.now-renter .mono {
+  font-size: 14px;
+  font-weight: 400;
+}
+.now-card p {
+  margin: 0;
+}
+
 /* tenancies (US-12) */
 .renter-pick {
   border: 0;
