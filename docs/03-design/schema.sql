@@ -312,8 +312,10 @@ CREATE TABLE deposits (                         -- FR-TEN-010: recorded, never c
   created_by            uuid         NOT NULL REFERENCES users(id),
   created_at            timestamptz  NOT NULL DEFAULT now(),
   updated_at            timestamptz  NOT NULL DEFAULT now(),
-  deleted_at            timestamptz
+  -- A refund date or note belongs to a refund: the amount comes first (0 if nothing was refunded).
+  CHECK (refunded_amount_sen IS NOT NULL OR (refunded_on IS NULL AND refund_note IS NULL))
 );
+CREATE INDEX deposits_tenancy ON deposits (tenancy_id);
 
 -- Derived rent status (FR-RENT-005). Not stored: computed from dates and live payments.
 CREATE VIEW rent_period_status AS

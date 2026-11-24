@@ -1,5 +1,6 @@
 import {
   type Action,
+  DepositInput,
   IdParams,
   RentAmendmentInput,
   TenancyClose,
@@ -10,12 +11,14 @@ import type { FastifyInstance, preHandlerAsyncHookHandler } from "fastify";
 import { z } from "zod";
 import {
   type TenancyDeps,
+  addDeposit,
   amendRent,
   closeTenancy,
   createTenancy,
   getTenancy,
   listTenancies,
   renewTenancy,
+  updateDeposit,
 } from "./service.ts";
 
 interface RouteDeps extends TenancyDeps {
@@ -28,7 +31,7 @@ const ListQuery = z
   .refine((q) => Boolean(q.unitId || q.renterId), { message: "unitId or renterId" });
 
 /**
- * US-12 Create a tenancy; US-14 close, renew and change the rent. Admin-only (CR-006): an Agent gets the same 404 as for a record that doesn't exist,
+ * US-12 Create a tenancy; US-14 close, renew and change the rent; US-15 deposits. Admin-only (CR-006): an Agent gets the same 404 as for a record that doesn't exist,
  * and the attempt is audited (FR-ACL-004, through the permission guard).
  */
 export function tenancyRoutes(app: FastifyInstance, deps: RouteDeps) {
@@ -73,5 +76,19 @@ export function tenancyRoutes(app: FastifyInstance, deps: RouteDeps) {
     const input = RentAmendmentInput.parse(request.body);
     reply.code(201);
     return { tenancy: await amendRent(deps, request.auth?.id ?? "", id, input, request) };
+  });
+
+  // US-15 (FR-TEN-010): deposit entries, recorded as typed; nothing is totalled.
+  app.post("/api/v1/tenancies/:id/deposits", admin, async (request, reply) => {
+    const { id } = IdParams.parse(request.params);
+    const input = DepositInput.parse(request.body);
+    reply.code(201);
+    return { deposit: await addDeposit(deps, request.auth?.id ?? "", id, input, request) };
+  });
+
+  app.patch("/api/v1/deposits/:id", admin, async (request) => {
+    const { id } = IdParams.parse(request.params);
+    const input = DepositInput.parse(request.body);
+    return { deposit: await updateDeposit(deps, request.auth?.id ?? "", id, input, request) };
   });
 }

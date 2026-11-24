@@ -109,3 +109,30 @@ export function rentForPeriod(
     .sort((a, b) => b.effectivePeriodNo - a.effectivePeriodNo)[0];
   return applicable?.monthlyRentSen ?? initialRentSen;
 }
+
+export const DEPOSIT_TYPES = ["security", "utility", "booking", "other"] as const;
+export type DepositType = (typeof DEPOSIT_TYPES)[number];
+
+/** Money in sen that may be 0 (a deposit refunded with nothing left, BR-09). */
+const senOrZero = z.number().int().min(0).max(100_000_000);
+
+/**
+ * FR-TEN-010: one deposit entry, as added or edited: what was received and, at move-out, what was refunded. Only
+ * recorded: nothing is added up or deducted (BR-09). A refund date or note needs the refunded amount (0 for none).
+ */
+export const DepositInput = z
+  .strictObject({
+    type: z.enum(DEPOSIT_TYPES),
+    amountReceivedSen: senOrZero,
+    receivedOn: isoDate.nullable().optional(),
+    note: optionalText(500),
+    refundedAmountSen: senOrZero.nullable().optional(),
+    refundedOn: isoDate.nullable().optional(),
+    refundNote: optionalText(500),
+  })
+  .refine((d) => d.refundedAmountSen != null || (d.refundedOn == null && d.refundNote == null), {
+    path: ["refundedAmountSen"],
+    message: "required",
+  });
+export type DepositInput = z.input<typeof DepositInput>;
+export type DepositData = z.output<typeof DepositInput>;

@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router";
 import { type TenancySummary, useTenancy } from "../api/tenancies.ts";
+import { Deposits } from "./Deposits.tsx";
 import { TenancyActions } from "./TenancyActions.tsx";
 
 /** Colour of the dot per tenancy status: active is calm, expired needs attention. */
@@ -44,7 +45,7 @@ export function TenancyList({ tenancies, show }: { tenancies: TenancySummary[]; 
 
 /**
  * US-12: one tenancy, its dates and its rent schedule (FR-RENT-001); US-14: its move-out, renewal links, rent
- * changes, and the actions for them. Admin only (CR-006).
+ * changes, and the actions for them; US-15: its deposits. Admin only (CR-006).
  */
 export function TenancyPage() {
   const { t } = useTranslation();
@@ -142,6 +143,8 @@ export function TenancyPage() {
           </div>
         </section>
       )}
+
+      <Deposits tenancy={x} />
 
       <section className="section">
         <div className="sechead">

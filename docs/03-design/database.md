@@ -234,7 +234,7 @@ Supporting tables not drawn: `invitations`, `password_resets`, `recovery_codes`,
 | `rent_amendments` | Mid-tenancy rent change | one per effective period | FR-TEN-009 |
 | `rent_periods` | One row per month | unique (tenancy, period_no) | FR-RENT-001/002 |
 | `payments` | Money received | amount > 0; void needs reason | FR-RENT-003–006 |
-| `deposits` | Deposit notes | no calculations anywhere | FR-TEN-010 |
+| `deposits` | Deposit entries and refunds | no calculations anywhere; a refund date or note needs the amount | FR-TEN-010 |
 | `files` | Metadata for stored files | PDF or JPEG only; ≤ 20 MB | FR-DOC-* |
 | `agreement_versions` | Agreement history per tenancy | unique (tenancy, version) | FR-DOC-001 |
 | `photo_sets`, `photos` | Condition photos and unit photos | photo belongs to a set **or** a unit | FR-DOC-011/013 |

@@ -128,7 +128,7 @@ Roles: **A** = Admin · **G** = Agent, limited to available units and their own 
 |---|---|---|---|---|
 | GET | `/tenancies?unitId=` · `?renterId=` | A | A unit's or a renter's tenancies, newest first, with derived `status` and the renter's ID masked (one filter required) | FR-TEN-004, FR-RNT-005 |
 | POST | `/tenancies` | A | Create `{ unitId, renterId, startDate, durationMonths, monthlyRentSen, occupantsNote?, notes?, paidUpTo? }` → generates the rent periods; a tenancy that has already started makes the unit Occupied at once. Existing tenants (start before today) must send `paidUpTo`: the last month already paid (`"2026-11"`) or `null` for nothing; those months are created paid, `isMigrated`, with no payments. Otherwise 400 on `paidUpTo` (`required`, `not_allowed` for a future start, `outside` the tenancy's months). 409 `TENANCY_OVERLAP` (also enforced by the database), `UNIT_UNAVAILABLE`. The form previews the end date and due dates with the shared rules, so there is no separate preview endpoint | FR-TEN-001–005, FR-RENT-001/002, FR-PROP-004 |
-| GET | `/tenancies/{id}` | A | Detail: status, rent periods (now: due date and amount; rent status with payments, US-20), later deposits, photo sets, agreements | FR-TEN-004, FR-ACL-006 |
+| GET | `/tenancies/{id}` | A | Detail: status, rent periods (now: due date and amount; rent status with payments, US-20), rent changes, deposit entries (US-15), later photo sets and agreements | FR-TEN-004, FR-ACL-006 |
 | PATCH | `/tenancies/{id}` | A | Edit notes/occupants (dates locked once payments exist) | FR-TEN-001 |
 | POST | `/tenancies/{id}/close` | A | `{ moveOutDate }` (the day the renter leaves) → cancels months due after it; the unit becomes Vacant (or Occupied by a renewal) from that day: at once, or by the nightly job. 409 `TENANCY_CLOSED`, `TENANCY_RENEWED` (ending a renewed one early), `TENANCY_OVERLAP` | FR-TEN-006 |
 | POST | `/tenancies/{id}/renew` | A | `{ durationMonths, monthlyRentSen, paidUpTo? }` → new tenancy from the day after the end, `renewedFromId` set. 409 `TENANCY_CLOSED`, `ALREADY_RENEWED` | FR-TEN-008 |
@@ -136,7 +136,7 @@ Roles: **A** = Admin · **G** = Agent, limited to available units and their own 
 | GET | `/rent-periods?status=overdue&dueFrom=&dueTo=` | A | Cross-unit rent lists for dashboard | FR-RENT-005/007 |
 | POST | `/rent-periods/{id}/payments` | A | Record payment (multipart if receipt) | FR-RENT-003/004, FR-DOC-014 |
 | POST | `/payments/{id}/void` | A | `{ reason }` | FR-RENT-006 |
-| POST / PATCH | `/tenancies/{id}/deposits`, `/deposits/{id}` | A | Deposit entries (no totals returned) | FR-TEN-010 |
+| POST · PATCH | `/tenancies/{id}/deposits` (201) · `/deposits/{id}` | A | Add or edit one deposit entry `{ type: security\|utility\|booking\|other, amountReceivedSen, receivedOn?, note?, refundedAmountSen?, refundedOn?, refundNote? }` → `{ deposit }`. PATCH replaces the entry (left-out fields are cleared) and audits only what changed; the audit log records whether a note is set, never its text. A refund date or note needs `refundedAmountSen` (0 for nothing refunded), else 400 on that field. Closed tenancies too. Nothing is ever totalled, here or in the tenancy detail (BR-09) | FR-TEN-010 |
 
 ### 2.6 Documents and photos
 
