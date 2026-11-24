@@ -55,7 +55,7 @@ endpoints to fix the conventions and teach the format.
 | 401 | Not logged in / session expired | `UNAUTHENTICATED`, `SESSION_EXPIRED` |
 | 403 | Logged in but CSRF missing, 2FA not enrolled, account locked | `CSRF_INVALID`, `TOTP_REQUIRED`, `ACCOUNT_LOCKED` |
 | 404 | Not found **or not allowed** (never reveal existence — FR-ACL-004) | `NOT_FOUND` |
-| 409 | Business rule conflict | `TENANCY_OVERLAP`, `UNIT_UNAVAILABLE`, `AMENDMENT_HAS_PAYMENTS`, `LAST_ADMIN`, `USER_NOT_ACTIVE`, `PROPERTY_EXISTS`, `UNIT_NUMBER_TAKEN`, `STATUS_NOT_ALLOWED`, `POSSIBLE_DUPLICATE` |
+| 409 | Business rule conflict | `TENANCY_OVERLAP`, `UNIT_UNAVAILABLE`, `TENANCY_CLOSED`, `ALREADY_RENEWED`, `TENANCY_RENEWED`, `MONTHS_PAID`, `AMENDMENT_EXISTS`, `LAST_ADMIN`, `USER_NOT_ACTIVE`, `PROPERTY_EXISTS`, `UNIT_NUMBER_TAKEN`, `STATUS_NOT_ALLOWED`, `POSSIBLE_DUPLICATE` |
 | 413 | File too large | `FILE_TOO_LARGE` |
 | 415 | File type not allowed (magic bytes) | `FILE_TYPE_REJECTED` |
 | 422 | Valid but needs confirmation | `PAYMENT_EXCEEDS_REMAINING` (resend with `"confirm": true`) |
@@ -130,9 +130,9 @@ Roles: **A** = Admin · **G** = Agent, limited to available units and their own 
 | POST | `/tenancies` | A | Create `{ unitId, renterId, startDate, durationMonths, monthlyRentSen, occupantsNote?, notes?, paidUpTo? }` → generates the rent periods; a tenancy that has already started makes the unit Occupied at once. Existing tenants (start before today) must send `paidUpTo`: the last month already paid (`"2026-11"`) or `null` for nothing; those months are created paid, `isMigrated`, with no payments. Otherwise 400 on `paidUpTo` (`required`, `not_allowed` for a future start, `outside` the tenancy's months). 409 `TENANCY_OVERLAP` (also enforced by the database), `UNIT_UNAVAILABLE`. The form previews the end date and due dates with the shared rules, so there is no separate preview endpoint | FR-TEN-001–005, FR-RENT-001/002, FR-PROP-004 |
 | GET | `/tenancies/{id}` | A | Detail: status, rent periods (now: due date and amount; rent status with payments, US-20), later deposits, photo sets, agreements | FR-TEN-004, FR-ACL-006 |
 | PATCH | `/tenancies/{id}` | A | Edit notes/occupants (dates locked once payments exist) | FR-TEN-001 |
-| POST | `/tenancies/{id}/close` | A | `{ moveOutDate }` → cancels later periods, updates unit | FR-TEN-006 |
-| POST | `/tenancies/{id}/renew` | A | New linked tenancy | FR-TEN-008 |
-| POST | `/tenancies/{id}/amendments` | A | `{ effectivePeriodNo, monthlyRentSen }` | FR-TEN-009 |
+| POST | `/tenancies/{id}/close` | A | `{ moveOutDate }` (the day the renter leaves) → cancels months due after it; the unit becomes Vacant (or Occupied by a renewal) from that day: at once, or by the nightly job. 409 `TENANCY_CLOSED`, `TENANCY_RENEWED` (ending a renewed one early), `TENANCY_OVERLAP` | FR-TEN-006 |
+| POST | `/tenancies/{id}/renew` | A | `{ durationMonths, monthlyRentSen, paidUpTo? }` → new tenancy from the day after the end, `renewedFromId` set. 409 `TENANCY_CLOSED`, `ALREADY_RENEWED` | FR-TEN-008 |
+| POST | `/tenancies/{id}/amendments` | A | `{ effectivePeriodNo, monthlyRentSen, reason? }` → every open month recalculated from all amendments. 409 `TENANCY_CLOSED`, `MONTHS_PAID` (now: paid before UnitKeeper; payments in US-20), `AMENDMENT_EXISTS` | FR-TEN-009 |
 | GET | `/rent-periods?status=overdue&dueFrom=&dueTo=` | A | Cross-unit rent lists for dashboard | FR-RENT-005/007 |
 | POST | `/rent-periods/{id}/payments` | A | Record payment (multipart if receipt) | FR-RENT-003/004, FR-DOC-014 |
 | POST | `/payments/{id}/void` | A | `{ reason }` | FR-RENT-006 |

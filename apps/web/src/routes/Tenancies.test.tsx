@@ -63,6 +63,10 @@ const tenancy = {
   ...summary,
   occupantsNote: null,
   notes: null,
+  paidUpTo: null,
+  renewedFromId: null,
+  renewedById: null,
+  amendments: [],
   createdAt: "2027-03-01T00:00:00Z",
   periods: [
     { id: "p1", periodNo: 1, dueDate: "2099-01-31", amountSen: 180000, cancelledAt: null },

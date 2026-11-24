@@ -4,7 +4,7 @@
 |---|---|
 | Purpose | Every command needed to run UnitKeeper locally, start over with a clean database, and test it by hand and automatically |
 | Machine | The development PC (Windows 11, PowerShell 5.1), **not** the server. The server has its own [runbook](server-runbook.md) |
-| Status | Sprint 1 complete (US-01 to US-05). Sprint 2 in progress: properties and units (US-06), unit status by hand with history (US-09), and CR-006: Agents see available units only, read-only, with search and filters (US-08); renters, Admin-only (US-11); tenancies and the nightly status job (US-12); the unit page's "now" card (US-10). Sprint 3 in progress: existing tenants (US-13). Assigning agents (US-07) was removed by CR-006 |
+| Status | Sprint 1 complete (US-01 to US-05). Sprint 2 in progress: properties and units (US-06), unit status by hand with history (US-09), and CR-006: Agents see available units only, read-only, with search and filters (US-08); renters, Admin-only (US-11); tenancies and the nightly status job (US-12); the unit page's "now" card (US-10). Sprint 3 in progress: existing tenants (US-13); close, renew and change rent (US-14). Assigning agents (US-07) was removed by CR-006 |
 | Keep it current | When a command changes or a new one appears, update this page in the same pull request |
 
 > **What a full-stack developer does here:** keeps one page that takes anyone from a fresh clone to a
@@ -87,7 +87,7 @@ Needs **Node.js 26** (see `.nvmrc`), npm 11, Git and **Docker Desktop**.
 
    - API: http://127.0.0.1:3000/api/v1/health should answer `"status":"ok"`.
    - Web app: **http://127.0.0.1:5173**
-   - Worker: prints `unit-status-nightly (start-up catch-up) for <date>: N unit(s) now Occupied.` and then waits
+   - Worker: prints `unit-status-nightly (start-up catch-up) for <date>: N move-out(s) settled, N unit(s) now Occupied.` and then waits
      for 00:00 Malaysia time. You only need it when you want units to turn Occupied by themselves (US-12); the
      app works without it. The first start creates pg-boss's own tables (schema `pgboss`).
 
@@ -364,8 +364,22 @@ No database change. Have a renter and a *Vacant* unit.
 | 106 | Another unit: a past start with *Nothing paid yet* | Saved; no month says "Paid before UnitKeeper" |
 | 107 | On a phone (§9): the same form | The month list is readable and selectable |
 
+### 6.16 Move-out, renewal and rent changes (US-14)
+
+Needs `npm run db:migrate -w @unitkeeper/api` (new `rent_amendments` table). On a tenancy page:
+
+| # | Do | Expect |
+|---|---|---|
+| 108 | *Record move-out* with a date months ahead | It says how many months will be cancelled; after saving: *Closed*, "Moved out", later months struck through as "Cancelled (moved out)"; the unit stays Occupied until that day |
+| 109 | Another tenancy: move-out **today** | The unit is *Vacant* at once (history: *Automatic*, "Renter moved out") |
+| 110 | Set a lived-in unit to *Notice Given*; restart the worker | It stays *Notice Given* (fixed: the nightly job used to reset it) |
+| 111 | *Renew* | "Starts …" the day after the end; last rent pre-filled; saving opens the new tenancy with a link back; the old one links forward and has no *Renew* any more |
+| 112 | *Record move-out* on the renewed one before its end date | "This tenancy has a renewal…" |
+| 113 | *Change rent* from month 7 to 1,900 | Months 7 onwards show RM 1,900; *Rent changes* lists it. Then from month 3 to 1,850: months 3–6 RM 1,850, 7+ still RM 1,900 |
+| 114 | An existing tenant (§6.15): *Change rent* | Months paid before UnitKeeper aren't offered |
+
 Not yet possible, by design: viewing requests and their approval, and what deactivating an Agent does to their
-viewings (viewings, Sprint 5, CR-006); archiving and purging renters (Sprint 6); closing a tenancy and Vacant set automatically by a move-out (US-14); on
+viewings (viewings, Sprint 5, CR-006); archiving and purging renters (Sprint 6); on
 the unit page: the agreement and photo sets (Sprint 3), this month's rent *status* (payments, Sprint 4) and
 upcoming viewings (Sprint 5).
 

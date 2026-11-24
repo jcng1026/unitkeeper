@@ -1,4 +1,4 @@
-import { createDb, createPool, loadEnv, occupyStartedTenancies, systemClock } from "@unitkeeper/api/jobs";
+import { createDb, createPool, loadEnv, systemClock, updateOccupancy } from "@unitkeeper/api/jobs";
 import { PgBoss } from "pg-boss";
 
 /**
@@ -6,7 +6,8 @@ import { PgBoss } from "pg-boss";
  * for them. pg-boss keeps the schedule and the job queue in PostgreSQL itself.
  *
  * Jobs so far:
- * - `unit-status-nightly` at 00:00 Malaysia time: units whose tenancy has started become Occupied (FR-PROP-004).
+ * - `unit-status-nightly` at 00:00 Malaysia time (FR-PROP-004): units whose renter has moved out become Vacant (or
+ *   Occupied, if someone else already lives there); units whose tenancy has started become Occupied.
  *   It also runs once at start-up, so a night the server was off is caught up. Running it twice is harmless.
  * The 09:00 reminder run and the digest join in Sprint 4.
  */
@@ -29,8 +30,10 @@ boss.on("error", (err) => console.error("pg-boss:", err));
 const NIGHTLY = "unit-status-nightly";
 
 async function runNightly(why: string) {
-  const { today, changed } = await occupyStartedTenancies(deps);
-  console.log(`${NIGHTLY} (${why}) for ${today}: ${changed} unit(s) now Occupied.`);
+  const { today, settled, occupied } = await updateOccupancy(deps);
+  console.log(
+    `${NIGHTLY} (${why}) for ${today}: ${settled} move-out(s) settled, ${occupied} unit(s) now Occupied.`,
+  );
 }
 
 await boss.start();

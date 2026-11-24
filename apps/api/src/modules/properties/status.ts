@@ -6,7 +6,7 @@ import {
   businessDate,
   manualStatusOptions,
 } from "@unitkeeper/shared";
-import { and, desc, eq, gte, isNull, lte, or } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, lte, or } from "drizzle-orm";
 import { audit } from "../../audit/write.ts";
 import type { Db } from "../../db/client.ts";
 import { tenancies, unitStatusHistory, units, users } from "../../db/schema/index.ts";
@@ -23,7 +23,8 @@ export const livedIn = (today: IsoDate) =>
   and(
     isNull(tenancies.deletedAt),
     lte(tenancies.startDate, today),
-    or(isNull(tenancies.moveOutDate), gte(tenancies.moveOutDate, today)),
+    // The move-out date is the day the renter leaves: from then on they no longer live here (US-14).
+    or(isNull(tenancies.moveOutDate), gt(tenancies.moveOutDate, today)),
   );
 
 /** What the unit's tenancies say its status is (FR-PROP-004): Occupied while one is lived in, else Vacant. */

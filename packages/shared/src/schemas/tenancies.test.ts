@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { rentPeriods } from "../rules/dates.ts";
-import { TenancyInput, isMigrated, paidUpToProblem, tenancyStatus } from "./tenancies.ts";
+import { TenancyInput, isMigrated, paidUpToProblem, rentForPeriod, tenancyStatus } from "./tenancies.ts";
 
 test("TC-TEN-004 status is derived from the dates and the move-out (Malaysia's today)", () => {
   const t = { startDate: "2027-01-15", endDate: "2028-01-14", moveOutDate: null };
@@ -64,4 +64,16 @@ test("US-13 story: paid up to November 2026 marks June–November as migrated, D
   ]);
   expect(isMigrated("2026-12-10", "2026-11")).toBe(false);
   expect(isMigrated("2026-06-10", null)).toBe(false);
+});
+
+test("TC-TEN-009 rent per month with amendments: the latest that applies wins, in any order of entry", () => {
+  const amendments = [
+    { effectivePeriodNo: 7, monthlyRentSen: 190000 },
+    { effectivePeriodNo: 3, monthlyRentSen: 185000 }, // entered later, for an earlier month
+  ];
+  const rents = Array.from({ length: 12 }, (_, i) => rentForPeriod(i + 1, 180000, amendments));
+  expect(rents).toEqual([
+    180000, 180000, 185000, 185000, 185000, 185000, 190000, 190000, 190000, 190000, 190000, 190000,
+  ]);
+  expect(rentForPeriod(5, 180000, [])).toBe(180000);
 });

@@ -133,3 +133,13 @@ test("no tenancy at all: said plainly, with 'New tenancy'", async () => {
     `/units/${UNIT}/tenancies/new`,
   );
 });
+
+test("a move-out recorded for a later date: the renter still lives here until then", async () => {
+  // Started long ago (the card compares with the real today), leaving far in the future.
+  const closing = { ...tenancy("t1", "closed", "2020-01-15", "2100-01-14"), moveOutDate: "2099-09-30" };
+  fakeApi(routes([closing], { "GET /tenancies/t1": () => ({ status: 404 }) }));
+  renderAt(`/units/${UNIT}`);
+  const now = await card();
+  expect(within(now).getByText("Lives here now")).toBeTruthy();
+  expect(within(now).getByText("Moving out 30/09/2099")).toBeTruthy();
+});
