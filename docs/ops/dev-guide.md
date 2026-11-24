@@ -455,6 +455,23 @@ Needs `npm run db:migrate -w @unitkeeper/api` (new `files` and `agreement_versio
 | 151 | As an Agent, paste a `/api/v1/files/…` address of an agreement | "Not found"; the audit log has `access.denied` |
 | 152 | Look in `data/files` | Files under `yyyy/mm/` with random names, not the names you uploaded |
 
+### 6.22 Condition photos (US-18, Admin only)
+
+Needs `npm run db:migrate -w @unitkeeper/api` (new `photo_sets` and `photos` tables). On a tenancy page, under
+*Condition photos*:
+
+| # | Do | Expect |
+|---|---|---|
+| 153 | Look at a tenancy with no photos | Move-in and Move-out both say "Optional. None yet."; nothing else asks for photos |
+| 154 | *Add Move-in photos*, choose several photos at once (on an iPhone: from the library, HEIC) | "Adding 1 of N…" counts up; thumbnails appear; "N of 60" |
+| 155 | Tap a thumbnail | It opens large; the counter, *Close* and Escape work |
+| 156 | Type "Kitchen" as the caption, *Save* | The thumbnail shows "Kitchen" |
+| 157 | Add Move-out photos, caption one "kitchen" | *Compare by caption* appears; it shows Kitchen with both photos side by side; uncaptioned photos under "No caption" |
+| 158 | Open a photo, *Remove photo*, confirm | It's gone from the set |
+| 159 | Download a stored photo (`data/files/yyyy/mm/…jpg`) and look at its properties | At most 2048 px, upright, no camera or GPS details |
+| 160 | Rename a PDF to `.jpg` and add it | "This file isn't a photo…"; nothing is added |
+| 161 | As an Agent, paste a `/api/v1/files/…` address of a photo | "Not found"; the audit log has `access.denied` |
+
 Not yet possible, by design: viewing requests and their approval, and what deactivating an Agent does to their
 viewings (viewings, Sprint 5, CR-006); archiving and purging renters (Sprint 6); on
 the unit page: the agreement and photo sets (Sprint 3), this month's rent *status* (payments, Sprint 4) and

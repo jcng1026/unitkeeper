@@ -1,13 +1,8 @@
 import { type Action, IdParams } from "@unitkeeper/shared";
 import type { FastifyInstance, preHandlerAsyncHookHandler } from "fastify";
 import { z } from "zod";
-import {
-  type AgreementDeps,
-  MAX_FILE_BYTES,
-  listAgreements,
-  openAgreementFile,
-  uploadAgreement,
-} from "./service.ts";
+import { mediaType } from "../../lib/media-type.ts";
+import { type AgreementDeps, MAX_FILE_BYTES, listAgreements, uploadAgreement } from "./service.ts";
 
 interface RouteDeps extends AgreementDeps {
   requirePermission: (action: Action) => preHandlerAsyncHookHandler;
@@ -20,7 +15,7 @@ const UploadQuery = z.strictObject({
 });
 
 /**
- * US-16 Upload an agreement PDF (FR-DOC-001 to -003). Admin only (CR-004, CR-006): an Agent gets the same 404 as
+ * US-16 Upload an agreement PDF (FR-DOC-001/002; files are served by modules/files, FR-DOC-003). Admin only (CR-004, CR-006): an Agent gets the same 404 as
  * for a file that doesn't exist, and the attempt is audited. The PDF is the request body itself
  * (`Content-Type: application/pdf`), up to 20 MB: no multipart parser needed for one file.
  */
@@ -46,7 +41,8 @@ export function agreementRoutes(app: FastifyInstance, deps: RouteDeps) {
     async (request, reply) => {
       const { id } = IdParams.parse(request.params);
       const query = UploadQuery.parse(request.query);
-      if (!Buffer.isBuffer(request.body)) {
+      // Checked here too: the photo routes' image parsers also turn image bodies into Buffers.
+      if (!Buffer.isBuffer(request.body) || mediaType(request) !== "application/pdf") {
         reply.code(415);
         return { error: { code: "UNSUPPORTED_MEDIA_TYPE", message: "errors.files.notPdf" } };
       }
@@ -62,18 +58,4 @@ export function agreementRoutes(app: FastifyInstance, deps: RouteDeps) {
       };
     },
   );
-
-  // FR-DOC-003: served only here, after the permission check; every view audited. As a download (security design
-  // §4.4, "attachment"): browsers won't run their PDF viewer in a sandboxed page, and a download never runs in
-  // our origin. Never sniffed as anything else; the sandbox stays for any browser that shows it anyway.
-  app.get("/api/v1/files/:id", admin, async (request, reply) => {
-    const { id } = IdParams.parse(request.params);
-    const file = await openAgreementFile(deps, request.auth?.id ?? "", id, request);
-    return reply
-      .header("Content-Type", "application/pdf")
-      .header("Content-Disposition", `attachment; filename="${file.filename}"`)
-      .header("X-Content-Type-Options", "nosniff")
-      .header("Content-Security-Policy", "sandbox")
-      .send(file.stream);
-  });
 }

@@ -15,6 +15,7 @@ import {
 import { DeleteRecord } from "../components/Confirmable.tsx";
 import { Agreement } from "./Agreement.tsx";
 import { Deposits } from "./Deposits.tsx";
+import { Photos } from "./Photos.tsx";
 import { TenancyActions } from "./TenancyActions.tsx";
 
 /** Colour of the dot per tenancy status: active is calm, expired needs attention. */
@@ -161,6 +162,7 @@ export function TenancyPage() {
       )}
 
       <Agreement tenancyId={x.id} />
+      <Photos tenancyId={x.id} />
 
       <Deposits tenancy={x} />
 
