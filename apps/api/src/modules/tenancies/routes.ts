@@ -15,6 +15,7 @@ import {
   amendRent,
   closeTenancy,
   createTenancy,
+  deleteTenancy,
   getTenancy,
   listTenancies,
   renewTenancy,
@@ -91,4 +92,15 @@ export function tenancyRoutes(app: FastifyInstance, deps: RouteDeps) {
     const input = DepositInput.parse(request.body);
     return { deposit: await updateDeposit(deps, request.auth?.id ?? "", id, input, request) };
   });
+
+  // CR-008: soft delete. 409 TENANCY_HAS_RENEWAL.
+  app.delete(
+    "/api/v1/tenancies/:id",
+    { preHandler: deps.requirePermission("record:delete") },
+    async (request, reply) => {
+      const { id } = IdParams.parse(request.params);
+      await deleteTenancy(deps, request.auth?.id ?? "", id, request);
+      reply.code(204);
+    },
+  );
 }

@@ -31,7 +31,7 @@ import {
 import type { Clock } from "../../lib/clock.ts";
 import { AppError, notFound } from "../../lib/errors.ts";
 import { newId } from "../../lib/security.ts";
-import { occupyIfStarted, settleAfterMoveOut } from "./occupy.ts";
+import { occupyIfStarted, settleAfterDeletedTenancy, settleAfterMoveOut } from "./occupy.ts";
 
 // US-12 Create a tenancy (FR-TEN-001 to -005, FR-RENT-001/002, FR-PROP-004) and US-14 close, renew and amend
 // (FR-TEN-006, -008, -009), US-15 deposits (FR-TEN-010). Admin-only (CR-006): the routes check the permission matrix before anything here runs.
@@ -206,10 +206,12 @@ export async function createTenancy(
         .for("update");
       if (!unit) throw notFound();
       if (unit.status === "unavailable") throw unitUnavailable();
+      // Share-locked, so the renter can't be deleted between this check and the insert (CR-008).
       const [renter] = await tx
         .select({ id: renters.id })
         .from(renters)
-        .where(and(eq(renters.id, input.renterId), isNull(renters.deletedAt), isNull(renters.purgedAt)));
+        .where(and(eq(renters.id, input.renterId), isNull(renters.deletedAt), isNull(renters.purgedAt)))
+        .for("share");
       if (!renter) throw notFound();
       // A renewal: lock the tenancy it renews and check again here, so a move-out recorded at the same moment
       // can't slip between the check and the insert (closeTenancy locks the same row).
@@ -576,4 +578,57 @@ async function getDeposit(deps: TenancyDeps, id: string) {
   const [row] = await deps.db.select(depositColumns).from(deposits).where(eq(deposits.id, id));
   if (!row) throw notFound();
   return row;
+}
+
+/** CR-008: a renewed tenancy is deleted after its renewal, so the chain never points at a deleted one. */
+const hasRenewal = () => new AppError(409, "TENANCY_HAS_RENEWAL", "errors.tenancies.hasRenewal");
+
+/**
+ * CR-008: hides a tenancy entered by mistake, with its rent months and deposits. If it was the tenancy lived in
+ * today, the unit's status is worked out again. A tenancy that was renewed goes after its renewal (409). Deleting
+ * a renewal frees its old tenancy to be renewed again. Payments (US-20) will block this: they are never deleted.
+ */
+export async function deleteTenancy(
+  deps: TenancyDeps,
+  actorId: string,
+  id: string,
+  request?: FastifyRequest,
+) {
+  const now = deps.clock.now();
+  const today = businessDate(now);
+  await deps.db.transaction(async (tx) => {
+    const t = await lockedTenancy(tx, id);
+    const [renewal] = await tx
+      .select({ id: tenancies.id })
+      .from(tenancies)
+      .where(and(eq(tenancies.renewedFromId, id), isNull(tenancies.deletedAt)))
+      .limit(1);
+    if (renewal) throw hasRenewal();
+    // renewed_from_id is unique among all rows, deleted ones too: cleared, so the old tenancy can be renewed again.
+    await tx
+      .update(tenancies)
+      .set({ deletedAt: now, updatedAt: now, renewedFromId: null })
+      .where(eq(tenancies.id, id));
+    // Its open months closed too, so no rent list or reminder reading rent_periods on its own ever counts them.
+    await tx
+      .update(rentPeriods)
+      .set({ cancelledAt: now })
+      .where(and(eq(rentPeriods.tenancyId, id), isNull(rentPeriods.cancelledAt)));
+    await audit(tx, {
+      action: "tenancy.deleted",
+      userId: actorId,
+      entityType: "tenancy",
+      entityId: id,
+      // The renter by id only, as for every tenancy entry.
+      details: {
+        unitId: t.unitId,
+        renterId: t.renterId,
+        startDate: t.startDate,
+        durationMonths: t.durationMonths,
+        renewedFromId: t.renewedFromId,
+      },
+      request,
+    });
+    await settleAfterDeletedTenancy(tx, t, today, now);
+  });
 }

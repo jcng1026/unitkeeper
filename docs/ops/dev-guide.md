@@ -152,6 +152,9 @@ npx vitest run src/modules/auth/login.int.test.ts --root apps/api
 
 The tests never touch your development data: they use the separate `unitkeeper_test` database and move time
 with a fake clock instead of waiting (for example, 72 hours for an invitation to expire).
+Only one run of the API tests uses that database at a time: a second run started meanwhile (another terminal,
+Claude's end-of-turn checks) prints *Another test run is using this database; waiting for it to finish…* and starts
+when the first one ends.
 
 GitHub Actions runs `check`, the audit, the build and `e2e` on every pull request, with its own throwaway
 database.
@@ -404,6 +407,21 @@ Needs `npm run db:migrate -w @unitkeeper/api` (migration 0014). Admin only.
 | 125 | Fill in a phone and *Save* | The pop-up closes; the new renter is picked; the start date typed before is still there |
 | 126 | Press 中文 and repeat 123 | 添加为新租客; the pop-up title 添加租客 |
 | 127 | In the pop-up, type another name with the phone of a renter already recorded; *Save* | "…Use that renter instead…": *Use this renter* picks them and closes the pop-up (no link away from the form) |
+
+### 6.19 Deleting a record entered by mistake (CR-008, Admin only)
+
+At the bottom of a property's or unit's or renter's *Edit* page, and of a tenancy's page.
+
+| # | Do | Expect |
+|---|---|---|
+| 128 | *Delete property* on one that has units, and confirm | "This property still has units. Delete them first."; nothing deleted |
+| 129 | *Delete unit* on a unit with a tenancy | "This unit still has tenancies…" |
+| 130 | On the tenancy page of the renter living there today: *Delete tenancy*, then the red *Delete this tenancy* | Back on the unit page: no tenancy, status *Vacant* (history: *Automatic*, "Tenancy deleted") |
+| 131 | Now *Delete unit*, then *Delete property* | Each disappears from the lists; the audit log has `unit.deleted`, `property.deleted` |
+| 132 | A renter with a tenancy: *Delete renter* | "This renter has tenancies, so their record is kept." |
+| 133 | A renter with none: *Delete renter* | Gone from *Renters* and Search; `renter.deleted` in the audit log, without their name |
+| 134 | A renewed tenancy: *Delete tenancy* | "This tenancy was renewed. Delete the renewal first." |
+| 135 | Press 中文 | 删除单位, 删除租约 …, and the messages translated |
 
 Not yet possible, by design: viewing requests and their approval, and what deactivating an Agent does to their
 viewings (viewings, Sprint 5, CR-006); archiving and purging renters (Sprint 6); on

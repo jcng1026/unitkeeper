@@ -120,4 +120,7 @@ export const portfolioApi = {
   updateUnit: (id: string, input: UnitUpdate) => api<{ unit: Unit }>("PATCH", `/units/${id}`, input),
   setStatus: (id: string, input: UnitStatusChange) =>
     api<{ unit: Unit }>("POST", `/units/${id}/status`, input),
+  /** CR-008: soft delete. */
+  deleteProperty: (id: string) => api<void>("DELETE", `/properties/${id}`),
+  deleteUnit: (id: string) => api<void>("DELETE", `/units/${id}`),
 };

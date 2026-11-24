@@ -103,10 +103,12 @@ Roles: **A** = Admin · **G** = Agent, limited to available units and their own 
 |---|---|---|---|---|
 | GET | `/properties` | A, G (only properties with available units; `unitCount` counts those) | List | FR-PROP-001 |
 | POST / PATCH | `/properties`, `/properties/{id}` | A | Create / edit | FR-PROP-001 |
+| DELETE | `/properties/{id}` | A | Soft delete → 204. 409 `PROPERTY_HAS_UNITS` | FR-ACL-007 |
 | GET | `/units` | A, G (available units only) | List with filters `propertyId`, `status`, `minBedrooms`, `minBathrooms`, `minRentSen`, `maxRentSen` (a unit without that value doesn't match its filter) | FR-PROP-009 |
 | POST | `/units` | A | Create | FR-PROP-002 |
 | GET | `/units/{id}` | A, G (available units, or read-only for their upcoming viewing, FR-VIEW-017) | Unit page bundle: details, status, current tenancy summary, agreement link, photo sets, this month's rent, upcoming viewings (Agents: details, asking rent, status, unit photos only; `statusOptions` empty) | FR-PROP-008, FR-ACL-002 |
 | PATCH | `/units/{id}` | A | Edit details | FR-PROP-002 |
+| DELETE | `/units/{id}` | A | Soft delete → 204. 409 `UNIT_HAS_TENANCIES` | FR-ACL-007 |
 | POST | `/units/{id}/status` | A | Manual status change `{ status, reason? }` (reason ≤ 200). Only the moves in use-cases §3.1; the unit's `statusOptions` lists them. Otherwise 409 `STATUS_NOT_ALLOWED` with `{ from, to }` | FR-PROP-005 |
 | GET | `/units/{id}/status-history` | A | Status history, newest first: from, to, reason, when, who (`null` = automatic) | FR-PROP-005 |
 
@@ -119,6 +121,7 @@ Roles: **A** = Admin · **G** = Agent, limited to available units and their own 
 | GET | `/renters/{id}` | A | Detail — ID still masked; tenancy history joins with US-12 | FR-RNT-005 |
 | POST | `/renters/{id}/reveal-id` | A | `{ idNumber }` formatted (`900101-14-5678`); every call writes `renter.id_revealed` | FR-RNT-004, FR-ACL-006 |
 | PATCH | `/renters/{id}` | A | Edit; an empty `idNumber` keeps the current one, or still none (changing `idType` of a recorded ID needs the new number). Duplicate check as for create, but only for the phone or ID if that changed (a duplicate already saved anyway is not re-raised). The audit entry never holds a full ID number | FR-RNT-001 |
+| DELETE | `/renters/{id}` | A | Soft delete → 204; audited by id only. 409 `RENTER_HAS_TENANCIES` (past renters: archive / purge) | FR-ACL-007 |
 | POST | `/renters/{id}/archive` · `/unarchive` | A | Archive / restore | FR-RET-002 |
 | POST | `/renters/{id}/purge` | A | Body `{ "confirmName": "…" }` | FR-RET-003 |
 
@@ -130,6 +133,7 @@ Roles: **A** = Admin · **G** = Agent, limited to available units and their own 
 | POST | `/tenancies` | A | Create `{ unitId, renterId, startDate, durationMonths, monthlyRentSen, occupantsNote?, notes?, paidUpTo? }` → generates the rent periods; a tenancy that has already started makes the unit Occupied at once. Existing tenants (start before today) must send `paidUpTo`: the last month already paid (`"2026-11"`) or `null` for nothing; those months are created paid, `isMigrated`, with no payments. Otherwise 400 on `paidUpTo` (`required`, `not_allowed` for a future start, `outside` the tenancy's months). 409 `TENANCY_OVERLAP` (also enforced by the database), `UNIT_UNAVAILABLE`. The form previews the end date and due dates with the shared rules, so there is no separate preview endpoint | FR-TEN-001–005, FR-RENT-001/002, FR-PROP-004 |
 | GET | `/tenancies/{id}` | A | Detail: status, rent periods (now: due date and amount; rent status with payments, US-20), rent changes, deposit entries (US-15), later photo sets and agreements | FR-TEN-004, FR-ACL-006 |
 | PATCH | `/tenancies/{id}` | A | Edit notes/occupants (dates locked once payments exist) | FR-TEN-001 |
+| DELETE | `/tenancies/{id}` | A | Soft delete (a tenancy entered by mistake) → 204, with its rent months and deposits. If it was lived in today, the unit becomes Vacant unless another tenancy is. 409 `TENANCY_HAS_RENEWAL` (delete the renewal first); from US-20, payments will block it | FR-ACL-007 |
 | POST | `/tenancies/{id}/close` | A | `{ moveOutDate }` (the day the renter leaves) → cancels months due after it; the unit becomes Vacant (or Occupied by a renewal) from that day: at once, or by the nightly job. 409 `TENANCY_CLOSED`, `TENANCY_RENEWED` (ending a renewed one early), `TENANCY_OVERLAP` | FR-TEN-006 |
 | POST | `/tenancies/{id}/renew` | A | `{ durationMonths, monthlyRentSen, paidUpTo? }` → new tenancy from the day after the end, `renewedFromId` set. 409 `TENANCY_CLOSED`, `ALREADY_RENEWED` | FR-TEN-008 |
 | POST | `/tenancies/{id}/amendments` | A | `{ effectivePeriodNo, monthlyRentSen, reason? }` → every open month recalculated from all amendments. 409 `TENANCY_CLOSED`, `MONTHS_PAID` (now: paid before UnitKeeper; payments in US-20), `AMENDMENT_EXISTS` | FR-TEN-009 |

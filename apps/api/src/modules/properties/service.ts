@@ -13,7 +13,7 @@ import { and, asc, count, eq, gte, ilike, inArray, isNull, lte, or } from "drizz
 import { changedFields, isUniqueViolation } from "../../audit/diff.ts";
 import { audit } from "../../audit/write.ts";
 import type { Db } from "../../db/client.ts";
-import { properties, unitStatusHistory, units } from "../../db/schema/index.ts";
+import { properties, tenancies, unitStatusHistory, units } from "../../db/schema/index.ts";
 import type { Clock } from "../../lib/clock.ts";
 import { AppError, notFound } from "../../lib/errors.ts";
 import { newId } from "../../lib/security.ts";
@@ -26,6 +26,9 @@ export interface PropertyDeps {
 
 const propertyExists = () => new AppError(409, "PROPERTY_EXISTS", "errors.properties.exists");
 const unitNumberTaken = () => new AppError(409, "UNIT_NUMBER_TAKEN", "errors.units.numberTaken");
+/** CR-008: a property is deleted only once it has no units, a unit only once it has no tenancies. */
+const propertyHasUnits = () => new AppError(409, "PROPERTY_HAS_UNITS", "errors.properties.hasUnits");
+const unitHasTenancies = () => new AppError(409, "UNIT_HAS_TENANCIES", "errors.units.hasTenancies");
 
 /** Every property with how many units it has, by name. Deleted ones (Sprint 6) never show. */
 export async function listProperties(deps: PropertyDeps, viewer: Viewer) {
@@ -236,10 +239,16 @@ export async function createUnit(
   input: UnitCreate,
   request?: FastifyRequest,
 ) {
-  await findProperty(deps.db, input.propertyId);
   const id = newId();
   try {
     await deps.db.transaction(async (tx) => {
+      // Share-locked, so the property can't be deleted between this check and the insert (CR-008).
+      const [property] = await tx
+        .select({ id: properties.id })
+        .from(properties)
+        .where(and(eq(properties.id, input.propertyId), isNull(properties.deletedAt)))
+        .for("share");
+      if (!property) throw notFound();
       await tx.insert(units).values({ id, ...input });
       // The history starts with the unit: "Vacant, created by …".
       await tx.insert(unitStatusHistory).values({
@@ -324,4 +333,73 @@ export async function searchUnits(deps: PropertyDeps, viewer: Viewer, query: str
     )
     .limit(20);
   return rows.sort(byPropertyThenNumber).map(shownTo(viewer));
+}
+
+/**
+ * CR-008 (SRS §3.2 "Soft-delete any record"): hides a property that has no units left; it is kept in the database
+ * and the audit log says who deleted it. A property with units says so (409): delete the units first.
+ */
+export async function deleteProperty(
+  deps: PropertyDeps,
+  actorId: string,
+  id: string,
+  request?: FastifyRequest,
+) {
+  const now = deps.clock.now();
+  await deps.db.transaction(async (tx) => {
+    // Locked: a new unit share-locks the same row, so one can't be added while this property is being deleted.
+    const [property] = await tx
+      .select({ name: properties.name })
+      .from(properties)
+      .where(and(eq(properties.id, id), isNull(properties.deletedAt)))
+      .for("update");
+    if (!property) throw notFound();
+    const [unit] = await tx
+      .select({ id: units.id })
+      .from(units)
+      .where(and(eq(units.propertyId, id), isNull(units.deletedAt)))
+      .limit(1);
+    if (unit) throw propertyHasUnits();
+    await tx.update(properties).set({ deletedAt: now, updatedAt: now }).where(eq(properties.id, id));
+    await audit(tx, {
+      action: "property.deleted",
+      userId: actorId,
+      entityType: "property",
+      entityId: id,
+      details: { name: property.name },
+      request,
+    });
+  });
+}
+
+/**
+ * CR-008: hides a unit that has no tenancies (a unit entered by mistake). Its status history stays. A unit with
+ * tenancies says so (409): they are the unit's history, so they go first, one by one.
+ */
+export async function deleteUnit(deps: PropertyDeps, actorId: string, id: string, request?: FastifyRequest) {
+  const now = deps.clock.now();
+  await deps.db.transaction(async (tx) => {
+    // Locked: a new tenancy locks the same row, so one can't be added while this unit is being deleted.
+    const [unit] = await tx
+      .select({ propertyId: units.propertyId, unitNumber: units.unitNumber })
+      .from(units)
+      .where(and(eq(units.id, id), isNull(units.deletedAt)))
+      .for("update");
+    if (!unit) throw notFound();
+    const [tenancy] = await tx
+      .select({ id: tenancies.id })
+      .from(tenancies)
+      .where(and(eq(tenancies.unitId, id), isNull(tenancies.deletedAt)))
+      .limit(1);
+    if (tenancy) throw unitHasTenancies();
+    await tx.update(units).set({ deletedAt: now, updatedAt: now }).where(eq(units.id, id));
+    await audit(tx, {
+      action: "unit.deleted",
+      userId: actorId,
+      entityType: "unit",
+      entityId: id,
+      details: { propertyId: unit.propertyId, unitNumber: unit.unitNumber },
+      request,
+    });
+  });
 }

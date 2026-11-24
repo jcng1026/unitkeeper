@@ -184,3 +184,29 @@ export async function updateOccupancy(deps: { db: Db; clock: Clock }) {
   const occupied = await occupyStartedTenancies(deps);
   return { today: occupied.today, settled: vacated.changed, occupied: occupied.changed };
 }
+
+/**
+ * CR-008: after a tenancy is deleted. If it was the one lived in today, an Occupied or Notice Given unit becomes
+ * Vacant, unless another tenancy is lived in there. A tenancy not lived in today never changed the status, so
+ * deleting it doesn't either (nor does it undo a status an Admin set by hand).
+ */
+export async function settleAfterDeletedTenancy(
+  tx: Tx,
+  deleted: { id: string; unitId: string; startDate: IsoDate; moveOutDate: IsoDate | null },
+  today: IsoDate,
+  now: Date,
+) {
+  const wasLivedIn =
+    deleted.startDate <= today && (deleted.moveOutDate === null || deleted.moveOutDate > today);
+  if (!wasLivedIn) return false;
+  const unit = await lockedStatus(tx, deleted.unitId);
+  if (!unit || !(LIVED_IN as readonly string[]).includes(unit.status)) return false;
+  if (await livedInTenancy(tx, deleted.unitId, today)) return false;
+  await setAutomatically(
+    tx,
+    deleted.unitId,
+    { from: unit.status, to: "vacant", reason: "Tenancy deleted", tenancyId: deleted.id },
+    now,
+  );
+  return true;
+}

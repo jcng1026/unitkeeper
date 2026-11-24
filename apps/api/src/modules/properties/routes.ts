@@ -18,6 +18,8 @@ import {
   type Viewer,
   createProperty,
   createUnit,
+  deleteProperty,
+  deleteUnit,
   getUnit,
   listProperties,
   listUnits,
@@ -88,6 +90,13 @@ export function propertyRoutes(app: FastifyInstance, deps: RouteDeps) {
     return { property: await updateProperty(deps, viewerOf(request).id, id, input, request) };
   });
 
+  // CR-008: soft delete, Admin only. 409 PROPERTY_HAS_UNITS.
+  app.delete("/api/v1/properties/:id", may("record:delete"), async (request, reply) => {
+    const { id } = IdParams.parse(request.params);
+    await deleteProperty(deps, viewerOf(request).id, id, request);
+    reply.code(204);
+  });
+
   app.get("/api/v1/units", may("unit:view"), async (request) => {
     const filters = UnitFilters.parse(request.query);
     return { units: await listUnits(deps, viewerOf(request), filters) };
@@ -113,6 +122,13 @@ export function propertyRoutes(app: FastifyInstance, deps: RouteDeps) {
   });
 
   // US-09 (FR-PROP-005): set Reserved, Notice Given or Unavailable by hand, or return from them, with a reason.
+  // CR-008: soft delete, Admin only. 409 UNIT_HAS_TENANCIES.
+  app.delete("/api/v1/units/:id", may("record:delete"), async (request, reply) => {
+    const { id } = IdParams.parse(request.params);
+    await deleteUnit(deps, viewerOf(request).id, id, request);
+    reply.code(204);
+  });
+
   app.post("/api/v1/units/:id/status", may("unit:status"), async (request) => {
     const { id } = IdParams.parse(request.params);
     const input = UnitStatusChange.parse(request.body);

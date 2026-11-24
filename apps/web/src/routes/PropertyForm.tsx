@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams } from "react-router";
 import { type Property, portfolioApi, portfolioKey, useProperties } from "../api/properties.ts";
 import { FormError } from "../components/AuthShell.tsx";
+import { DeleteRecord } from "../components/Confirmable.tsx";
 import { ApiError } from "../api/client.ts";
 import { errorMessage, fieldFailed } from "../lib/errors.ts";
 
@@ -146,6 +147,19 @@ function PropertyFormFields({ existing }: { existing?: Property }) {
           </Link>
         </div>
       </form>
+      {existing && (
+        <DeleteRecord
+          label={t("deleteProperty")}
+          help={t("deletePropertyHelp")}
+          confirmLabel={t("deletePropertyConfirm", { name: existing.name })}
+          remove={() => portfolioApi.deleteProperty(existing.id)}
+          onDeleted={async () => {
+            // Away first, so this page doesn't fetch the deleted property again.
+            navigate("/properties", { replace: true, state: { notice: t("deleted") } });
+            await queryClient.invalidateQueries({ queryKey: portfolioKey });
+          }}
+        />
+      )}
     </>
   );
 }

@@ -1,8 +1,11 @@
 import { type TenancyStatus, formatDate, formatRM } from "@unitkeeper/shared";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Link, useParams } from "react-router";
-import { type TenancySummary, useTenancy } from "../api/tenancies.ts";
+import { Link, useNavigate, useParams } from "react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import { portfolioKey } from "../api/properties.ts";
+import { type TenancySummary, tenanciesApi, tenanciesKey, useTenancy } from "../api/tenancies.ts";
+import { DeleteRecord } from "../components/Confirmable.tsx";
 import { Deposits } from "./Deposits.tsx";
 import { TenancyActions } from "./TenancyActions.tsx";
 
@@ -45,10 +48,13 @@ export function TenancyList({ tenancies, show }: { tenancies: TenancySummary[]; 
 
 /**
  * US-12: one tenancy, its dates and its rent schedule (FR-RENT-001); US-14: its move-out, renewal links, rent
- * changes, and the actions for them; US-15: its deposits. Admin only (CR-006).
+ * changes, and the actions for them; US-15: its deposits; CR-008: delete one entered by mistake. Admin only
+ * (CR-006).
  */
 export function TenancyPage() {
   const { t } = useTranslation();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const id = useParams().id ?? "";
   const tenancy = useTenancy(id);
   if (tenancy.isPending) return <p className="help">{t("loading")}</p>;
@@ -166,6 +172,19 @@ export function TenancyPage() {
           ))}
         </div>
       </section>
+
+      <DeleteRecord
+        label={t("deleteTenancy")}
+        help={t("deleteTenancyHelp")}
+        confirmLabel={t("deleteTenancyConfirm")}
+        remove={() => tenanciesApi.remove(x.id)}
+        onDeleted={async () => {
+          navigate(`/units/${x.unitId}`, { replace: true });
+          // The unit's status may have changed (the renter who lived there is gone).
+          await queryClient.invalidateQueries({ queryKey: tenanciesKey });
+          await queryClient.invalidateQueries({ queryKey: portfolioKey });
+        }}
+      />
     </>
   );
 }
