@@ -16,6 +16,7 @@
   --pos: #3f6b41;
   --warn: #8a5208;
   --neg: #b91c1c;
+  --on-neg: #ffffff;
   --assigned: #be123c;
   --attending: #1d4ed8;
   --shadow-s: 0 1px 2px rgba(0, 0, 0, 0.05);
@@ -44,6 +45,7 @@
     --pos: #86b886;
     --warn: #e7b45a;
     --neg: #f26b6b;
+    --on-neg: #2a0a0a;
     --assigned: #fb7185;
     --attending: #7aa7ff;
     --shadow-s: none;

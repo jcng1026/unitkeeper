@@ -1,4 +1,4 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { beforeEach, expect, test } from "vitest";
 import i18n from "../i18n.ts";
 import { fakeApi, renderAt } from "../test-utils.tsx";
@@ -145,8 +145,12 @@ test("the units list filters by status, and the choice is kept in the address", 
     "GET /units?status=occupied": () => ({ status: 200, json: { units: [] } }),
   });
   renderAt("/units");
-  // Each row: property, the facts that were filled in, and the asking rent.
-  expect(await screen.findByText("Residensi Aman · 3 bed · 2 bath · 1,100 sq ft · RM 1,800.50")).toBeTruthy();
+  // CR-009: grouped by property; each row says since when, the asking rent and the facts that were filled in.
+  const group = await screen.findByRole("region", { name: "Residensi Aman" });
+  expect(within(group).getByText("1 unit")).toBeTruthy();
+  for (const item of ["Since 01/03/2027", "Asking RM 1,800.50", "3 bed", "2 bath", "1,100 sq ft"]) {
+    expect(within(group).getByText(item)).toBeTruthy();
+  }
 
   fireEvent.change(screen.getByLabelText("Status"), { target: { value: "occupied" } });
   expect(await screen.findByText("No units match these filters.")).toBeTruthy();

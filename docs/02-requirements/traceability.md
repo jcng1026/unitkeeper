@@ -51,7 +51,7 @@ O5 traceable viewings · O6 accountability · O7 on-time, reliable delivery.
 | FR-PROP-006 | — | removed (CR-006) | — | — | — |
 | FR-PROP-007 | — | removed (CR-006) | — | — | — |
 | FR-PROP-008 | M | US-10 | O2, O3 | T, D | TC-PROP-008 |
-| FR-PROP-009 | M | US-09 | O2 | T | TC-PROP-009 |
+| FR-PROP-009 | M | US-09 | O2 | T | TC-PROP-009, TC-LAY-001 … TC-LAY-009 |
 | FR-RNT-001 | M | US-11 | O3 | T | TC-RNT-001 |
 | FR-RNT-002 | M | US-11 | O3 | T | TC-RNT-002 |
 | FR-RNT-003 | M | US-11 | O3 | T | TC-RNT-003 |

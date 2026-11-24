@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useOutletContext, useParams } from "react-router";
 import type { Me } from "../api/auth.ts";
 import { ApiError } from "../api/client.ts";
-import { useUnit } from "../api/properties.ts";
+import { type Unit, useUnit } from "../api/properties.ts";
 import { type TenancySummary, useTenancies, useTenancy } from "../api/tenancies.ts";
 import { FormError } from "../components/AuthShell.tsx";
 import { UnitStatusLabel } from "../components/UnitStatus.tsx";
@@ -54,6 +54,10 @@ export function UnitPage() {
     [t("furnishing"), u.furnishing && t(`furn_${u.furnishing}`)],
     [t("askingRent"), u.askingRentSen === null ? null : formatRM(u.askingRentSen)],
   ];
+  // CR-009: only what was filled in; the rest is named on one line instead of a grid of dashes.
+  const filled = details.filter(([, value]) => value);
+  const missing = details.filter(([, value]) => !value).map(([label]) => label);
+  const isAdmin = can(me.role, "tenancy:manage");
   return (
     <>
       {back}
@@ -65,37 +69,45 @@ export function UnitPage() {
         <UnitStatusLabel status={u.status} />
       </div>
 
-      {/* US-10: what an Admin needs first, at the top: who lives here and this month's rent. */}
-      {can(me.role, "tenancy:manage") && <NowCard unitId={u.id} />}
-
-      <section className="section">
-        <div className="sechead">
-          <h3>{t("unitDetails")}</h3>
+      {/* CR-009: on a wide screen, people and money on the left; the unit's own facts and history on the right. */}
+      <div className="unit-cols">
+        <div className="unit-main">
+          {/* US-10: what an Admin needs first, at the top: who lives here and this month's rent. */}
+          {isAdmin && <NowCard unit={u} />}
+          {isAdmin && <UnitTenancies unitId={u.id} />}
         </div>
-        <div className="card pad stack">
-          <dl className="kv">
-            {details.map(([label, value]) => (
-              <div key={label}>
-                <dt>{label}</dt>
-                <dd className={value ? undefined : "t3"}>{value ?? "—"}</dd>
-              </div>
-            ))}
-          </dl>
-          {u.notes && <p className="notes">{u.notes}</p>}
-          {can(me.role, "unit:edit") && (
-            <div className="btns">
-              <Link className="btn secondary" to={`/units/${u.id}/edit`}>
-                <Pencil size={16} strokeWidth={1.5} aria-hidden="true" />
-                {t("editUnit")}
-              </Link>
+        <div className="unit-side">
+          <section className="section">
+            <div className="sechead">
+              <h3>{t("unitDetails")}</h3>
+              {can(me.role, "unit:edit") && (
+                <Link className="text-link sechead-action" to={`/units/${u.id}/edit`}>
+                  <Pencil size={14} strokeWidth={1.5} aria-hidden="true" />
+                  {t("editUnit")}
+                </Link>
+              )}
             </div>
-          )}
+            <div className="card pad stack">
+              {filled.length > 0 && (
+                <dl className="kv">
+                  {filled.map(([label, value]) => (
+                    <div key={label}>
+                      <dt>{label}</dt>
+                      <dd>{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+              {missing.length > 0 && (
+                <p className="help">{t("notRecorded", { fields: missing.join(", ") })}</p>
+              )}
+              {u.notes && <p className="notes">{u.notes}</p>}
+            </div>
+          </section>
+          {/* Status changes and their history are Admin-only: reasons can mention the renter (CR-006). */}
+          {can(me.role, "unit:status") && <UnitStatusSection unit={u} />}
         </div>
-      </section>
-
-      {/* Status changes and their history are Admin-only: reasons can mention the renter (CR-006). */}
-      {can(me.role, "tenancy:manage") && <UnitTenancies unitId={u.id} />}
-      {can(me.role, "unit:status") && <UnitStatusSection unit={u} />}
+      </div>
     </>
   );
 }
@@ -104,14 +116,20 @@ export function UnitPage() {
 function UnitTenancies({ unitId }: { unitId: string }) {
   const { t } = useTranslation();
   const tenancies = useTenancies({ unitId });
+  const { current, next } = nowAndNext(tenancies.data ?? [], businessDate(new Date()));
+  // CR-009: here "New tenancy" is a quiet link. Once we know nobody lives here or is about to, the empty-unit
+  // card above offers it as the main button instead, so it isn't shown twice.
+  const knownEmpty = Boolean(tenancies.data) && !(current ?? next);
   return (
     <section className="section">
       <div className="sechead">
         <h3>{t("tenancies")}</h3>
-        <Link className="btn small" to={`/units/${unitId}/tenancies/new`}>
-          <Plus size={14} strokeWidth={1.5} aria-hidden="true" />
-          {t("newTenancy")}
-        </Link>
+        {!knownEmpty && (
+          <Link className="text-link sechead-action" to={`/units/${unitId}/tenancies/new`}>
+            <Plus size={14} strokeWidth={1.5} aria-hidden="true" />
+            {t("newTenancy")}
+          </Link>
+        )}
       </div>
       <div className="card list">
         {tenancies.isError && (
@@ -147,8 +165,10 @@ function nowAndNext(tenancies: TenancySummary[], today: string) {
  * next tenancy; or "No tenancy" with a way to add one. Agreement, photo sets, rent status and viewings join with
  * their sprints. Admin only (CR-006).
  */
-function NowCard({ unitId }: { unitId: string }) {
+function NowCard({ unit }: { unit: Unit }) {
   const { t } = useTranslation();
+  const facts = useUnitFacts();
+  const unitId = unit.id;
   const tenancies = useTenancies({ unitId });
   const today = businessDate(new Date());
   const { current, next } = nowAndNext(tenancies.data ?? [], today);
@@ -193,9 +213,26 @@ function NowCard({ unitId }: { unitId: string }) {
           </>
         ) : (
           <>
-            <p>{t("noTenancyNow")}</p>
+            <p className="now-renter">
+              {/* The date is the last status change: it is "empty since" only while the status is Vacant. */}
+              {unit.status === "vacant"
+                ? t("emptySince", { date: formatDate(businessDate(new Date(unit.statusChangedAt))) })
+                : t("statusSinceLong", {
+                    status: t(`st_${unit.status}`),
+                    date: formatDate(businessDate(new Date(unit.statusChangedAt))),
+                  })}
+            </p>
+            <p className="facts">
+              {[
+                unit.askingRentSen !== null && t("askingAmount", { amount: formatRM(unit.askingRentSen) }),
+                ...facts(unit),
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
             <div className="btns">
               <Link className="btn small" to={`/units/${unitId}/tenancies/new`}>
+                <Plus size={14} strokeWidth={1.5} aria-hidden="true" />
                 {t("newTenancy")}
               </Link>
             </div>

@@ -91,7 +91,9 @@ test("an Admin's unit page lists its tenancies and offers 'New tenancy'", async 
   );
   const row = await within(section).findByRole("link", { name: /Ali bin Abu/ });
   expect(row.getAttribute("href")).toBe(`/tenancies/${TEN}`);
-  expect(within(row).getByText("31/01/2099 – 30/01/2100 · RM 1,800.00")).toBeTruthy();
+  // CR-009: dates and rent are separate items, so they wrap instead of being cut off.
+  expect(within(row).getByText("31/01/2099 – 30/01/2100")).toBeTruthy();
+  expect(within(row).getByText("RM 1,800.00")).toBeTruthy();
   expect(within(row).getByText("Upcoming")).toBeTruthy();
 });
 

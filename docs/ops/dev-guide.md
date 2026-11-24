@@ -423,6 +423,23 @@ At the bottom of a property's or unit's or renter's *Edit* page, and of a tenanc
 | 134 | A renewed tenancy: *Delete tenancy* | "This tenancy was renewed. Delete the renewal first." |
 | 135 | Press 中文 | 删除单位, 删除租约 …, and the messages translated |
 
+### 6.20 The new layout (CR-009, from the [Figma plan](https://www.figma.com/design/zTz5TsgMBDt9V6BQzVguR8))
+
+As an Admin, on a phone (375 px) and a desktop (1280 px):
+
+| # | Do | Expect |
+|---|---|---|
+| 136 | Look at the tab bar on a phone | Home · Units · Renters · More; More no longer lists Renters. As an Agent: Home · Units · More |
+| 137 | Units on a phone | One row of buttons (Filter, Properties, Add unit), then units grouped under their property with a count |
+| 138 | A lived-in unit's row | The renter, then "RM … due …" (or "Moving out …"); an empty one: "Since …", "Asking RM …", rooms. No line ends in "·" |
+| 139 | Filter → Status Vacant → *Show N units* | The sheet closes; a "Vacant ×" chip and a 1 on Filter; tapping the chip removes it. Escape also closes the sheet |
+| 140 | Units on a desktop | A table: Unit, Status, Renter, Rent, Next due, grouped by property; the filters in one row; a click on a row opens it |
+| 141 | An empty unit's page | "Empty since …" with the asking rent and *New tenancy* as the main button; Tenancies has no second *New tenancy* |
+| 142 | A lived-in unit's page | "Lives here now" without a coloured stripe; *New tenancy* is a small link on the Tenancies heading; Details lists only what is filled in, plus "Not recorded: …"; on a wide desktop, two columns |
+| 143 | A tenancy page | The renter's name is the title; Rent schedule shows 3 months and "Show all N months" |
+| 144 | Dark mode: a *Delete …* confirm button | Dark text on the red, easy to read |
+| 145 | Press 中文 on these screens | 筛选, 自 … 起, 期望租金 …, 显示全部 … 个月 |
+
 Not yet possible, by design: viewing requests and their approval, and what deactivating an Agent does to their
 viewings (viewings, Sprint 5, CR-006); archiving and purging renters (Sprint 6); on
 the unit page: the agreement and photo sets (Sprint 3), this month's rent *status* (payments, Sprint 4) and

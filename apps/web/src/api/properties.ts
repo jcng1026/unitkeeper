@@ -31,6 +31,9 @@ export interface Unit {
   statusChangedAt: string;
   /** FR-PROP-005: the statuses that may be set by hand from the current one (single unit only; Admins only). */
   statusOptions?: UnitStatus[];
+  /** CR-009, Units list, Admins only: who lives here today (null when nobody), and the next rent month due. */
+  occupant?: { tenancyId: string; renterName: string | null; moveOutDate: string | null } | null;
+  nextDue?: { dueDate: string; amountSen: number } | null;
 }
 
 /** FR-PROP-005: one status change. `changedBy` is null when the system made it (a tenancy starting or ending). */
