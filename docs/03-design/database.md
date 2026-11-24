@@ -229,7 +229,7 @@ Supporting tables not drawn: `invitations`, `password_resets`, `recovery_codes`,
 | `trusted_devices` | "Trust this device" for 30 days | separate cookie, revocable | FR-AUTH-007 |
 | `properties`, `units` | Portfolio | unit number unique per property | FR-PROP-001/002 |
 | `unit_status_history` | Status audit trail | — | FR-PROP-005 |
-| `renters` | People renting | NRIC 12 digits / passport 5–20; nullable after purge | FR-RNT-*, FR-RET-003 |
+| `renters` | People renting | ID optional (CR-007); a number needs its type; NRIC 12 digits / passport 5–20; nullable after purge | FR-RNT-*, FR-RET-003 |
 | `tenancies` | Agreements over time | generated end date; no overlap per unit | FR-TEN-* |
 | `rent_amendments` | Mid-tenancy rent change | one per effective period | FR-TEN-009 |
 | `rent_periods` | One row per month | unique (tenancy, period_no) | FR-RENT-001/002 |

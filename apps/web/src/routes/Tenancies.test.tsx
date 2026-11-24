@@ -154,6 +154,110 @@ test("no renter chosen: the form says so and sends nothing; an overlap is explai
   expect(await screen.findByText("This unit already has a tenancy for some of these dates.")).toBeTruthy();
 });
 
+test("TC-TEN-001.4 CR-007 a renter not saved yet is added in a pop-up, picked, and the tenancy form keeps its values", async () => {
+  const siti = {
+    id: "01a00000-0000-7000-8000-0000000000a9",
+    fullName: "Siti Aminah",
+    idType: null,
+    idMasked: null,
+    phone: "013-9998888",
+  };
+  const calls = fakeApi({
+    "GET /me": me("admin"),
+    [`GET /units/${UNIT}`]: () => ({ status: 200, json: { unit } }),
+    "GET /renters": () => ({ status: 200, json: { renters: [ali] } }),
+    "GET /renters?q=Siti%20Aminah": () => ({ status: 200, json: { renters: [] } }),
+    "POST /renters": () => ({ status: 201, json: { renter: siti } }),
+  });
+  renderAt(`/units/${UNIT}/tenancies/new`);
+  fireEvent.change(await screen.findByLabelText("Start (move-in) date"), { target: { value: "2099-01-31" } });
+  fireEvent.change(screen.getByPlaceholderText("Name, phone or last 4 of the ID"), {
+    target: { value: "Siti Aminah" },
+  });
+  expect(await screen.findByText("No renter matches “Siti Aminah”.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Add as new renter" }));
+
+  const dialog = screen.getByRole("dialog", { name: "Add renter" });
+  // What was searched for starts the name; the ID can wait.
+  expect((within(dialog).getByLabelText("Full name") as HTMLInputElement).value).toBe("Siti Aminah");
+  fireEvent.change(within(dialog).getByLabelText("Phone"), { target: { value: "013-9998888" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+
+  // Picked for the tenancy, the pop-up gone, and the date typed before still there.
+  expect(await screen.findByRole("button", { name: "Change" })).toBeTruthy();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.getByText("Siti Aminah")).toBeTruthy();
+  expect(screen.getByText("013-9998888").textContent).toBe("013-9998888"); // no " · " with no ID
+  expect((screen.getByLabelText("Start (move-in) date") as HTMLInputElement).value).toBe("2099-01-31");
+  expect(calls.find((c) => c.route === "POST /renters")?.body).toMatchObject({
+    fullName: "Siti Aminah",
+    phone: "013-9998888",
+    idNumber: "",
+  });
+  expect(calls.some((c) => c.route === "POST /tenancies")).toBe(false);
+});
+
+test("TC-TEN-001.5 CR-007 the pop-up closes with Cancel, or Escape before anything is typed; the form stays as it was", async () => {
+  fakeApi({
+    "GET /me": me("admin"),
+    [`GET /units/${UNIT}`]: () => ({ status: 200, json: { unit } }),
+    "GET /renters": () => ({ status: 200, json: { renters: [ali] } }),
+  });
+  renderAt(`/units/${UNIT}/tenancies/new`);
+  fireEvent.click(await screen.findByRole("button", { name: "Not listed? Add a new renter" }));
+  expect(screen.getByRole("dialog", { name: "Add renter" })).toBeTruthy();
+  // The form behind can't be reached while the pop-up is open.
+  expect(
+    screen.getByRole("button", { name: "Save tenancy", hidden: true }).closest("form")?.hasAttribute("inert"),
+  ).toBe(true);
+  // Something typed: Escape doesn't throw it away; Cancel does.
+  fireEvent.change(within(screen.getByRole("dialog")).getByLabelText("Phone"), { target: { value: "013" } });
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(screen.getByRole("dialog")).toBeTruthy();
+  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.getByRole("button", { name: "Save tenancy" }).closest("form")?.hasAttribute("inert")).toBe(
+    false,
+  );
+  // Nothing typed: Escape closes it.
+  fireEvent.click(screen.getByRole("button", { name: "Not listed? Add a new renter" }));
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.getByRole("heading", { name: "New tenancy" })).toBeTruthy();
+});
+
+test("TC-TEN-001.6 CR-007 in the pop-up, a duplicate warning offers 'Use this renter', which picks the one recorded", async () => {
+  const calls = fakeApi({
+    "GET /me": me("admin"),
+    [`GET /units/${UNIT}`]: () => ({ status: 200, json: { unit } }),
+    "GET /renters": () => ({ status: 200, json: { renters: [ali] } }),
+    "POST /renters": () => ({
+      status: 409,
+      json: {
+        error: {
+          code: "POSSIBLE_DUPLICATE",
+          details: { matches: [{ ...ali, matchedOn: ["phone"] }] },
+        },
+      },
+    }),
+  });
+  renderAt(`/units/${UNIT}/tenancies/new`);
+  fireEvent.click(await screen.findByRole("button", { name: "Not listed? Add a new renter" }));
+  const dialog = screen.getByRole("dialog");
+  fireEvent.change(within(dialog).getByLabelText("Full name"), { target: { value: "Ali Abu" } });
+  fireEvent.change(within(dialog).getByLabelText("Phone"), { target: { value: "012-3456789" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+  // No link away from the half-filled tenancy form: the recorded renter can be picked instead.
+  expect(await within(dialog).findByText(/Use that renter instead, or save this one anyway/)).toBeTruthy();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Use this renter" }));
+  expect(within(dialog).queryByRole("link", { name: "Ali bin Abu" })).toBeNull();
+
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.getByRole("button", { name: "Change" })).toBeTruthy();
+  expect(screen.getByText("Ali bin Abu")).toBeTruthy();
+  expect(calls.filter((c) => c.route === "POST /renters")).toHaveLength(1);
+});
+
 test("a renter's page lists their tenancies by unit (FR-RNT-005)", async () => {
   fakeApi({
     "GET /me": me("admin"),

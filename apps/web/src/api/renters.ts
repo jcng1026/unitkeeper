@@ -2,12 +2,12 @@ import { useQuery } from "@tanstack/react-query";
 import type { IdType, RenterInput, RenterUpdate } from "@unitkeeper/shared";
 import { api } from "./client.ts";
 
-/** A renter in a list: the ID number only ever masked (FR-RNT-004). */
+/** A renter in a list: the ID number only ever masked (FR-RNT-004); null when none was recorded (CR-007). */
 export interface RenterSummary {
   id: string;
   fullName: string;
-  idType: IdType;
-  idMasked: string;
+  idType: IdType | null;
+  idMasked: string | null;
   phone: string;
 }
 
@@ -26,7 +26,9 @@ export interface Renter extends RenterSummary {
 export interface DuplicateMatch {
   id: string;
   fullName: string;
-  idMasked: string;
+  idType: IdType | null;
+  idMasked: string | null;
+  phone: string;
   matchedOn: ("phone" | "idNumber")[];
 }
 

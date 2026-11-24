@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { optionalText } from "./properties.ts";
 
-/** FR-RNT-001: a renter identifies with a Malaysian NRIC or a passport. */
+/** FR-RNT-001: a renter's ID, when recorded, is a Malaysian NRIC or a passport (optional since CR-007). */
 export const ID_TYPES = ["nric", "passport"] as const;
 export type IdType = (typeof ID_TYPES)[number];
 
@@ -63,8 +63,15 @@ const renterFields = {
   allowDuplicate: z.boolean().optional(),
 };
 
-/** Normalises a typed ID number for its type, or reports it at the idNumber field. */
-function withIdNumber<T extends { idType: IdType; idNumber: string }>(input: T, ctx: z.RefinementCtx) {
+/**
+ * Normalises a typed ID number for its type, or reports it at the idNumber field. No number (CR-007: the ID is
+ * optional) means no ID at all: type and number are both null, so a type is never stored without its number.
+ */
+function withIdNumber<T extends { idType: IdType; idNumber?: string }>(
+  input: T,
+  ctx: z.RefinementCtx,
+): Omit<T, "idType" | "idNumber"> & { idType: IdType | null; idNumber: string | null } {
+  if (!input.idNumber) return { ...input, idType: null, idNumber: null };
   const idNumber = normaliseIdNumber(input.idType, input.idNumber);
   if (idNumber === null) {
     ctx.addIssue({ code: "custom", path: ["idNumber"], message: `invalid ${input.idType}` });
@@ -73,16 +80,19 @@ function withIdNumber<T extends { idType: IdType; idNumber: string }>(input: T, 
   return { ...input, idNumber };
 }
 
-/** FR-RNT-001/002: a new renter. Strict: unknown fields are refused. */
+/**
+ * FR-RNT-001/002: a new renter. The ID number may be left empty (CR-007); when typed it must be valid for its type.
+ * Strict: unknown fields are refused.
+ */
 export const RenterInput = z
-  .strictObject({ ...renterFields, idNumber: z.string().trim().min(1).max(30) })
+  .strictObject({ ...renterFields, idNumber: z.string().trim().max(30).optional() })
   .transform(withIdNumber);
 export type RenterInput = z.input<typeof RenterInput>;
 export type RenterData = z.output<typeof RenterInput>;
 
 /**
  * Editing a renter. Nobody sees the full ID number while editing (it is only ever shown by "Show", which is
- * audited), so an empty ID number means "keep it"; type a new one to change it.
+ * audited), so an empty ID number means "keep it" (or "still none"); type a new one to change or add it.
  */
 export const RenterUpdate = z
   .strictObject({ ...renterFields, idNumber: z.string().trim().max(30).optional() })

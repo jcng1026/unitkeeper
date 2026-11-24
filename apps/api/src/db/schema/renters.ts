@@ -37,11 +37,13 @@ export const renters = pgTable(
     deletedAt: tsz("deleted_at"),
   },
   (t) => [
-    // Until a purge (Sprint 6) blanks them, name, ID and phone are required.
+    // Until a purge (Sprint 6) blanks them, name and phone are required. The ID is optional (CR-007).
     check(
       "renters_required_until_purged",
-      sql`${t.purgedAt} IS NOT NULL OR (${t.fullName} IS NOT NULL AND ${t.idNumber} IS NOT NULL AND ${t.phone} IS NOT NULL)`,
+      sql`${t.purgedAt} IS NOT NULL OR (${t.fullName} IS NOT NULL AND ${t.phone} IS NOT NULL)`,
     ),
+    // An ID number always says what kind it is (the format checks below depend on it).
+    check("renters_id_has_type", sql`${t.idNumber} IS NULL OR ${t.idType} IS NOT NULL`),
     check("renters_nric_12_digits", sql`${t.idType} <> 'nric' OR ${t.idNumber} ~ '^[0-9]{12}$'`),
     check("renters_passport_format", sql`${t.idType} <> 'passport' OR ${t.idNumber} ~ '^[A-Za-z0-9]{5,20}$'`),
     // FR-SRCH-002: "contains" search on names, Chinese included.

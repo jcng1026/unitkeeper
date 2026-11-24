@@ -99,6 +99,13 @@
       "when": 1795499773753,
       "tag": "0013_deposits",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1795500978112,
+      "tag": "0014_renter_id_optional",
+      "breakpoints": true
     }
   ]
 }

@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type IdType, RenterInput, RenterUpdate } from "@unitkeeper/shared";
 import { ChevronLeft, TriangleAlert } from "lucide-react";
-import { type FormEvent, useCallback, useState } from "react";
+import { type FormEvent, type ReactNode, useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams } from "react-router";
 import { ApiError } from "../api/client.ts";
@@ -9,7 +9,7 @@ import { type DuplicateMatch, type Renter, rentersApi, rentersKey, useRenter } f
 import { FormError } from "../components/AuthShell.tsx";
 import { errorMessage, fieldFailed } from "../lib/errors.ts";
 
-/** US-11: add a renter, or edit one (/renters/:id/edit). Admin only (CR-006). */
+/** US-11: add a renter, or edit one (/renters/:id/edit), as a page. Admin only (CR-006). */
 export function RenterForm() {
   const { t } = useTranslation();
   const id = useParams().id;
@@ -22,14 +22,56 @@ export function RenterForm() {
       </div>
     );
   }
-  return <RenterFormFields key={id ?? "new"} existing={id ? renter.data : undefined} />;
+  return <RenterFormPage key={id ?? "new"} existing={id ? renter.data : undefined} />;
 }
 
-function RenterFormFields({ existing }: { existing?: Renter }) {
+function RenterFormPage({ existing }: { existing?: Renter }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const back = existing ? `/renters/${existing.id}` : "/renters";
+  return (
+    <>
+      <Link to={back} className="text-link back-link">
+        <ChevronLeft size={16} strokeWidth={1.5} aria-hidden="true" />
+        {existing ? existing.fullName : t("renters")}
+      </Link>
+      <div className="pagehead">
+        <h2>{existing ? t("editRenter") : t("addRenter")}</h2>
+      </div>
+      <RenterFields
+        existing={existing}
+        onSaved={(renter) => navigate(`/renters/${renter.id}`, { replace: true })}
+        cancel={
+          <Link className="btn secondary" to={back}>
+            {t("cancel")}
+          </Link>
+        }
+      />
+    </>
+  );
+}
+
+/**
+ * The renter form itself (FR-RNT-001 to -003): on its page, or in the pop-up of the new-tenancy form (CR-007), where
+ * `initialName` is what was searched for, `onSaved` picks the new renter, and `onPickExisting` lets a duplicate
+ * warning pick the renter already recorded instead of leaving the page.
+ */
+export function RenterFields({
+  existing,
+  initialName = "",
+  onSaved,
+  onPickExisting,
+  cancel,
+}: {
+  existing?: Renter;
+  initialName?: string;
+  onSaved: (renter: Renter) => void;
+  onPickExisting?: (renter: DuplicateMatch) => void;
+  cancel: ReactNode;
+}) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const [fullName, setFullName] = useState(existing?.fullName ?? "");
+  const [fullName, setFullName] = useState(existing?.fullName ?? initialName);
   const [idType, setIdType] = useState<IdType>(existing?.idType ?? "nric");
   // The full ID number is never sent to the form (FR-RNT-004): when editing, empty means "keep it".
   const [idNumber, setIdNumber] = useState("");
@@ -64,7 +106,7 @@ function RenterFormFields({ existing }: { existing?: Renter }) {
     },
     onSuccess: async ({ renter }) => {
       await queryClient.invalidateQueries({ queryKey: rentersKey });
-      navigate(`/renters/${renter.id}`, { replace: true });
+      onSaved(renter);
     },
   });
 
@@ -73,8 +115,8 @@ function RenterFormFields({ existing }: { existing?: Renter }) {
     // The same rules the server applies (packages/shared), so mistakes show at once, next to their field.
     const check = (existing ? RenterUpdate : RenterInput).safeParse(body());
     const failed = new Set(check.success ? [] : check.error.issues.map((i) => String(i.path[0])));
-    // Switching NRIC ↔ passport needs the new number.
-    if (existing && idType !== existing.idType && !idNumber.trim()) failed.add("idNumber");
+    // Switching NRIC ↔ passport needs the new number (a renter with no ID yet may stay without one, CR-007).
+    if (existing?.idType && idType !== existing.idType && !idNumber.trim()) failed.add("idNumber");
     setLocal(failed);
     if (failed.size === 0) save.mutate(false);
   }
@@ -89,7 +131,8 @@ function RenterFormFields({ existing }: { existing?: Renter }) {
   }, []);
   const bad = (path: string) => local.has(path) || fieldFailed(save.error, path);
   const optional = <span className="t3"> · {t("optional")}</span>;
-  const back = existing ? `/renters/${existing.id}` : "/renters";
+  // Editing with the same ID type: an empty number keeps the stored one.
+  const keepsId = Boolean(existing?.idType && idType === existing.idType);
 
   const text = (
     key: string,
@@ -123,13 +166,6 @@ function RenterFormFields({ existing }: { existing?: Renter }) {
 
   return (
     <>
-      <Link to={back} className="text-link back-link">
-        <ChevronLeft size={16} strokeWidth={1.5} aria-hidden="true" />
-        {existing ? existing.fullName : t("renters")}
-      </Link>
-      <div className="pagehead">
-        <h2>{existing ? t("editRenter") : t("addRenter")}</h2>
-      </div>
       <form noValidate onSubmit={onSubmit} className="card stack form-card narrow">
         {/* Field mistakes show at their field; anything else here. */}
         {save.error &&
@@ -140,14 +176,23 @@ function RenterFormFields({ existing }: { existing?: Renter }) {
         {duplicates.length > 0 && (
           <div className="dup-warning" role="alert" ref={showWarning}>
             <p>
-              <TriangleAlert size={16} strokeWidth={1.5} aria-hidden="true" /> {t("dupIntro")}
+              <TriangleAlert size={16} strokeWidth={1.5} aria-hidden="true" />{" "}
+              {t(onPickExisting ? "dupIntroPick" : "dupIntro")}
             </p>
             <ul>
               {duplicates.map((d) => (
                 <li key={d.id}>
-                  <Link to={`/renters/${d.id}`}>{d.fullName}</Link>{" "}
-                  <span className="mono t3">{d.idMasked}</span> ·{" "}
+                  {onPickExisting ? d.fullName : <Link to={`/renters/${d.id}`}>{d.fullName}</Link>}{" "}
+                  {d.idMasked && <span className="mono t3">{d.idMasked}</span>} ·{" "}
                   {d.matchedOn.map((m) => t(m === "phone" ? "dupSamePhone" : "dupSameId")).join(", ")}
+                  {onPickExisting && (
+                    <>
+                      {" "}
+                      <button type="button" className="btn secondary small" onClick={() => onPickExisting(d)}>
+                        {t("useThisRenter")}
+                      </button>
+                    </>
+                  )}
                 </li>
               ))}
             </ul>
@@ -176,14 +221,15 @@ function RenterFormFields({ existing }: { existing?: Renter }) {
           <label className={`field ${bad("idNumber") ? "err" : ""}`}>
             <span>
               {t("idNumber")}
-              {existing && idType === existing.idType && optional}
+              {/* CR-007: the ID may be added later; once recorded, changing its type needs the new number. */}
+              {(!existing?.idType || keepsId) && optional}
             </span>
             <input
               className="mono"
               value={idNumber}
               onChange={(e) => setIdNumber(e.target.value)}
               placeholder={
-                existing && idType === existing.idType
+                keepsId && existing?.idMasked
                   ? existing.idMasked
                   : idType === "nric"
                     ? "900101-14-5678"
@@ -197,9 +243,7 @@ function RenterFormFields({ existing }: { existing?: Renter }) {
                 {t(idType === "nric" ? "idNumberErr_nric" : "idNumberErr_passport")}
               </span>
             )}
-            {existing && idType === existing.idType && !bad("idNumber") && (
-              <span className="help">{t("idNumberKeep")}</span>
-            )}
+            {keepsId && !bad("idNumber") && <span className="help">{t("idNumberKeep")}</span>}
           </label>
         </div>
         <div className="grid2">
@@ -240,9 +284,7 @@ function RenterFormFields({ existing }: { existing?: Renter }) {
             {save.isPending && <span className="spin" aria-hidden="true" />}
             {t("save")}
           </button>
-          <Link className="btn secondary" to={back}>
-            {t("cancel")}
-          </Link>
+          {cancel}
         </div>
       </form>
     </>

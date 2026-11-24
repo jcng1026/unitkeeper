@@ -115,10 +115,10 @@ Roles: **A** = Admin · **G** = Agent, limited to available units and their own 
 | Method | Path | Who | Purpose | Requirements |
 |---|---|---|---|---|
 | GET | `/renters?q=` | A | List by name, ID masked (`idMasked`, never the number); `q` matches part of the name, part of the phone (digits, `+60` = `0`) or the ID's last 4 | FR-RNT-004, FR-SRCH-001 |
-| POST | `/renters` | A | Create. The same phone or ID as an existing renter → 409 `POSSIBLE_DUPLICATE` with `{ matches: [{ id, fullName, idMasked, matchedOn }] }`; resend with `allowDuplicate: true` to save anyway (audited) | FR-RNT-001–003 |
+| POST | `/renters` | A | Create. `idNumber` may be empty or left out: no ID (`idType` and `idMasked` come back `null`, CR-007). The same phone or ID as an existing renter → 409 `POSSIBLE_DUPLICATE` with `{ matches: [{ id, fullName, idType, idMasked, phone, matchedOn }] }` (what a renter list shows, so a form can pick the match); resend with `allowDuplicate: true` to save anyway (audited) | FR-RNT-001–003 |
 | GET | `/renters/{id}` | A | Detail — ID still masked; tenancy history joins with US-12 | FR-RNT-005 |
 | POST | `/renters/{id}/reveal-id` | A | `{ idNumber }` formatted (`900101-14-5678`); every call writes `renter.id_revealed` | FR-RNT-004, FR-ACL-006 |
-| PATCH | `/renters/{id}` | A | Edit; an empty `idNumber` keeps the current one (changing `idType` needs it). Duplicate check as for create, but only for the phone or ID if that changed (a duplicate already saved anyway is not re-raised). The audit entry never holds a full ID number | FR-RNT-001 |
+| PATCH | `/renters/{id}` | A | Edit; an empty `idNumber` keeps the current one, or still none (changing `idType` of a recorded ID needs the new number). Duplicate check as for create, but only for the phone or ID if that changed (a duplicate already saved anyway is not re-raised). The audit entry never holds a full ID number | FR-RNT-001 |
 | POST | `/renters/{id}/archive` · `/unarchive` | A | Archive / restore | FR-RET-002 |
 | POST | `/renters/{id}/purge` | A | Body `{ "confirmName": "…" }` | FR-RET-003 |
 

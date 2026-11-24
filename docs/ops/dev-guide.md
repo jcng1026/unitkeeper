@@ -391,6 +391,20 @@ Needs `npm run db:migrate -w @unitkeeper/api` (new `deposits` table). On a tenan
 | 119 | A closed tenancy | *Add deposit* and *Edit* still work (refunds come after the move-out) |
 | 120 | Press 中文 | 押金, 添加押金, 保证金 / 水电押金, 已退还 … |
 
+### 6.18 Renters without an ID, and adding one from a new tenancy (CR-007)
+
+Needs `npm run db:migrate -w @unitkeeper/api` (migration 0014). Admin only.
+
+| # | Do | Expect |
+|---|---|---|
+| 121 | *Renters → Add renter* with a name and phone, ID number left empty | Saved; their page shows no ID block and no *Show*; in the list only the phone (no " · " or "—") |
+| 122 | *Edit* that renter: type an NRIC that another renter has | The duplicate warning names the other renter, "same ID" |
+| 123 | *New tenancy* on a unit: type a start date, then search a name nobody has | "No renter matches …" with *Add as new renter* |
+| 124 | Press it | A pop-up with the renter form, the name filled in; Escape or *Cancel* closes it and the form is as it was |
+| 125 | Fill in a phone and *Save* | The pop-up closes; the new renter is picked; the start date typed before is still there |
+| 126 | Press 中文 and repeat 123 | 添加为新租客; the pop-up title 添加租客 |
+| 127 | In the pop-up, type another name with the phone of a renter already recorded; *Save* | "…Use that renter instead…": *Use this renter* picks them and closes the pop-up (no link away from the form) |
+
 Not yet possible, by design: viewing requests and their approval, and what deactivating an Agent does to their
 viewings (viewings, Sprint 5, CR-006); archiving and purging renters (Sprint 6); on
 the unit page: the agreement and photo sets (Sprint 3), this month's rent *status* (payments, Sprint 4) and
