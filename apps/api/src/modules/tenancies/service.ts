@@ -1,5 +1,6 @@
 import type { FastifyRequest } from "fastify";
 import {
+  type DepositData,
   type RentAmendmentInput,
   type TenancyClose,
   type TenancyInput,
@@ -14,10 +15,11 @@ import {
   tenancyStatus,
 } from "@unitkeeper/shared";
 import { type SQL, and, asc, desc, eq, gt, gte, isNull } from "drizzle-orm";
-import { isUniqueViolation } from "../../audit/diff.ts";
+import { changedFields, isUniqueViolation } from "../../audit/diff.ts";
 import { audit } from "../../audit/write.ts";
 import type { Db } from "../../db/client.ts";
 import {
+  deposits,
   properties,
   rentAmendments,
   rentPeriods,
@@ -32,7 +34,7 @@ import { newId } from "../../lib/security.ts";
 import { occupyIfStarted, settleAfterMoveOut } from "./occupy.ts";
 
 // US-12 Create a tenancy (FR-TEN-001 to -005, FR-RENT-001/002, FR-PROP-004) and US-14 close, renew and amend
-// (FR-TEN-006, -008, -009). Admin-only (CR-006): the routes check the permission matrix before anything here runs.
+// (FR-TEN-006, -008, -009), US-15 deposits (FR-TEN-010). Admin-only (CR-006): the routes check the permission matrix before anything here runs.
 
 export interface TenancyDeps {
   db: Db;
@@ -162,7 +164,14 @@ export async function getTenancy(deps: TenancyDeps, id: string) {
     .from(rentPeriods)
     .where(eq(rentPeriods.tenancyId, id))
     .orderBy(asc(rentPeriods.periodNo));
-  return { ...summary, ...extra, renewedById: renewal?.id ?? null, amendments, periods };
+  return {
+    ...summary,
+    ...extra,
+    renewedById: renewal?.id ?? null,
+    amendments,
+    deposits: await depositsOf(deps.db, id),
+    periods,
+  };
 }
 
 /**
@@ -448,4 +457,123 @@ export async function amendRent(
     throw err;
   }
   return getTenancy(deps, id);
+}
+
+const depositColumns = {
+  id: deposits.id,
+  tenancyId: deposits.tenancyId,
+  type: deposits.type,
+  amountReceivedSen: deposits.amountReceivedSen,
+  receivedOn: deposits.receivedOn,
+  note: deposits.note,
+  refundedAmountSen: deposits.refundedAmountSen,
+  refundedOn: deposits.refundedOn,
+  refundNote: deposits.refundNote,
+  createdAt: deposits.createdAt,
+  updatedAt: deposits.updatedAt,
+};
+
+/** FR-TEN-010: a tenancy's deposit entries, in the order they were added. Never a total (BR-09). */
+const depositsOf = (db: Db, tenancyId: string) =>
+  db
+    .select(depositColumns)
+    .from(deposits)
+    .where(eq(deposits.tenancyId, tenancyId))
+    .orderBy(asc(deposits.createdAt), asc(deposits.id));
+
+/** The columns an entry's input sets; left-out optional fields are cleared. */
+const depositFields = (input: DepositData) => ({
+  type: input.type,
+  amountReceivedSen: input.amountReceivedSen,
+  receivedOn: input.receivedOn ?? null,
+  note: input.note ?? null,
+  refundedAmountSen: input.refundedAmountSen ?? null,
+  refundedOn: input.refundedOn ?? null,
+  refundNote: input.refundNote ?? null,
+});
+
+/**
+ * The audit log never holds the notes' text: an Admin may type renter details there, and the log outlives a
+ * renter's purge (audit/write.ts). It records only whether a note is set.
+ */
+const NOTE_FIELDS = new Set(["note", "refundNote"]);
+const noteless = <T extends Record<string, unknown>>(values: T) =>
+  Object.fromEntries(
+    Object.entries(values).map(([k, v]) => [k, NOTE_FIELDS.has(k) ? v !== null : v]),
+  ) as Record<string, unknown>;
+
+/**
+ * FR-TEN-010: adds a deposit entry. Any tenancy, closed ones included: deposits are often noted or settled after
+ * the move-out.
+ */
+export async function addDeposit(
+  deps: TenancyDeps,
+  actorId: string,
+  tenancyId: string,
+  input: DepositData,
+  request?: FastifyRequest,
+) {
+  const now = deps.clock.now();
+  const id = newId();
+  const fields = depositFields(input);
+  await deps.db.transaction(async (tx) => {
+    await lockedTenancy(tx, tenancyId);
+    await tx
+      .insert(deposits)
+      .values({ id, tenancyId, ...fields, createdBy: actorId, createdAt: now, updatedAt: now });
+    await audit(tx, {
+      action: "deposit.created",
+      userId: actorId,
+      entityType: "deposit",
+      entityId: id,
+      details: { tenancyId, ...noteless(fields) },
+      request,
+    });
+  });
+  return getDeposit(deps, id);
+}
+
+/** FR-TEN-010: edits an entry, e.g. to record the refund at move-out. The audit entry names what changed. */
+export async function updateDeposit(
+  deps: TenancyDeps,
+  actorId: string,
+  id: string,
+  input: DepositData,
+  request?: FastifyRequest,
+) {
+  const fields = depositFields(input);
+  await deps.db.transaction(async (tx) => {
+    const [before] = await tx
+      .select(depositColumns)
+      .from(deposits)
+      .innerJoin(tenancies, eq(tenancies.id, deposits.tenancyId))
+      .where(and(eq(deposits.id, id), isNull(tenancies.deletedAt)))
+      .for("update", { of: deposits });
+    if (!before) throw notFound();
+    const changes = changedFields(before, fields);
+    for (const k of NOTE_FIELDS) {
+      const c = changes[k];
+      if (c) changes[k] = { from: c.from !== null, to: c.to !== null };
+    }
+    if (Object.keys(changes).length === 0) return;
+    await tx
+      .update(deposits)
+      .set({ ...fields, updatedAt: deps.clock.now() })
+      .where(eq(deposits.id, id));
+    await audit(tx, {
+      action: "deposit.updated",
+      userId: actorId,
+      entityType: "deposit",
+      entityId: id,
+      details: { tenancyId: before.tenancyId, changes },
+      request,
+    });
+  });
+  return getDeposit(deps, id);
+}
+
+async function getDeposit(deps: TenancyDeps, id: string) {
+  const [row] = await deps.db.select(depositColumns).from(deposits).where(eq(deposits.id, id));
+  if (!row) throw notFound();
+  return row;
 }

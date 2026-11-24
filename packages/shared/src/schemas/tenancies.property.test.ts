@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { expect, test } from "vitest";
 import { daysInMonth, rentPeriods } from "../rules/dates.ts";
-import { isMigrated, paidUpToProblem, rentForPeriod } from "./tenancies.ts";
+import { DEPOSIT_TYPES, DepositInput, isMigrated, paidUpToProblem, rentForPeriod } from "./tenancies.ts";
 
 // Property tests (CLAUDE.md: date and money maths) for the rent rules of US-13 and US-14. Each property is a
 // promise from the functions' doc comments, checked over generated inputs instead of a few examples.
@@ -137,5 +137,48 @@ test("TC-TEN-005.6 property: paid up to month k marks exactly the first k months
         expect(periods.map((p) => isMigrated(p.dueDate, paidUpTo))).toEqual(periods.map((_, i) => i < k));
       },
     ),
+  );
+});
+
+/** A deposit entry's refund part: each field present, null, or left out, with the 0 and empty-note edges. */
+const maybe = <T>(arb: fc.Arbitrary<T>) => fc.oneof(arb, fc.constant(null), fc.constant(undefined));
+const refund = fc.record({
+  refundedAmountSen: maybe(fc.oneof(fc.integer({ min: 0, max: 100_000_000 }), fc.constant(0))),
+  refundedOn: maybe(isoDate),
+  refundNote: maybe(
+    fc.oneof(fc.string({ maxLength: 20 }), fc.constantFrom("", "  ", "RM 400 for wall repair")),
+  ),
+});
+
+test("TC-TEN-010.6 property: a refund date or note is accepted only with the refunded amount (0 counts)", () => {
+  fc.assert(
+    fc.property(fc.constantFrom(...DEPOSIT_TYPES), sen, refund, (type, amountReceivedSen, r) => {
+      const result = DepositInput.safeParse({ type, amountReceivedSen, ...r });
+      // A blank note is no note (optionalText turns it into null).
+      const hasNote = r.refundNote != null && r.refundNote.trim() !== "";
+      const expected = r.refundedAmountSen != null || (r.refundedOn == null && !hasNote);
+      expect(result.success).toBe(expected);
+      if (result.success) {
+        // Recorded as typed: the amounts come back unchanged, nothing worked out from them (BR-09).
+        expect(result.data.amountReceivedSen).toBe(amountReceivedSen);
+        expect(result.data.refundedAmountSen ?? null).toBe(r.refundedAmountSen ?? null);
+      }
+    }),
+  );
+});
+
+test("TC-TEN-010.7 property: negative or fractional sen are refused, for both amounts", () => {
+  const bad = fc.oneof(
+    fc.integer({ min: -100_000_000, max: -1 }),
+    fc.constant(-1),
+    fc.double({ min: 0.01, max: 1e6, noInteger: true, noNaN: true }),
+  );
+  fc.assert(
+    fc.property(bad, fc.boolean(), (amount, asRefund) => {
+      const input = asRefund
+        ? { type: "security", amountReceivedSen: 100, refundedAmountSen: amount }
+        : { type: "security", amountReceivedSen: amount };
+      expect(DepositInput.safeParse(input).success).toBe(false);
+    }),
   );
 });

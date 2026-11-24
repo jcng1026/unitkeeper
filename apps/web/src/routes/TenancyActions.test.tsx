@@ -48,6 +48,7 @@ const tenancy = (extra: object = {}) => ({
   renewedFromId: null,
   renewedById: null,
   amendments: [],
+  deposits: [],
   createdAt: "2027-01-01T00:00:00Z",
   periods: Array.from({ length: 11 }, (_, i) => period(i + 1, i < 2 ? { isMigrated: true } : {})),
   ...extra,

@@ -378,6 +378,19 @@ Needs `npm run db:migrate -w @unitkeeper/api` (new `rent_amendments` table). On 
 | 113 | *Change rent* from month 7 to 1,900 | Months 7 onwards show RM 1,900; *Rent changes* lists it. Then from month 3 to 1,850: months 3–6 RM 1,850, 7+ still RM 1,900 |
 | 114 | An existing tenant (§6.15): *Change rent* | Months paid before UnitKeeper aren't offered |
 
+### 6.17 Deposits (US-15, Admin only)
+
+Needs `npm run db:migrate -w @unitkeeper/api` (new `deposits` table). On a tenancy page, under *Deposits*:
+
+| # | Do | Expect |
+|---|---|---|
+| 115 | *Add deposit*: Security deposit, 3,600, a date, note "2 months"; then Utility deposit, 900, no date | Two separate entries: "Security deposit · RM 3,600.00", "Received … · “2 months”", and "Utility deposit · RM 900.00" |
+| 116 | Look over the whole tenancy page | No total, balance or deduction anywhere (BR-09) |
+| 117 | *Edit* the security deposit: refunded 3,200, a refund date, note "RM 400 for wall repair" | Under the entry: "Refunded RM 3,200.00 on … · “RM 400 for wall repair”"; audit log: `deposit.updated` with only those three fields |
+| 118 | *Edit* the utility deposit: only a refund date, no amount | "Enter the amount refunded (0 if none)…"; with 0 it saves as "Refunded RM 0.00" |
+| 119 | A closed tenancy | *Add deposit* and *Edit* still work (refunds come after the move-out) |
+| 120 | Press 中文 | 押金, 添加押金, 保证金 / 水电押金, 已退还 … |
+
 Not yet possible, by design: viewing requests and their approval, and what deactivating an Agent does to their
 viewings (viewings, Sprint 5, CR-006); archiving and purging renters (Sprint 6); on
 the unit page: the agreement and photo sets (Sprint 3), this month's rent *status* (payments, Sprint 4) and

@@ -1,5 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import type {
+  DepositInput,
+  DepositType,
   RentAmendmentInput,
   TenancyClose,
   TenancyInput,
@@ -45,6 +47,8 @@ export interface Tenancy extends TenancySummary {
   renewedById: string | null;
   /** FR-TEN-009: rent changes, by the month they start from. */
   amendments: RentAmendment[];
+  /** FR-TEN-010: deposit entries, in the order they were added. Never totalled. */
+  deposits: Deposit[];
   createdAt: string;
   periods: RentPeriod[];
 }
@@ -56,6 +60,20 @@ export interface RentAmendment {
   reason: string | null;
   createdAt: string;
   createdBy: string;
+}
+
+export interface Deposit {
+  id: string;
+  tenancyId: string;
+  type: DepositType;
+  amountReceivedSen: number;
+  receivedOn: string | null;
+  note: string | null;
+  refundedAmountSen: number | null;
+  refundedOn: string | null;
+  refundNote: string | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export const tenanciesKey = ["tenancies"] as const;
@@ -81,7 +99,7 @@ export function useTenancy(id: string) {
   });
 }
 
-/** US-12, US-14: Admin-only on the server (CR-006). */
+/** US-12, US-14, US-15: Admin-only on the server (CR-006). */
 export const tenanciesApi = {
   create: (input: TenancyInput) => api<{ tenancy: Tenancy }>("POST", "/tenancies", input),
   /** US-14 */
@@ -91,4 +109,9 @@ export const tenanciesApi = {
     api<{ tenancy: Tenancy }>("POST", `/tenancies/${id}/renew`, input),
   amend: (id: string, input: RentAmendmentInput) =>
     api<{ tenancy: Tenancy }>("POST", `/tenancies/${id}/amendments`, input),
+  /** US-15 */
+  addDeposit: (tenancyId: string, input: DepositInput) =>
+    api<{ deposit: Deposit }>("POST", `/tenancies/${tenancyId}/deposits`, input),
+  updateDeposit: (id: string, input: DepositInput) =>
+    api<{ deposit: Deposit }>("PATCH", `/deposits/${id}`, input),
 };

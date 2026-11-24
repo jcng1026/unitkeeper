@@ -5,6 +5,7 @@ import {
   date,
   index,
   integer,
+  pgEnum,
   pgTable,
   smallint,
   text,
@@ -16,8 +17,8 @@ import { units } from "./properties.ts";
 import { renters } from "./renters.ts";
 import { users } from "./users.ts";
 
-// Mirrors docs/03-design/schema.sql (tenancies, rent_periods). Rent amendments, payments and deposits arrive
-// with their stories (US-14, US-20, US-15). The overlap rule (FR-TEN-003) is an EXCLUDE constraint, which
+// Mirrors docs/03-design/schema.sql (tenancies, rent_periods, rent_amendments, deposits). Payments arrive with
+// their story (US-20). The overlap rule (FR-TEN-003) is an EXCLUDE constraint, which
 // Drizzle can't describe: it is written by hand in migration 0011.
 
 const tsz = (name: string) => timestamp(name, { withTimezone: true });
@@ -112,5 +113,43 @@ export const rentAmendments = pgTable(
     check("rent_amendments_period_positive", sql`${t.effectivePeriodNo} >= 1`),
     check("rent_amendments_rent_positive", sql`${t.monthlyRentSen} > 0`),
     unique("rent_amendments_tenancy_period").on(t.tenancyId, t.effectivePeriodNo),
+  ],
+);
+
+export const depositType = pgEnum("deposit_type", ["security", "utility", "booking", "other"]);
+
+/**
+ * FR-TEN-010: deposits received for a tenancy and, at move-out, what was refunded. Recorded, never calculated: no
+ * totals, balances or deductions anywhere (BR-09).
+ */
+export const deposits = pgTable(
+  "deposits",
+  {
+    id: uuid("id").primaryKey(),
+    tenancyId: uuid("tenancy_id")
+      .notNull()
+      .references(() => tenancies.id),
+    type: depositType("type").notNull(),
+    amountReceivedSen: integer("amount_received_sen").notNull(),
+    receivedOn: day("received_on"),
+    note: text("note"),
+    refundedAmountSen: integer("refunded_amount_sen"),
+    refundedOn: day("refunded_on"),
+    refundNote: text("refund_note"),
+    createdBy: uuid("created_by")
+      .notNull()
+      .references(() => users.id),
+    createdAt: tsz("created_at").notNull().defaultNow(),
+    updatedAt: tsz("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    check("deposits_received_not_negative", sql`${t.amountReceivedSen} >= 0`),
+    check("deposits_refunded_not_negative", sql`${t.refundedAmountSen} >= 0`),
+    // A refund date or note belongs to a refund: the amount comes first (0 if nothing was refunded).
+    check(
+      "deposits_refund_has_amount",
+      sql`${t.refundedAmountSen} IS NOT NULL OR (${t.refundedOn} IS NULL AND ${t.refundNote} IS NULL)`,
+    ),
+    index("deposits_tenancy").on(t.tenancyId),
   ],
 );
