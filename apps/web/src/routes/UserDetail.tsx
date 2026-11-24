@@ -1,12 +1,13 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { formatDateTime } from "@unitkeeper/shared";
 import { ChevronLeft, KeyRound, Monitor, UserX, UserCheck } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useOutletContext, useParams } from "react-router";
 import { type Me, meKey } from "../api/auth.ts";
 import { type Role, deviceLabel, usersApi, usersKey, useSessions, useUsers } from "../api/users.ts";
 import { FormError } from "../components/AuthShell.tsx";
+import { Confirmable } from "../components/Confirmable.tsx";
 import { errorMessage } from "../lib/errors.ts";
 import { RoleChoice } from "./Users.tsx";
 
@@ -186,56 +187,5 @@ export function UserDetail() {
         </div>
       </section>
     </>
-  );
-}
-
-/**
- * An action that needs a second, deliberate click: the first opens a short explanation and a confirm button
- * (no pop-up dialog, so it works the same on a phone and with a keyboard).
- */
-function Confirmable(props: {
-  icon: ReactNode;
-  label: string;
-  help: string;
-  warning?: string;
-  confirmLabel: string;
-  danger?: boolean;
-  busy?: boolean;
-  onConfirm: () => void;
-}) {
-  const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="confirmable">
-      <button type="button" className="row link" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-        {props.icon}
-        <span className="grow">
-          <span className="l1">{props.label}</span>
-          <span className="l2 wrap">{props.help}</span>
-        </span>
-      </button>
-      {open && (
-        <div className="confirm-box">
-          {props.warning && <p className="warn-text">{props.warning}</p>}
-          <div className="btns">
-            <button
-              type="button"
-              className={`btn ${props.danger ? "danger" : ""}`}
-              disabled={props.busy}
-              onClick={() => {
-                props.onConfirm();
-                setOpen(false);
-              }}
-            >
-              {props.busy && <span className="spin" aria-hidden="true" />}
-              {props.confirmLabel}
-            </button>
-            <button type="button" className="btn secondary" onClick={() => setOpen(false)}>
-              {t("cancel")}
-            </button>
-          </div>
-        </div>
-      )}
-    </div>
   );
 }

@@ -405,6 +405,21 @@ Needs `npm run db:migrate -w @unitkeeper/api` (migration 0014). Admin only.
 | 126 | Press 中文 and repeat 123 | 添加为新租客; the pop-up title 添加租客 |
 | 127 | In the pop-up, type another name with the phone of a renter already recorded; *Save* | "…Use that renter instead…": *Use this renter* picks them and closes the pop-up (no link away from the form) |
 
+### 6.19 Deleting a record entered by mistake (CR-008, Admin only)
+
+At the bottom of a property's or unit's or renter's *Edit* page, and of a tenancy's page.
+
+| # | Do | Expect |
+|---|---|---|
+| 128 | *Delete property* on one that has units, and confirm | "This property still has units. Delete them first."; nothing deleted |
+| 129 | *Delete unit* on a unit with a tenancy | "This unit still has tenancies…" |
+| 130 | On the tenancy page of the renter living there today: *Delete tenancy*, then the red *Delete this tenancy* | Back on the unit page: no tenancy, status *Vacant* (history: *Automatic*, "Tenancy deleted") |
+| 131 | Now *Delete unit*, then *Delete property* | Each disappears from the lists; the audit log has `unit.deleted`, `property.deleted` |
+| 132 | A renter with a tenancy: *Delete renter* | "This renter has tenancies, so their record is kept." |
+| 133 | A renter with none: *Delete renter* | Gone from *Renters* and Search; `renter.deleted` in the audit log, without their name |
+| 134 | A renewed tenancy: *Delete tenancy* | "This tenancy was renewed. Delete the renewal first." |
+| 135 | Press 中文 | 删除单位, 删除租约 …, and the messages translated |
+
 Not yet possible, by design: viewing requests and their approval, and what deactivating an Agent does to their
 viewings (viewings, Sprint 5, CR-006); archiving and purging renters (Sprint 6); on
 the unit page: the agreement and photo sets (Sprint 3), this month's rent *status* (payments, Sprint 4) and

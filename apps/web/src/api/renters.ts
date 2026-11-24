@@ -60,6 +60,8 @@ export function useRenter(id: string) {
 
 /** US-11: every call is Admin-only on the server (CR-006); an Agent gets 404. */
 export const rentersApi = {
+  /** CR-008: soft delete. */
+  remove: (id: string) => api<void>("DELETE", `/renters/${id}`),
   create: (input: RenterInput) => api<{ renter: Renter }>("POST", "/renters", input),
   update: (id: string, input: RenterUpdate) => api<{ renter: Renter }>("PATCH", `/renters/${id}`, input),
   /** FR-RNT-004: the full ID number; the server records every call. */

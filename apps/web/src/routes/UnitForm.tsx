@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { type Unit, portfolioApi, portfolioKey, useProperties, useUnit } from "../api/properties.ts";
 import { FormError } from "../components/AuthShell.tsx";
+import { DeleteRecord } from "../components/Confirmable.tsx";
 import { ApiError } from "../api/client.ts";
 import { errorMessage } from "../lib/errors.ts";
 
@@ -229,6 +230,18 @@ function UnitFormFields({ existing }: { existing?: Unit }) {
           </Link>
         </div>
       </form>
+      {existing && (
+        <DeleteRecord
+          label={t("deleteUnit")}
+          help={t("deleteUnitHelp")}
+          confirmLabel={t("deleteUnitConfirm", { name: existing.unitNumber })}
+          remove={() => portfolioApi.deleteUnit(existing.id)}
+          onDeleted={async () => {
+            navigate("/units", { replace: true });
+            await queryClient.invalidateQueries({ queryKey: portfolioKey });
+          }}
+        />
+      )}
     </>
   );
 }

@@ -4,6 +4,7 @@ import { z } from "zod";
 import {
   type RenterDeps,
   createRenter,
+  deleteRenter,
   getRenter,
   listRenters,
   revealIdNumber,
@@ -55,4 +56,15 @@ export function renterRoutes(app: FastifyInstance, deps: RouteDeps) {
     const { id } = IdParams.parse(request.params);
     return await revealIdNumber(deps, actorOf(request), id, request);
   });
+
+  // CR-008: soft delete. 409 RENTER_HAS_TENANCIES.
+  app.delete(
+    "/api/v1/renters/:id",
+    { preHandler: deps.requirePermission("record:delete") },
+    async (request, reply) => {
+      const { id } = IdParams.parse(request.params);
+      await deleteRenter(deps, actorOf(request), id, request);
+      reply.code(204);
+    },
+  );
 }

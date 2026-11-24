@@ -7,6 +7,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { ApiError } from "../api/client.ts";
 import { type DuplicateMatch, type Renter, rentersApi, rentersKey, useRenter } from "../api/renters.ts";
 import { FormError } from "../components/AuthShell.tsx";
+import { DeleteRecord } from "../components/Confirmable.tsx";
 import { errorMessage, fieldFailed } from "../lib/errors.ts";
 
 /** US-11: add a renter, or edit one (/renters/:id/edit), as a page. Admin only (CR-006). */
@@ -28,6 +29,7 @@ export function RenterForm() {
 function RenterFormPage({ existing }: { existing?: Renter }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const back = existing ? `/renters/${existing.id}` : "/renters";
   return (
     <>
@@ -47,6 +49,18 @@ function RenterFormPage({ existing }: { existing?: Renter }) {
           </Link>
         }
       />
+      {existing && (
+        <DeleteRecord
+          label={t("deleteRenter")}
+          help={t("deleteRenterHelp")}
+          confirmLabel={t("deleteRenterConfirm", { name: existing.fullName })}
+          remove={() => rentersApi.remove(existing.id)}
+          onDeleted={async () => {
+            navigate("/renters", { replace: true });
+            await queryClient.invalidateQueries({ queryKey: rentersKey });
+          }}
+        />
+      )}
     </>
   );
 }

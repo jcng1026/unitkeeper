@@ -109,6 +109,8 @@ export const tenanciesApi = {
     api<{ tenancy: Tenancy }>("POST", `/tenancies/${id}/renew`, input),
   amend: (id: string, input: RentAmendmentInput) =>
     api<{ tenancy: Tenancy }>("POST", `/tenancies/${id}/amendments`, input),
+  /** CR-008: soft delete. */
+  remove: (id: string) => api<void>("DELETE", `/tenancies/${id}`),
   /** US-15 */
   addDeposit: (tenancyId: string, input: DepositInput) =>
     api<{ deposit: Deposit }>("POST", `/tenancies/${tenancyId}/deposits`, input),

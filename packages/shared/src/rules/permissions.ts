@@ -16,6 +16,8 @@ const MATRIX = {
   "unit:status": ["admin"],
   "renter:manage": ["admin"],
   "tenancy:manage": ["admin"],
+  /** SRS §3.2 "Soft-delete any record" (CR-008): properties, units, renters, tenancies. */
+  "record:delete": ["admin"],
   search: ["admin", "agent"],
 } as const satisfies Record<string, readonly Role[]>;
 

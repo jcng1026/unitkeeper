@@ -139,6 +139,14 @@ Built in Sprint 2 and then removed: Agents now see every available unit (US-08),
 
 ## Epic E4 — Agreements and photos (Sprint 3)
 
+### US-39 Delete a record entered by mistake — S (CR-008)
+*As an* Admin *I want* to delete a property, unit, renter or tenancy I entered by mistake *so that* my lists only show what is real.
+**Delivers:** FR-ACL-007
+- **Given** a unit with no tenancies **when** I tap "Delete unit" and confirm **then** it disappears from every list, and the audit log records that I deleted it.
+- **Given** a property that still has units **when** I try to delete it **then** I'm told to delete the units first.
+- **Given** the tenancy of the renter living in B-12-3 today **when** I delete it **then** B-12-3 becomes Vacant.
+- **Given** I am an Agent **then** I can't delete anything ("not found", audited).
+
 ### US-16 Upload an agreement PDF — M
 *As an* Admin *I want* to attach the signed agreement to the tenancy *so that* I can open it in seconds, and agents never see it. *(CR-004)*
 **Delivers:** FR-DOC-001 to -003

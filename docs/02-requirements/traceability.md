@@ -42,6 +42,7 @@ O5 traceable viewings · O6 accountability · O7 on-time, reliable delivery.
 | FR-ACL-004 | M | US-08 | O4, O6 | T | TC-ACL-004 |
 | FR-ACL-005 | M | US-08 | O4 | T | TC-ACL-005 |
 | FR-ACL-006 | M | US-11, US-16, US-17 | O4 | T | TC-ACL-006 |
+| FR-ACL-007 | S | US-39 | O3 | T | TC-DEL-001 … TC-DEL-009, TC-ACL-006.6 |
 | FR-PROP-001 | M | US-06 | O2 | T | TC-PROP-001 |
 | FR-PROP-002 | M | US-06 | O2 | T | TC-PROP-002 |
 | FR-PROP-003 | M | US-06, US-09 | O2 | T | TC-PROP-003 |

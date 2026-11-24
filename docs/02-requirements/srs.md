@@ -133,6 +133,7 @@ Currency MYR only. Data stored only on the home server and its USB backup.
 | FR-ACL-004 | A request for data the user may not access shall return "not found / forbidden" without revealing whether the record exists, and shall be audit-logged as a denied access. | M |
 | FR-ACL-005 | A unit that stops being available shall disappear for Agents on their next request (no cached access), except as FR-VIEW-017 allows. *(Changed by CR-006.)* | M |
 | FR-ACL-006 | Tenancy agreements (upload, scan, version list, view, download) and renters' full ID numbers shall be available to **Admins only**. API responses to Agents shall contain neither agreement file IDs nor full ID numbers, and Agent requests for them shall be treated as FR-ACL-004 denials. *(Added by CR-004.)* | M |
+| FR-ACL-007 | An Admin shall be able to **soft-delete** a record entered by mistake, after confirming: a property with no units, a unit with no tenancies, a renter with no tenancies, a tenancy that has not been renewed (and, from US-20, has no payments). Anything else is refused with what to delete first. A deleted record disappears from every list, search and page but stays in the database, and the deletion is audited. Deleting the tenancy lived in today makes the unit Vacant unless another tenancy is lived in. *(CR-008)* | S |
 
 **Final permission matrix** (✅ allowed · 👁 read-only · ❌ denied)
 
@@ -152,7 +153,7 @@ Currency MYR only. Data stored only on the home server and its USB backup.
 | Hand over a viewing | ✅ | Own viewings, as a new request |
 | Record viewing outcome | ✅ | ✅ viewings they attend |
 | View prospect contact | ✅ | ✅ own viewings only (FR-ACL-003) |
-| Soft-delete any record | ✅ | ❌ |
+| Soft-delete any record (FR-ACL-007) | ✅ | ❌ |
 | Archive / purge renter data | ✅ | ❌ |
 | View audit log | 👁 | ❌ |
 | Calendar | ✅ all, filterable | ✅ own viewings; others' as time slots (FR-CAL-002) |
