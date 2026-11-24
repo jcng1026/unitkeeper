@@ -67,9 +67,9 @@ O5 traceable viewings · O6 accountability · O7 on-time, reliable delivery.
 | FR-TEN-008 | S | US-14 | O3 | T | TC-TEN-008 |
 | FR-TEN-009 | M | US-14 | O1 | T | TC-TEN-009 |
 | FR-TEN-010 | S | US-15 | O3 | T | TC-TEN-010 |
-| FR-DOC-001 | M | US-16 | O2 | T | TC-DOC-001 |
-| FR-DOC-002 | M | US-16 | O4 | T | TC-DOC-002 |
-| FR-DOC-003 | M | US-16 | O4, O6 | T | TC-DOC-003 |
+| FR-DOC-001 | M | US-16 | O2 | T | TC-DOC-001, TC-DOC-001.2, TC-DOC-001.3, TC-DOC-004, TC-DOC-005 |
+| FR-DOC-002 | M | US-16 | O4 | T | TC-DOC-002, TC-DOC-002.2 |
+| FR-DOC-003 | M | US-16 | O4, O6 | T | TC-DOC-003, TC-ACL-006.7 |
 | FR-DOC-004 | S | US-17 | O2 | T, D | TC-DOC-004 |
 | FR-DOC-005 | S | US-17 | O2 | T, D | TC-DOC-005 |
 | FR-DOC-006 | S | US-17 | O2 | T | TC-DOC-006 |

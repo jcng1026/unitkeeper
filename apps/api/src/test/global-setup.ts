@@ -2,6 +2,8 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
+import { rm } from "node:fs/promises";
+import { TEST_FILES_DIR } from "./files-dir.ts";
 
 /**
  * One test run at a time per database. Runs share `unitkeeper_test` (another terminal, another Claude session's
@@ -42,6 +44,8 @@ export default async function setup() {
   }
 
   return async () => {
+    // The files this run uploaded (TEST_OPTIONS.filesDir): removed, so they don't pile up run after run.
+    await rm(TEST_FILES_DIR, { recursive: true, force: true });
     // Closing the connection releases the lock.
     await lock.end();
   };

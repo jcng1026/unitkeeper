@@ -27,8 +27,10 @@ export async function api<T>(
   path: string,
   body?: unknown,
 ): Promise<T> {
+  // A file goes as it is, with its own type (US-16: `application/pdf`); anything else as JSON.
+  const raw = body instanceof Blob;
   const headers: Record<string, string> = {};
-  if (body !== undefined) headers["content-type"] = "application/json";
+  if (body !== undefined) headers["content-type"] = raw ? body.type : "application/json";
   if (method !== "GET" && csrfToken) headers["x-csrf-token"] = csrfToken;
 
   let res: Response;
@@ -36,7 +38,7 @@ export async function api<T>(
     res = await fetch(`/api/v1${path}`, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
       credentials: "same-origin",
     });
   } catch {

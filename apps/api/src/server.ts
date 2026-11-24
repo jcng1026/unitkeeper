@@ -19,6 +19,11 @@ const mailer = process.env.SMTP_HOST
     })
   : undefined;
 
+// Uploaded agreements and photos must go to the backed-up data volume, never into the app's own folder.
+if (process.env.NODE_ENV === "production" && !process.env.FILES_DIR) {
+  throw new Error("FILES_DIR must be set in production (see .env.example).");
+}
+
 const app = buildApp({
   logger: true,
   pool,
@@ -28,6 +33,7 @@ const app = buildApp({
   cookieSecret: process.env.SESSION_SECRET || undefined,
   // "true", or the proxy's address or range, e.g. "172.16.0.0/12" for Docker's network (see .env.example).
   trustProxy: process.env.TRUST_PROXY === "true" ? true : process.env.TRUST_PROXY || false,
+  filesDir: process.env.FILES_DIR || undefined,
 });
 app.addHook("onClose", async () => {
   await pool?.end();

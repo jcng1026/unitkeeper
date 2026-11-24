@@ -146,9 +146,9 @@ Roles: **A** = Admin · **G** = Agent, limited to available units and their own 
 
 | Method | Path | Who | Purpose | Requirements |
 |---|---|---|---|---|
-| POST | `/tenancies/{id}/agreements` | A | Upload PDF (`source=upload\|scan`) → next version | FR-DOC-001/002/009 |
-| GET | `/tenancies/{id}/agreements` | A | Version list | FR-DOC-001, FR-ACL-006 |
-| GET | `/files/{id}` | A (all); G (unit photos of units they may see) | Stream file after permission check; agreements audit-logged | FR-DOC-003, FR-ACL-006 |
+| POST | `/tenancies/{id}/agreements?source=upload\|scan&pageCount=` | A | The PDF itself is the request body (`Content-Type: application/pdf`, ≤ 20 MB) → 201 `{ agreement }`, the next version (1, 2, …). Checked by content (`%PDF-` in the first 1024 bytes): otherwise 400 `FILE_NOT_PDF`; another content type 415 `UNSUPPORTED_MEDIA_TYPE`; over 20 MB 413 `PAYLOAD_TOO_LARGE`. Audited `agreement.uploaded` | FR-DOC-001/002/009 |
+| GET | `/tenancies/{id}/agreements` | A | Version list, newest first: `{ id, version, fileId, source, pageCount, sizeBytes, uploadedBy, createdAt }` | FR-DOC-001, FR-ACL-006 |
+| GET | `/files/{id}` | A (all); G (unit photos of units they may see) | Stream file after permission check; agreements audit-logged (`agreement.viewed`), served as a download (`Content-Disposition: attachment`) with `X-Content-Type-Options: nosniff` and `Content-Security-Policy: sandbox`, never cached. Now: agreements (US-16); photos join with US-18/19 | FR-DOC-003, FR-ACL-006 |
 | GET | `/files/{id}/thumb` | same as above | Thumbnail | FR-DOC-012 |
 | POST | `/tenancies/{id}/photo-sets/{kind}/photos` | A | Upload condition photos (`kind` = `move-in`\|`move-out`) | FR-DOC-011/012 |
 | POST | `/units/{id}/photos` | A | Upload unit photos | FR-DOC-013 |

@@ -1,3 +1,4 @@
+import { TEST_FILES_DIR } from "./files-dir.ts";
 import type { Db } from "../db/client.ts";
 import type { LightMyRequestResponse } from "fastify";
 import { createSession } from "../auth/session.ts";
@@ -14,6 +15,8 @@ export const TEST_OPTIONS = {
   cookieSecret: "test-only-cookie-secret-0123456789",
   // Tests send many requests from one address; the rate limit gets its own test.
   authRateLimit: { max: 10_000, timeWindow: 60_000 },
+  // Uploaded files in tests go to the system's temp folder, never into the repo's data/files.
+  filesDir: TEST_FILES_DIR,
 };
 
 /** A clock tests can move: `clock.advance(73 * 3_600_000)` jumps past an invitation's expiry. */

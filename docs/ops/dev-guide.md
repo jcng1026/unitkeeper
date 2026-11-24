@@ -440,6 +440,21 @@ As an Admin, on a phone (375 px) and a desktop (1280 px):
 | 144 | Dark mode: a *Delete …* confirm button | Dark text on the red, easy to read |
 | 145 | Press 中文 on these screens | 筛选, 自 … 起, 期望租金 …, 显示全部 … 个月 |
 
+### 6.21 Agreements (US-16, Admin only)
+
+Needs `npm run db:migrate -w @unitkeeper/api` (new `files` and `agreement_versions` tables). Files are stored in
+`data/files` in the repo (git-ignored), or wherever `FILES_DIR` in `.env` points. On a tenancy page, under *Agreement*:
+
+| # | Do | Expect |
+|---|---|---|
+| 146 | *Upload PDF*, choose a signed agreement | "Version 1 · current", your name, today, its size; *Upload PDF* becomes *Upload new version* |
+| 147 | *Download* | The PDF downloads as `agreement-v1.pdf`; the audit log has `agreement.viewed` with the version |
+| 148 | *Upload new version* with another PDF | Version 2 on top; version 1 still listed and still downloads |
+| 149 | Rename a photo to `something.pdf` and upload it | "This file isn't a PDF…"; nothing is added |
+| 150 | Choose a PDF over 20 MB | "This file is over 20 MB." at once, nothing is sent |
+| 151 | As an Agent, paste a `/api/v1/files/…` address of an agreement | "Not found"; the audit log has `access.denied` |
+| 152 | Look in `data/files` | Files under `yyyy/mm/` with random names, not the names you uploaded |
+
 Not yet possible, by design: viewing requests and their approval, and what deactivating an Agent does to their
 viewings (viewings, Sprint 5, CR-006); archiving and purging renters (Sprint 6); on
 the unit page: the agreement and photo sets (Sprint 3), this month's rent *status* (payments, Sprint 4) and
