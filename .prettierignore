@@ -7,3 +7,5 @@ playwright-report/
 test-results/
 README.md
 apps/api/src/db/migrations/
+# Copied unchanged from the setup-verification skill; updates are recognised by its hash.
+.claude/hooks/

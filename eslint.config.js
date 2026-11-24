@@ -5,7 +5,15 @@ import tseslint from "typescript-eslint";
 
 export default defineConfig(
   {
-    ignores: ["**/dist/**", "**/node_modules/**", "docs/**", "**/playwright-report/**", "**/test-results/**"],
+    ignores: [
+      "**/dist/**",
+      "**/node_modules/**",
+      "docs/**",
+      "**/playwright-report/**",
+      "**/test-results/**",
+      // Copied unchanged from the setup-verification skill; updates are recognised by its hash.
+      ".claude/hooks/**",
+    ],
   },
   js.configs.recommended,
   tseslint.configs.recommended,
