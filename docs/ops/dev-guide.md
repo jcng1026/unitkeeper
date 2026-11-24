@@ -152,6 +152,9 @@ npx vitest run src/modules/auth/login.int.test.ts --root apps/api
 
 The tests never touch your development data: they use the separate `unitkeeper_test` database and move time
 with a fake clock instead of waiting (for example, 72 hours for an invitation to expire).
+Only one run of the API tests uses that database at a time: a second run started meanwhile (another terminal,
+Claude's end-of-turn checks) prints *Another test run is using this database; waiting for it to finish…* and starts
+when the first one ends.
 
 GitHub Actions runs `check`, the audit, the build and `e2e` on every pull request, with its own throwaway
 database.
