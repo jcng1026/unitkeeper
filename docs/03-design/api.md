@@ -104,7 +104,7 @@ Roles: **A** = Admin · **G** = Agent, limited to available units and their own 
 | GET | `/properties` | A, G (only properties with available units; `unitCount` counts those) | List | FR-PROP-001 |
 | POST / PATCH | `/properties`, `/properties/{id}` | A | Create / edit | FR-PROP-001 |
 | DELETE | `/properties/{id}` | A | Soft delete → 204. 409 `PROPERTY_HAS_UNITS` | FR-ACL-007 |
-| GET | `/units` | A, G (available units only) | List with filters `propertyId`, `status`, `minBedrooms`, `minBathrooms`, `minRentSen`, `maxRentSen` (a unit without that value doesn't match its filter) | FR-PROP-009 |
+| GET | `/units` | A, G (available units only) | List with filters `propertyId`, `status`, `minBedrooms`, `minBathrooms`, `minRentSen`, `maxRentSen` (a unit without that value doesn't match its filter). For Admins each unit also has `occupant` (`{ tenancyId, renterName, moveOutDate }` of the tenancy lived in today, or `null`) and `nextDue` (`{ dueDate, amountSen }` of the next month due today or later, not paid before UnitKeeper or cancelled, or `null`); Agents' rows have neither key (CR-006, CR-009) | FR-PROP-009 |
 | POST | `/units` | A | Create | FR-PROP-002 |
 | GET | `/units/{id}` | A, G (available units, or read-only for their upcoming viewing, FR-VIEW-017) | Unit page bundle: details, status, current tenancy summary, agreement link, photo sets, this month's rent, upcoming viewings (Agents: details, asking rent, status, unit photos only; `statusOptions` empty) | FR-PROP-008, FR-ACL-002 |
 | PATCH | `/units/{id}` | A | Edit details | FR-PROP-002 |

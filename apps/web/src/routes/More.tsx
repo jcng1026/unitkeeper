@@ -1,4 +1,4 @@
-import { ChevronRight, Contact, LogOut, ShieldCheck } from "lucide-react";
+import { ChevronRight, LogOut, ShieldCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link, useOutletContext } from "react-router";
 import type { Me } from "../api/auth.ts";
@@ -23,12 +23,7 @@ export function More() {
             <h3>{t("adminOnly")}</h3>
           </div>
           <div className="card list">
-            {/* US-11: on a phone, renters are reached through More. */}
-            <Link to="/renters" className="row link">
-              <Contact size={20} strokeWidth={1.5} aria-hidden="true" className="t3" />
-              <span className="grow">{t("renters")}</span>
-              <ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" className="chev" />
-            </Link>
+            {/* Renters have their own tab since CR-009. */}
             <Link to="/users" className="row link">
               <ShieldCheck size={20} strokeWidth={1.5} aria-hidden="true" className="t3" />
               <span className="grow">{t("usersTitle")}</span>

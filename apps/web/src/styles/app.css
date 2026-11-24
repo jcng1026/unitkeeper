@@ -654,6 +654,11 @@ a.btn {
   gap: 8px;
 }
 .sechead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 36px;
   padding: 0 4px;
 }
 .sechead h3 {
@@ -808,7 +813,7 @@ a.btn {
 }
 .btn.danger {
   background: var(--neg);
-  color: #fff;
+  color: var(--on-neg);
 }
 
 /* ---------- portfolio (US-06) ---------- */
@@ -890,7 +895,7 @@ a.btn {
 
 /* unit page "now" card (US-10) */
 .now-card {
-  border-left: 3px solid var(--accent);
+  gap: 10px;
 }
 .now-head {
   display: flex;
@@ -1206,4 +1211,238 @@ a.btn {
     min-height: 100%;
     border-radius: 0;
   }
+}
+
+/* ---------- CR-009 layout: Units list, filters, groups, table ---------- */
+.units-head .btns {
+  flex-wrap: nowrap;
+}
+.badge {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 12px;
+  line-height: 20px;
+  text-align: center;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 18px;
+  border: 1px solid var(--line-strong);
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.chip.on {
+  background: var(--accent-soft);
+  border-color: transparent;
+  color: var(--accent-ink);
+  font-weight: 500;
+}
+.sheet-head {
+  margin: 0;
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 600;
+}
+.sheet-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+.unit-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ghead {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 4px;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+.row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+/* Row details wrap as whole items: a line never ends with a separator. */
+.row .l2.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  white-space: normal;
+}
+.row .l2.meta span {
+  white-space: nowrap;
+}
+.table-card {
+  overflow-x: auto;
+}
+.units-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.units-table th,
+.units-table td {
+  padding: 0 16px;
+  text-align: left;
+  white-space: nowrap;
+}
+.units-table thead th {
+  height: 40px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-3);
+  border-bottom: 1px solid var(--line);
+}
+.units-table td {
+  height: 52px;
+  border-bottom: 1px solid var(--line);
+}
+.units-table tbody:last-child tr:last-child td {
+  border-bottom: 0;
+}
+.units-table .grouprow th {
+  height: 36px;
+  background: var(--raised);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.units-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.units-table .chev-cell {
+  width: 32px;
+  padding-left: 0;
+}
+.units-table .link-row {
+  cursor: pointer;
+}
+.units-table .link-row:hover td {
+  background: var(--raised);
+}
+.units-table .plain-link {
+  display: inline;
+  font-weight: 500;
+}
+.units-table .t3 {
+  color: var(--text-3);
+}
+
+/* Phones: the filters are a sheet, opened by the Filter button. */
+@media (max-width: 899px) {
+  .filters {
+    display: none;
+  }
+  .filters.open {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 11;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    max-height: 85vh;
+    overflow-y: auto;
+    padding: 20px 16px max(20px, env(safe-area-inset-bottom));
+    background: var(--card);
+    border-radius: 20px 20px 0 0;
+    box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.18);
+  }
+  .filters.open .rent-range {
+    grid-column: auto;
+  }
+  .sheet-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    background: rgba(0, 0, 0, 0.45);
+  }
+  .units-head .btns {
+    width: 100%;
+  }
+  .units-head .filter-btn {
+    margin-right: auto;
+  }
+}
+
+/* Desktop: filters in one row, no Filter button; the content may use the width. */
+@media (min-width: 900px) {
+  .content {
+    max-width: 1160px;
+  }
+  .filter-btn {
+    display: none;
+  }
+  .filters {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 2fr);
+  }
+  .filters .rent-range {
+    grid-column: auto;
+  }
+  .filters .sheet-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* CR-009: unit page columns, and actions on section headings */
+.unit-cols,
+.unit-main,
+.unit-side {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.sechead-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: center;
+  font-size: 14px;
+  min-height: 36px;
+}
+.now-card .facts {
+  margin: 0;
+}
+@media (min-width: 1180px) {
+  .unit-cols {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 360px;
+    align-items: start;
+    gap: 24px;
+  }
+}
+
+/* CR-009: a note inside a card uses the card's spacing, not its own margins. */
+.card.stack > .help {
+  margin: 0;
 }

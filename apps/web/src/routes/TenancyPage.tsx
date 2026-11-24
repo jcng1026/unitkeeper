@@ -1,10 +1,17 @@
-import { type TenancyStatus, formatDate, formatRM } from "@unitkeeper/shared";
+import { type TenancyStatus, businessDate, formatDate, formatRM } from "@unitkeeper/shared";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { portfolioKey } from "../api/properties.ts";
-import { type TenancySummary, tenanciesApi, tenanciesKey, useTenancy } from "../api/tenancies.ts";
+import {
+  type RentPeriod,
+  type TenancySummary,
+  tenanciesApi,
+  tenanciesKey,
+  useTenancy,
+} from "../api/tenancies.ts";
 import { DeleteRecord } from "../components/Confirmable.tsx";
 import { Deposits } from "./Deposits.tsx";
 import { TenancyActions } from "./TenancyActions.tsx";
@@ -32,8 +39,10 @@ export function TenancyList({ tenancies, show }: { tenancies: TenancySummary[]; 
             <span className={`l1 ${show === "unit" ? "mono" : ""}`}>
               {show === "renter" ? x.renterName : `${x.unitNumber} · ${x.propertyName}`}
             </span>
-            <span className="l2">
-              {`${formatDate(x.startDate)} – ${formatDate(x.endDate)} · ${formatRM(x.monthlyRentSen)}`}
+            {/* CR-009: dates and rent wrap as whole items instead of being cut off on a phone. */}
+            <span className="l2 meta">
+              <span>{`${formatDate(x.startDate)} – ${formatDate(x.endDate)}`}</span>
+              <span>{formatRM(x.monthlyRentSen)}</span>
             </span>
           </span>
           <span className="end">
@@ -81,8 +90,8 @@ export function TenancyPage() {
       </Link>
       <div className="pagehead">
         <div>
-          <h2>{t("tenancy")}</h2>
-          <p className="facts">{`${x.unitNumber} · ${x.propertyName}`}</p>
+          <h2>{x.renterName}</h2>
+          <p className="facts">{`${t("tenancy")} · ${x.unitNumber} · ${x.propertyName}`}</p>
         </div>
         <TenancyStatusLabel status={x.status} />
       </div>
@@ -152,26 +161,7 @@ export function TenancyPage() {
 
       <Deposits tenancy={x} />
 
-      <section className="section">
-        <div className="sechead">
-          <h3>{t("rentSchedule")}</h3>
-        </div>
-        <div className="card list">
-          {x.periods.map((p) => (
-            <div key={p.id} className={`row ${p.cancelledAt ? "cancelled" : ""}`}>
-              <span className="grow">
-                <span className="l1">{formatDate(p.dueDate)}</span>
-                <span className="l2">
-                  {t("periodN", { n: p.periodNo })}
-                  {p.isMigrated && ` · ${t("paidBefore")}`}
-                  {p.cancelledAt && ` · ${t("periodCancelled")}`}
-                </span>
-              </span>
-              <span className="end mono">{formatRM(p.amountSen)}</span>
-            </div>
-          ))}
-        </div>
-      </section>
+      <RentSchedule periods={x.periods} />
 
       <DeleteRecord
         label={t("deleteTenancy")}
@@ -186,5 +176,62 @@ export function TenancyPage() {
         }}
       />
     </>
+  );
+}
+
+/** How many months the schedule shows before "Show all". */
+const SHOWN_MONTHS = 3;
+
+/**
+ * The months that matter now, from the first one due today or later (or the last ones, once all are past),
+ * leaving out months cancelled by a move-out; the whole schedule, cancelled months included, one tap away
+ * (CR-009). A long tenancy's 24 or 60 months would
+ * otherwise push deposits and the rest of the page far down.
+ */
+export function windowOfMonths(periods: RentPeriod[], today: string, size = SHOWN_MONTHS) {
+  const due = periods.filter((p) => !p.cancelledAt);
+  // Months after a move-out are cancelled: the window shows real rent, and "Show all" has the rest.
+  const months = due.length > 0 ? due : periods;
+  const next = months.findIndex((p) => p.dueDate >= today);
+  const start = next === -1 ? Math.max(0, months.length - size) : next;
+  return months.slice(start, start + size);
+}
+
+function RentSchedule({ periods }: { periods: RentPeriod[] }) {
+  const { t } = useTranslation();
+  const [all, setAll] = useState(false);
+  const shown = all ? periods : windowOfMonths(periods, businessDate(new Date()));
+  const more = periods.length > SHOWN_MONTHS;
+  return (
+    <section className="section">
+      <div className="sechead">
+        <h3>{t("rentSchedule")}</h3>
+        {more && (
+          <button
+            type="button"
+            className="text-link sechead-action"
+            aria-expanded={all}
+            onClick={() => setAll((v) => !v)}
+          >
+            {all ? t("showFewerMonths") : t("showAllMonths", { count: periods.length })}
+          </button>
+        )}
+      </div>
+      <div className="card list">
+        {shown.map((p) => (
+          <div key={p.id} className={`row ${p.cancelledAt ? "cancelled" : ""}`}>
+            <span className="grow">
+              <span className="l1">{formatDate(p.dueDate)}</span>
+              <span className="l2">
+                {t("periodN", { n: p.periodNo })}
+                {p.isMigrated && ` · ${t("paidBefore")}`}
+                {p.cancelledAt && ` · ${t("periodCancelled")}`}
+              </span>
+            </span>
+            <span className="end mono">{formatRM(p.amountSen)}</span>
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }

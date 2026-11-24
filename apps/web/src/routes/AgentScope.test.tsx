@@ -55,7 +55,11 @@ test("TC-ACL-002.2 an Agent has Units and Search, sees available units with aski
     "GET /units": () => ({ status: 200, json: { units: [unit] } }),
   });
   renderAt("/units");
-  expect(await screen.findByText("Residensi Aman · 3 bed · RM 1,800.00")).toBeTruthy();
+  // CR-009: grouped by property; an Agent's row has the asking rent and rooms, never a renter or rent due.
+  const group = await screen.findByRole("region", { name: "Residensi Aman" });
+  for (const item of ["Since 01/03/2027", "Asking RM 1,800.00", "3 bed"]) {
+    expect(within(group).getByText(item)).toBeTruthy();
+  }
   const nav = screen.getAllByRole("navigation", { name: "Main" })[0] as HTMLElement;
   expect(within(nav).getByRole("link", { name: "Units" })).toBeTruthy();
   expect(within(nav).getByRole("link", { name: "Search" })).toBeTruthy();

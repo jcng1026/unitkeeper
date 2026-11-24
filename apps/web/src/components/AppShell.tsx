@@ -37,7 +37,9 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
   const { pathname } = useLocation();
   const signOut = useSignOut();
   const saveLanguage = useSaveLanguage();
-  const inPortfolio = pathname.startsWith("/units") || pathname.startsWith("/properties");
+  // CR-009: a tenancy is reached from its unit, so it belongs to the Units section (tab and title).
+  const inPortfolio =
+    pathname.startsWith("/units") || pathname.startsWith("/properties") || pathname.startsWith("/tenancies");
   const title =
     pathname === "/"
       ? null
@@ -54,6 +56,8 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
                 : null;
   // US-08: everyone has Units; an Agent's list holds only available units (the API decides, CR-006).
   const showUnits = can(me.role, "unit:view");
+  // CR-009: renters are daily work for an Admin, so on a phone they get their own tab (Agents never see them).
+  const showRenters = can(me.role, "renter:manage");
 
   return (
     <div className="app">
@@ -72,7 +76,7 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
             {t("units")}
           </NavLink>
         )}
-        {can(me.role, "renter:manage") && (
+        {showRenters && (
           <NavLink to="/renters" className={navClass}>
             <Contact size={18} strokeWidth={1.5} aria-hidden="true" />
             {t("renters")}
@@ -132,14 +136,16 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
               <span>{t("units")}</span>
             </NavLink>
           )}
+          {showRenters && (
+            <NavLink to="/renters" className={tabClass}>
+              <Contact size={22} strokeWidth={1.5} aria-hidden="true" />
+              <span>{t("renters")}</span>
+            </NavLink>
+          )}
           <NavLink
             to="/more"
-            // Admin pages are reached through More on a phone, so More stays highlighted there.
-            className={({ isActive }) =>
-              tabClass({
-                isActive: isActive || pathname.startsWith("/users") || pathname.startsWith("/renters"),
-              })
-            }
+            // Users and sessions is reached through More on a phone, so More stays highlighted there.
+            className={({ isActive }) => tabClass({ isActive: isActive || pathname.startsWith("/users") })}
           >
             <Menu size={22} strokeWidth={1.5} aria-hidden="true" />
             <span>{t("more")}</span>

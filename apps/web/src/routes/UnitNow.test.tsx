@@ -66,7 +66,11 @@ const routes = (
   ...extra,
 });
 const card = async () =>
-  (await screen.findByText(/^(Lives here now|Next tenancy|No tenancy:)/)).closest(".now-card") as HTMLElement;
+  (await screen.findByText(/^(Lives here now|Next tenancy|.+ since \d)/)).closest(".now-card") as HTMLElement;
+/** The unit with another status (the shared one is Occupied). */
+const withStatus = (status: string) => ({
+  [`GET /units/${UNIT}`]: () => ({ status: 200, json: { unit: { ...unit, status, statusOptions: [] } } }),
+});
 
 test("US-10 who lives here now, their dates and rent, and this month's due date — at the top", async () => {
   const current = tenancy("t1", "active", "2027-01-15", "2028-01-14");
@@ -124,14 +128,25 @@ test("only a future tenancy: shown as the next one, and no schedule is fetched",
   expect(calls.some((c) => c.route.startsWith("GET /tenancies/"))).toBe(false);
 });
 
-test("no tenancy at all: said plainly, with 'New tenancy'", async () => {
-  fakeApi(routes([]));
+test("no tenancy at all: empty since when, the asking rent, and 'New tenancy' as the main button", async () => {
+  fakeApi(routes([], withStatus("vacant")));
   renderAt(`/units/${UNIT}`);
   const now = await card();
-  expect(within(now).getByText("No tenancy: nobody lives here and nobody is due to move in.")).toBeTruthy();
+  // CR-009: since when the unit has been vacant, and what it asks.
+  expect(within(now).getByText("Empty since 01/03/2027")).toBeTruthy();
+  expect(within(now).getByText("Asking RM 1,500.00")).toBeTruthy();
   expect(within(now).getByRole("link", { name: "New tenancy" }).getAttribute("href")).toBe(
     `/units/${UNIT}/tenancies/new`,
   );
+});
+
+test('TC-LAY-010 no tenancy, but not Vacant: the card names the status and its date, not "empty since"', async () => {
+  // The date is the last status change: for a Reserved unit it says when it was reserved, not when it emptied.
+  fakeApi(routes([], withStatus("reserved")));
+  renderAt(`/units/${UNIT}`);
+  const now = await card();
+  expect(within(now).getByText("Reserved since 01/03/2027")).toBeTruthy();
+  expect(within(now).queryByText(/^Empty since/)).toBeNull();
 });
 
 test("a move-out recorded for a later date: the renter still lives here until then", async () => {

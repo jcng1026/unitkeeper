@@ -87,6 +87,8 @@ test("TC-TEN-006.2 move-out: says how many months it cancels, sends the date, th
   expect(calls.find((c) => c.route === `POST /tenancies/${TEN}/close`)?.body).toEqual({
     moveOutDate: "2099-09-30",
   });
+  // CR-009: the schedule shows the next months; the cancelled ones are in the full list.
+  fireEvent.click(screen.getByRole("button", { name: "Show all 11 months" }));
   expect(screen.getAllByText(/Cancelled \(moved out\)/)).toHaveLength(2);
   // Closed: no more actions.
   expect(screen.queryByRole("button", { name: "Record move-out" })).toBeNull();

@@ -13,11 +13,18 @@ import { and, asc, count, eq, gte, ilike, inArray, isNull, lte, or } from "drizz
 import { changedFields, isUniqueViolation } from "../../audit/diff.ts";
 import { audit } from "../../audit/write.ts";
 import type { Db } from "../../db/client.ts";
-import { properties, tenancies, unitStatusHistory, units } from "../../db/schema/index.ts";
+import {
+  properties,
+  rentPeriods,
+  renters,
+  tenancies,
+  unitStatusHistory,
+  units,
+} from "../../db/schema/index.ts";
 import type { Clock } from "../../lib/clock.ts";
 import { AppError, notFound } from "../../lib/errors.ts";
 import { newId } from "../../lib/security.ts";
-import { impliedStatus } from "./status.ts";
+import { impliedStatus, livedIn } from "./status.ts";
 
 export interface PropertyDeps {
   db: Db;
@@ -211,7 +218,67 @@ export async function listUnits(deps: PropertyDeps, viewer: Viewer, filters: Uni
     .from(units)
     .innerJoin(properties, eq(properties.id, units.propertyId))
     .where(and(...conditions));
-  return rows.sort(byPropertyThenNumber).map(shownTo(viewer));
+  const shown = rows.sort(byPropertyThenNumber).map(shownTo(viewer));
+  // Renters and rent are Admin-only (CR-006): an Agent's rows don't have these fields at all.
+  if (viewer.role !== "admin" || shown.length === 0) return shown;
+  const now = await livingNow(
+    deps,
+    rows.map((r) => r.id),
+  );
+  return shown.map((u) => ({ ...u, ...(now.get(u.id) ?? { occupant: null, nextDue: null }) }));
+}
+
+/**
+ * CR-009, the Units list for Admins: who lives in each unit today and the next rent month due (today or later,
+ * not paid before UnitKeeper, not cancelled). Paid / overdue join with payments (US-20).
+ */
+async function livingNow(deps: PropertyDeps, unitIds: string[]) {
+  const today = businessDate(deps.clock.now());
+  const living = await deps.db
+    .select({
+      unitId: tenancies.unitId,
+      tenancyId: tenancies.id,
+      renterName: renters.fullName,
+      moveOutDate: tenancies.moveOutDate,
+    })
+    .from(tenancies)
+    .innerJoin(renters, eq(renters.id, tenancies.renterId))
+    .where(and(inArray(tenancies.unitId, unitIds), livedIn(today)));
+  const due =
+    living.length === 0
+      ? []
+      : await deps.db
+          .select({
+            tenancyId: rentPeriods.tenancyId,
+            dueDate: rentPeriods.dueDate,
+            amountSen: rentPeriods.amountSen,
+          })
+          .from(rentPeriods)
+          .where(
+            and(
+              inArray(
+                rentPeriods.tenancyId,
+                living.map((l) => l.tenancyId),
+              ),
+              gte(rentPeriods.dueDate, today),
+              isNull(rentPeriods.cancelledAt),
+              eq(rentPeriods.isMigrated, false),
+            ),
+          )
+          .orderBy(asc(rentPeriods.dueDate));
+  const firstDue = new Map<string, { dueDate: string; amountSen: number }>();
+  for (const { tenancyId, dueDate, amountSen } of due) {
+    if (!firstDue.has(tenancyId)) firstDue.set(tenancyId, { dueDate, amountSen });
+  }
+  return new Map(
+    living.map((l) => [
+      l.unitId,
+      {
+        occupant: { tenancyId: l.tenancyId, renterName: l.renterName, moveOutDate: l.moveOutDate },
+        nextDue: firstDue.get(l.tenancyId) ?? null,
+      },
+    ]),
+  );
 }
 
 export async function getUnit(deps: PropertyDeps, viewer: Viewer, id: string) {
