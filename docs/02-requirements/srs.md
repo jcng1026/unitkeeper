@@ -176,7 +176,7 @@ Currency MYR only. Data stored only on the home server and its USB backup.
 
 | ID | Requirement | Pri |
 |---|---|---|
-| FR-RNT-001 | A renter record shall require: full name, ID type (NRIC / passport), ID number, phone. Optional: email, nationality, emergency contact name and phone, employer, notes. | M |
+| FR-RNT-001 | A renter record shall require: full name, phone. Optional: ID type (NRIC / passport) with its ID number (*CR-007*: may be added later; a renter without one shows no ID), email, nationality, emergency contact name and phone, employer, notes. | M |
 | FR-RNT-002 | NRIC numbers shall be validated as 12 digits (displayed `YYMMDD-PB-###G`); passport numbers as 5–20 alphanumeric characters. | M |
 | FR-RNT-003 | The system shall warn (not block) when a new renter's ID number or phone matches an existing renter, offering to open that record instead. | M |
 | FR-RNT-004 | ID numbers shall be masked everywhere except the renter detail page (e.g. `******-**-1234`); revealing the full number shall require a tap, be audit-logged, and be available to Admins only (FR-ACL-006). | M |
@@ -186,7 +186,7 @@ Currency MYR only. Data stored only on the home server and its USB backup.
 
 | ID | Requirement | Pri |
 |---|---|---|
-| FR-TEN-001 | A tenancy shall link one renter to one unit, with: start date (required), duration in whole months 1–120 (required), monthly rent (RM, required), notes. Additional occupants may be recorded as free text. | M |
+| FR-TEN-001 | A tenancy shall link one renter to one unit, with: start date (required), duration in whole months 1–120 (required), monthly rent (RM, required), notes. Additional occupants may be recorded as free text. A renter not yet recorded can be added from the tenancy form, in a pop-up, and is then picked (*CR-007*). | M |
 | FR-TEN-002 | End date shall be computed as **start date + duration months − 1 day** (e.g. start 15/01/2027, 12 months → end 14/01/2028) and displayed read-only. | M |
 | FR-TEN-003 | The system shall reject a tenancy whose dates overlap another non-closed tenancy on the same unit, and shall reject a tenancy on a unit with status `Unavailable`. | M |
 | FR-TEN-004 | Tenancy status shall be derived: `Upcoming` (start in the future), `Active` (start ≤ today ≤ end), `Expired` (end < today, move-out not recorded), `Closed` (move-out recorded). | M |

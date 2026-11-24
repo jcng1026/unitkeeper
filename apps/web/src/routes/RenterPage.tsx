@@ -66,28 +66,31 @@ export function RenterPage() {
 
       <section className="section">
         <div className="card pad stack">
-          <div className="id-row">
-            <div>
-              <span className="t3 small">{t(`idType_${r.idType}`)}</span>
-              <div className="mono id-value">{shown ?? r.idMasked}</div>
+          {/* CR-007: no ID recorded, nothing to show or reveal. */}
+          {r.idType && r.idMasked && (
+            <div className="id-row">
+              <div>
+                <span className="t3 small">{t(`idType_${r.idType}`)}</span>
+                <div className="mono id-value">{shown ?? r.idMasked}</div>
+              </div>
+              {shown ? (
+                <button type="button" className="btn secondary small" onClick={() => setShown(null)}>
+                  <EyeOff size={14} strokeWidth={1.5} aria-hidden="true" />
+                  {t("hideId")}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="btn secondary small"
+                  onClick={() => reveal.mutate()}
+                  disabled={reveal.isPending}
+                >
+                  <Eye size={14} strokeWidth={1.5} aria-hidden="true" />
+                  {t("showId")}
+                </button>
+              )}
             </div>
-            {shown ? (
-              <button type="button" className="btn secondary small" onClick={() => setShown(null)}>
-                <EyeOff size={14} strokeWidth={1.5} aria-hidden="true" />
-                {t("hideId")}
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="btn secondary small"
-                onClick={() => reveal.mutate()}
-                disabled={reveal.isPending}
-              >
-                <Eye size={14} strokeWidth={1.5} aria-hidden="true" />
-                {t("showId")}
-              </button>
-            )}
-          </div>
+          )}
           {reveal.isError && <FormError>{errorMessage(t, reveal.error)}</FormError>}
           {shown && <p className="help">{t("showIdNote")}</p>}
           <dl className="kv">

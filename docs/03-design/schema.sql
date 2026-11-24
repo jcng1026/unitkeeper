@@ -213,7 +213,8 @@ CREATE TABLE renters (
   created_at       timestamptz NOT NULL DEFAULT now(),
   updated_at       timestamptz NOT NULL DEFAULT now(),
   deleted_at       timestamptz,
-  CHECK (purged_at IS NOT NULL OR (full_name IS NOT NULL AND id_number IS NOT NULL AND phone IS NOT NULL)),
+  CHECK (purged_at IS NOT NULL OR (full_name IS NOT NULL AND phone IS NOT NULL)),  -- the ID is optional (CR-007)
+  CHECK (id_number IS NULL OR id_type IS NOT NULL),
   CHECK (id_type <> 'nric' OR id_number ~ '^[0-9]{12}$'),
   CHECK (id_type <> 'passport' OR id_number ~ '^[A-Za-z0-9]{5,20}$')
 );

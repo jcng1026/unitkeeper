@@ -100,6 +100,7 @@ Built in Sprint 2 and then removed: Agents now see every available unit (US-08),
 *As an* Admin *I want* to record a renter with only the necessary details *so that* their information is complete but minimal.
 **Delivers:** FR-RNT-001 to -004
 - **Given** I enter an NRIC with 11 digits **then** I get a validation error.
+- **Given** I leave the ID number empty **then** the renter is saved, and shows no ID anywhere. *(CR-007)*
 - **Given** a renter with phone `012-3456789` already exists **when** I add a new renter with the same phone **then** I am warned and offered to open the existing record.
 - **Given** a renter list **then** ID numbers show as `******-**-1234`; **given** I am an Admin **when** I tap "Show" on the detail page **then** the full number appears and an audit entry is written.
 - **Given** I am an Agent **then** renters are not in my menu, and any renter request returns "not found". *(CR-004, CR-006)*
@@ -112,6 +113,7 @@ Built in Sprint 2 and then removed: Agents now see every available unit (US-08),
 - **Given** start 31/01/2028 (leap year) **then** the February due date is 29/02/2028.
 - **Given** B-12-3 has a tenancy to 14/01/2028 **when** I create another starting 01/01/2028 **then** it is rejected as overlapping.
 - **Given** B-12-3 is `Unavailable` **when** I create a tenancy **then** it is rejected.
+- **Given** the renter isn't recorded yet **when** my search finds nobody **then** I can add them in a pop-up, with the name I searched for filled in, and they are picked for the tenancy. *(CR-007)*
 
 ### US-13 Enter an existing tenant (migration) — M
 *As an* Admin loading current tenants *I want* to say how far rent is already paid *so that* I am not reminded about months that were paid before UnitKeeper existed.

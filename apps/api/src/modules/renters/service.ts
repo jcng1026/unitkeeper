@@ -118,17 +118,24 @@ async function duplicatesOf(
         except ? ne(renters.id, except) : undefined,
         or(
           phone ? sql`${phoneDigitsSql(renters.phone)} = ${phoneDigits(input.phone)}` : undefined,
-          idNumber ? and(eq(renters.idType, input.idType), eq(renters.idNumber, input.idNumber)) : undefined,
+          // CR-007: a renter without an ID can only match on the phone.
+          idNumber && input.idType && input.idNumber
+            ? and(eq(renters.idType, input.idType), eq(renters.idNumber, input.idNumber))
+            : undefined,
         ),
       ),
     );
   return rows.map(({ idNumber: theirId, phone: theirPhone, ...row }) => ({
     ...masked(row),
+    // As in any renter list, so the new-tenancy pop-up can pick the match instead (CR-007).
+    phone: theirPhone,
     matchedOn: [
       ...(phone && theirPhone !== null && phoneDigits(theirPhone) === phoneDigits(input.phone)
         ? ["phone"]
         : []),
-      ...(idNumber && theirId === input.idNumber && row.idType === input.idType ? ["idNumber"] : []),
+      ...(idNumber && input.idNumber && theirId === input.idNumber && row.idType === input.idType
+        ? ["idNumber"]
+        : []),
     ],
   }));
 }
@@ -140,7 +147,10 @@ const possibleDuplicate = (matches: unknown[]) =>
 function columnsFrom(input: RenterData) {
   const columns: Partial<RenterData> = { ...input };
   delete columns.allowDuplicate;
-  return { ...(columns as Omit<RenterData, "allowDuplicate">), idLast4: input.idNumber.slice(-4) };
+  return {
+    ...(columns as Omit<RenterData, "allowDuplicate">),
+    idLast4: input.idNumber?.slice(-4) ?? null,
+  };
 }
 
 /** Before/after values for the audit log, but never a full ID number in it (security design §4.3). */
@@ -195,9 +205,14 @@ export async function updateRenter(
     .from(renters)
     .where(and(eq(renters.id, id), current));
   if (!before) throw notFound();
-  // No ID number typed: keep the current one (the form never has it, FR-RNT-004).
-  if (update.idNumber === undefined && update.idType !== before.idType) throw idNumberNeeded();
-  const input: RenterData = { ...update, idNumber: update.idNumber ?? before.idNumber ?? "" };
+  // No ID number typed: keep the current one (the form never has it, FR-RNT-004), or still none (CR-007).
+  if (update.idNumber === undefined && before.idNumber !== null && update.idType !== before.idType) {
+    throw idNumberNeeded();
+  }
+  const input: RenterData =
+    update.idNumber !== undefined
+      ? { ...update, idNumber: update.idNumber }
+      : { ...update, idType: before.idNumber === null ? null : update.idType, idNumber: before.idNumber };
   const after = columnsFrom(input);
   const changes = auditChanges(before, after);
   if (Object.keys(changes).length === 0) return getRenter(deps, id);

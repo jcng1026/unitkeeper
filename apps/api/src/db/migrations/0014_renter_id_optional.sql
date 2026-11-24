@@ -1,0 +1,3 @@
+ALTER TABLE "renters" DROP CONSTRAINT "renters_required_until_purged";--> statement-breakpoint
+ALTER TABLE "renters" ADD CONSTRAINT "renters_id_has_type" CHECK ("renters"."id_number" IS NULL OR "renters"."id_type" IS NOT NULL);--> statement-breakpoint
+ALTER TABLE "renters" ADD CONSTRAINT "renters_required_until_purged" CHECK ("renters"."purged_at" IS NOT NULL OR ("renters"."full_name" IS NOT NULL AND "renters"."phone" IS NOT NULL));

@@ -46,7 +46,7 @@ test("TC-RNT-001.3 an Admin adds a renter, then sees their page with the ID mask
   renderAt("/renters/new");
   await screen.findByLabelText("Full name");
   type("Full name", "Ali bin Abu");
-  type("ID number", "900101-14-5678");
+  type(/^ID number/, "900101-14-5678");
   type("Phone", "012-3456789");
   type(/Nationality/, "Malaysian");
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -62,12 +62,38 @@ test("TC-RNT-001.3 an Admin adds a renter, then sees their page with the ID mask
   });
 });
 
+test("TC-RNT-001.6 CR-007 a renter can be saved without an ID; their page shows no ID at all", async () => {
+  const siti = { ...ali, fullName: "Siti", idType: null, idMasked: null };
+  const calls = fakeApi({
+    "GET /me": meAs("admin"),
+    "POST /renters": () => ({ status: 201, json: { renter: siti } }),
+    [`GET /renters/${ALI}`]: () => ({ status: 200, json: { renter: siti } }),
+    [`GET /tenancies?renterId=${ALI}`]: () => ({ status: 200, json: { tenancies: [] } }),
+  });
+  renderAt("/renters/new");
+  expect(await screen.findByText("ID number")).toBeTruthy();
+  expect(screen.getByLabelText(/^ID number · optional/)).toBeTruthy();
+  type("Full name", "Siti");
+  type("Phone", "012-3456789");
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+  expect(await screen.findByRole("heading", { name: "Siti" })).toBeTruthy();
+  expect(calls.find((c) => c.route === "POST /renters")?.body).toMatchObject({
+    fullName: "Siti",
+    idNumber: "",
+  });
+  // No ID: no type, no masked number, no "Show", and no "—" in its place (other empty fields keep theirs).
+  expect(screen.queryByRole("button", { name: /Show/ })).toBeNull();
+  expect(screen.queryByText("NRIC")).toBeNull();
+  expect(document.querySelector(".id-row")).toBeNull();
+});
+
 test("TC-RNT-002.3 an 11-digit NRIC is marked at its field and nothing is sent", async () => {
   const calls = fakeApi({ "GET /me": meAs("admin") });
   renderAt("/renters/new");
   await screen.findByLabelText("Full name");
   type("Full name", "Ali bin Abu");
-  type("ID number", "90010114567");
+  type(/^ID number/, "90010114567");
   type("Phone", "012-3456789");
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   expect(await screen.findByText("Enter the 12 digits of the NRIC, e.g. 900101-14-5678")).toBeTruthy();
@@ -101,7 +127,7 @@ test("TC-RNT-003.2 the same phone: a warning naming the existing renter, a link 
   renderAt("/renters/new");
   await screen.findByLabelText("Full name");
   type("Full name", "Ali Abu");
-  type("ID number", "900202-14-1111");
+  type(/^ID number/, "900202-14-1111");
   type("Phone", "+60 12-345 6789");
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
 

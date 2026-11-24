@@ -70,3 +70,13 @@ test("editing: an empty ID number keeps the current one; a typed one is checked 
   expect(RenterUpdate.parse({ ...rest, idNumber: "900101-14-5678" }).idNumber).toBe("900101145678");
   expect(RenterUpdate.safeParse({ ...rest, idNumber: "123" }).success).toBe(false);
 });
+
+test("TC-RNT-001.4 CR-007 the ID is optional: no number means no ID at all; a typed one is still checked", () => {
+  for (const blank of [undefined, "", "   "]) {
+    const parsed = RenterInput.parse({ ...ali, idNumber: blank });
+    // No type without a number: nothing about an ID is stored.
+    expect([parsed.idType, parsed.idNumber], JSON.stringify(blank)).toEqual([null, null]);
+  }
+  expect(RenterInput.parse({ ...ali, idType: "passport", idNumber: "a1234567" }).idNumber).toBe("A1234567");
+  expect(RenterInput.safeParse({ ...ali, idNumber: "123" }).success).toBe(false);
+});

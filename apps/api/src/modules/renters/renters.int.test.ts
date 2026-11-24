@@ -231,6 +231,73 @@ describe.skipIf(!url)("US-11 record a renter", () => {
     expect(search.json().renters.map((r: { id: string }) => r.id)).toEqual([renter.id]);
   });
 
+  test("TC-RNT-001.5 CR-007 a renter without an ID: saved, nothing masked or to reveal; the ID can be added later", async () => {
+    const { nric, body } = fresh();
+    const noId = { ...body, idNumber: undefined }; // left out of the JSON body
+    const res = await call("POST", "/renters", admin, noId);
+    expect(res.statusCode).toBe(201);
+    const renter = res.json().renter;
+    expect(renter).toMatchObject({ idType: null, idMasked: null });
+    expect((await call("POST", `/renters/${renter.id}/reveal-id`, admin)).statusCode).toBe(404);
+    expect((await auditFor("renter.created", renter.id))[0]?.details).toMatchObject({ idType: null });
+
+    // Editing with the ID box empty keeps "no ID", whatever the type box says.
+    const edited = await call("PATCH", `/renters/${renter.id}`, admin, {
+      ...noId,
+      idType: "passport",
+      employer: "Acme",
+    });
+    expect(edited.json().renter).toMatchObject({ employer: "Acme", idType: null, idMasked: null });
+
+    const added = await call("PATCH", `/renters/${renter.id}`, admin, { ...noId, idNumber: nric });
+    expect(added.json().renter.idMasked).toBe(`******-**-${nric.slice(-4)}`);
+  });
+
+  test("TC-RNT-003.3 CR-007 a matching ID still warns when one is typed; a renter without an ID matches on phone only", async () => {
+    const first = fresh();
+    await call("POST", "/renters", admin, first.body);
+    // A new renter with nobody's phone and the first one's ID.
+    const sameId = await call("POST", "/renters", admin, { ...fresh().body, idNumber: first.nric });
+    expect(sameId.statusCode).toBe(409);
+    expect(sameId.json().error.details.matches[0].matchedOn).toEqual(["idNumber"]);
+
+    // Without an ID: a fresh phone saves without a warning, even with other renters lacking an ID.
+    const noIdA = { ...fresh().body, idNumber: undefined };
+    const noIdB = { ...fresh().body, idNumber: undefined };
+    expect((await call("POST", "/renters", admin, noIdA)).statusCode).toBe(201);
+    expect((await call("POST", "/renters", admin, noIdB)).statusCode).toBe(201);
+    // …and the same phone as an existing renter still warns.
+    const samePhone = await call("POST", "/renters", admin, { ...noIdB, fullName: "Someone Else" });
+    // With what a renter list shows, so the new-tenancy pop-up can pick this renter instead (no ID: none shown).
+    expect(samePhone.json().error.details.matches[0]).toMatchObject({
+      fullName: noIdB.fullName,
+      phone: noIdB.phone,
+      idType: null,
+      idMasked: null,
+      matchedOn: ["phone"],
+    });
+
+    // Adding an ID later that someone else has warns too.
+    const later = (await call("POST", "/renters", admin, { ...fresh().body, idNumber: undefined })).json()
+      .renter;
+    const clash = await call("PATCH", `/renters/${later.id}`, admin, {
+      fullName: later.fullName,
+      idType: "nric",
+      phone: later.phone,
+      idNumber: first.nric,
+    });
+    expect(clash.statusCode).toBe(409);
+    expect(clash.json().error.details.matches[0].matchedOn).toEqual(["idNumber"]);
+  });
+
+  test("TC-RNT-001.7 CR-007 the database refuses an ID number without its type", async () => {
+    const { body } = fresh();
+    const { id } = (await call("POST", "/renters", admin, body)).json().renter;
+    await expect(pool.query("update renters set id_type = null where id = $1", [id])).rejects.toThrow(
+      /renters_id_has_type/,
+    );
+  });
+
   test("TC-ACL-006 / CR-006 an Agent can't list, add, open, edit or reveal renters, and search has none", async () => {
     const { body } = fresh();
     const renter = (await call("POST", "/renters", admin, body)).json().renter;

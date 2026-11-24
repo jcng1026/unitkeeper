@@ -82,7 +82,13 @@ export function SearchPage() {
                 <span className="grow">
                   <span className="l1">{r.fullName}</span>
                   <span className="l2">
-                    {r.phone} · <span className="mono">{r.idMasked}</span>
+                    {r.phone}
+                    {r.idMasked && (
+                      <>
+                        {" · "}
+                        <span className="mono">{r.idMasked}</span>
+                      </>
+                    )}
                   </span>
                 </span>
                 <ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" className="chev" />

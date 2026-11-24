@@ -11,7 +11,7 @@ import {
   rentPeriods,
 } from "@unitkeeper/shared";
 import { ChevronLeft, Search as SearchIcon, UserPlus } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams } from "react-router";
 import { ApiError } from "../api/client.ts";
@@ -22,11 +22,13 @@ import { FormError } from "../components/AuthShell.tsx";
 import { errorMessage, fieldFailed } from "../lib/errors.ts";
 import { monthName } from "../lib/months.ts";
 import { useDebounced } from "../lib/useDebounced.ts";
+import { RenterFields } from "./RenterForm.tsx";
 
 /**
  * US-12 (FR-TEN-001 to -003): a new tenancy on this unit. US-13 (FR-TEN-005): one that started before today
  * belongs to an existing tenant, so the form asks how far rent was already paid. The end date and the first due dates are worked out
  * as you type, with the same rules the server uses (packages/shared), so what you confirm is what gets saved.
+ * CR-007: a renter who isn't saved yet is added in a pop-up, without leaving the form, and picked at once.
  * Admin only (CR-006).
  */
 export function TenancyForm() {
@@ -40,6 +42,8 @@ export function TenancyForm() {
   const [renter, setRenter] = useState<RenterSummary | null>(null);
   const [find, setFind] = useState("");
   const found = useRenters(useDebounced(find));
+  // CR-007: the "Add renter" pop-up is open.
+  const [adding, setAdding] = useState(false);
   const [startDate, setStartDate] = useState(today);
   // "" = not answered yet, "none" = nothing paid yet, else a month ("2026-11").
   const [paidUpTo, setPaidUpTo] = useState("");
@@ -129,7 +133,8 @@ export function TenancyForm() {
           <p className="facts">{`${unit.data.unitNumber} · ${unit.data.propertyName}`}</p>
         </div>
       </div>
-      <form noValidate onSubmit={onSubmit} className="card stack form-card narrow">
+      {/* While the pop-up is open the form behind it can't be reached (keyboard, screen readers). */}
+      <form noValidate onSubmit={onSubmit} className="card stack form-card narrow" inert={adding}>
         {save.error && !refusedField && <FormError>{errorMessage(t, save.error)}</FormError>}
 
         <fieldset className={`field renter-pick ${bad("renterId") ? "err" : ""}`}>
@@ -139,7 +144,13 @@ export function TenancyForm() {
               <span className="grow">
                 <span className="l1">{renter.fullName}</span>
                 <span className="l2">
-                  {renter.phone} · <span className="mono">{renter.idMasked}</span>
+                  {renter.phone}
+                  {renter.idMasked && (
+                    <>
+                      {" · "}
+                      <span className="mono">{renter.idMasked}</span>
+                    </>
+                  )}
                 </span>
               </span>
               <button type="button" className="btn secondary small" onClick={() => setRenter(null)}>
@@ -161,23 +172,35 @@ export function TenancyForm() {
               {find.trim() && found.data && (
                 <div className="card list pick-list">
                   {found.data.length === 0 && (
-                    <p className="row help">{t("searchNone", { q: find.trim() })}</p>
+                    <div className="row">
+                      <span className="grow help">{t("renterNotFound", { q: find.trim() })}</span>
+                      <button type="button" className="btn small" onClick={() => setAdding(true)}>
+                        <UserPlus size={14} strokeWidth={1.5} aria-hidden="true" />
+                        {t("addThemNow")}
+                      </button>
+                    </div>
                   )}
                   {found.data.slice(0, 8).map((r) => (
                     <button key={r.id} type="button" className="row link" onClick={() => pickRenter(r)}>
                       <span className="grow">
                         <span className="l1">{r.fullName}</span>
                         <span className="l2">
-                          {r.phone} · <span className="mono">{r.idMasked}</span>
+                          {r.phone}
+                          {r.idMasked && (
+                            <>
+                              {" · "}
+                              <span className="mono">{r.idMasked}</span>
+                            </>
+                          )}
                         </span>
                       </span>
                     </button>
                   ))}
                 </div>
               )}
-              <Link to="/renters/new" className="text-link">
+              <button type="button" className="text-link" onClick={() => setAdding(true)}>
                 <UserPlus size={14} strokeWidth={1.5} aria-hidden="true" /> {t("renterNotListed")}
-              </Link>
+              </button>
             </>
           )}
           {bad("renterId") && <span className="errmsg">{t("renterErr")}</span>}
@@ -258,6 +281,79 @@ export function TenancyForm() {
           </Link>
         </div>
       </form>
+      {/* Outside the tenancy form: a form inside a form isn't allowed, and Save there mustn't save the tenancy. */}
+      {adding && (
+        <AddRenterDialog
+          // A searched name starts the form; a searched phone or ID number doesn't belong in the name.
+          initialName={/\d/.test(find) ? "" : find.trim()}
+          onPick={(r) => {
+            pickRenter(r);
+            setAdding(false);
+          }}
+          onClose={() => setAdding(false)}
+        />
+      )}
     </>
+  );
+}
+
+/**
+ * CR-007: the renter form in a pop-up over the new-tenancy form, so what was typed there isn't lost. Saving picks
+ * the new renter for the tenancy; if the duplicate check finds them already recorded, "Use this renter" picks that
+ * one. Cancel closes it; so does Escape, but only before anything beyond the searched name was typed.
+ */
+function AddRenterDialog({
+  initialName,
+  onPick,
+  onClose,
+}: {
+  initialName: string;
+  onPick: (renter: RenterSummary) => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const ref = useRef<HTMLDivElement>(null);
+  // Read when a key is pressed, so a new onClose from the parent's next render doesn't rerun the effect (and steal
+  // focus back to the first field).
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const dialog = ref.current;
+    dialog?.querySelector<HTMLInputElement>("input")?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || !dialog) return;
+      const typed = [
+        ...dialog.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea"),
+      ].some((el, i) => el.value.trim() !== "" && !(i === 0 && el.value === initialName));
+      if (!typed) close.current();
+    };
+    document.addEventListener("keydown", onKey);
+    // The page behind doesn't scroll along with the pop-up.
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = overflow;
+    };
+  }, [initialName]);
+  return (
+    <div className="modal-backdrop">
+      <div ref={ref} className="modal" role="dialog" aria-modal="true" aria-labelledby="add-renter-title">
+        <div className="modal-head">
+          <h3 id="add-renter-title">{t("addRenter")}</h3>
+          <p className="help">{t("addRenterPicks")}</p>
+        </div>
+        <RenterFields
+          initialName={initialName}
+          onSaved={onPick}
+          onPickExisting={onPick}
+          cancel={
+            <button type="button" className="btn secondary" onClick={onClose}>
+              {t("cancel")}
+            </button>
+          }
+        />
+      </div>
+    </div>
   );
 }
