@@ -1,0 +1,41 @@
+{
+  "maxRounds": 3,
+  "ignore": ["docs/", "*.md", ".claude/"],
+  "checks": [
+    {
+      "name": "shared tests",
+      "paths": ["packages/shared/"],
+      "run": "npm test -w @unitkeeper/shared -- --changed --passWithNoTests --reporter=dot",
+      "timeoutSeconds": 60
+    },
+    {
+      "name": "format",
+      "run": "npm run format:check",
+      "timeoutSeconds": 60
+    },
+    {
+      "name": "lint",
+      "run": "npm run lint",
+      "timeoutSeconds": 60
+    },
+    {
+      "name": "web tests",
+      "paths": ["apps/web/", "packages/shared/"],
+      "run": "npm test -w @unitkeeper/web -- --changed --passWithNoTests --reporter=dot",
+      "timeoutSeconds": 60
+    },
+    {
+      "name": "types",
+      "run": "npm run typecheck",
+      "timeoutSeconds": 60
+    },
+    {
+      "name": "API and database tests",
+      "paths": ["apps/api/", "packages/shared/"],
+      "requires": "node -e \"require('net').connect(5433,'127.0.0.1').on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))\"",
+      "requiresMessage": "PostgreSQL is not running on 127.0.0.1:5433. Start Docker Desktop, then: docker compose -f compose.dev.yaml up -d",
+      "run": "npm test -w @unitkeeper/api -- --changed --passWithNoTests --reporter=dot",
+      "timeoutSeconds": 90
+    }
+  ]
+}

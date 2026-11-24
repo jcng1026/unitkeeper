@@ -6,17 +6,33 @@ Private, bilingual property management app (npm workspaces: `apps/api`, `apps/we
 
 ## Verification
 
-### Before saying a change is done
+Checks are tiered by cost (agreed 2026-11-24): cheap ones on every change, the full suite on every PR (in
+CI), the expensive ones once per sprint.
 
-1. The checks: `npm run format:check`, `npm run lint`, `npm run typecheck`, and the tests of the workspaces
-   you touched (`npm test -w @unitkeeper/shared`, `… /web`, `… /api`; the API tests need the database).
-   The Stop hook runs the relevant ones when you finish.
-2. Run the `verify` skill: use the changed feature in the running app, as an Admin and, where it matters,
-   as an Agent, at phone and desktop sizes. Report what you did and what you saw.
-3. Before committing: `npm run e2e` and `npm run build`, then `/code-review` on the diff; fix or answer each
-   finding.
+### Every change (before saying it is done)
 
-Never say something works unless you ran it. Say what you could not check.
+1. `npm run format:check`, `npm run lint`, `npm run typecheck`, and the tests related to what changed:
+   `npm test -w @unitkeeper/<shared|web|api> -- --changed` (the API tests need the database). The Stop hook
+   runs these when you finish.
+2. Tests for the new behaviour, named with their test-plan ID. Show each new test can fail (break the code
+   once, see it fail) only for risky logic: money, dates, permissions, what Agents must never see.
+
+### Every PR
+
+3. Before committing: `npm run build`, then `/code-review` at **medium** effort on the diff; fix or answer
+   each finding.
+4. The full test suite and e2e run in GitHub Actions on the PR; read the result with `gh pr checks` instead
+   of running them locally. Merge only when they pass.
+5. A short look in the running app only when the change is something you can see (one screen, one size).
+
+### End of each sprint
+
+6. Run the `verify` skill across the sprint's features: as an Admin and as an Agent, at phone and desktop
+   sizes, in English and 中文. Report what you did and what you saw.
+7. `/code-review` at **high** effort over the sprint's changes, and a UI audit if screens changed.
+8. Run everything locally once: all workspaces' tests, `npm run e2e`, `npm run build`.
+
+Never say something works unless you ran it. Say what you could not check, and which tier it waits for.
 
 ### When something fails
 
@@ -44,4 +60,6 @@ Every few weeks, remove rules that no longer earn their place.
 
 ### Rules learned in this project
 
+Merge only after gh pr checks is all green. (Mistake: merged PR #9 before CI finished. That became a rule to run gh pr checks)
+Don't reformat merged migration snapshots. (Mistake: The AI rewrote 10 old migration files.)
 <!-- One line each, newest last. -->
