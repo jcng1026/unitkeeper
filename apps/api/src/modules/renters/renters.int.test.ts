@@ -214,20 +214,24 @@ describe.skipIf(!url)("US-11 record a renter", () => {
 
   test("the list searches by part of the name (any case, Chinese), phone digits, or the ID's last 4", async () => {
     const { nric, mobile, body } = fresh();
-    const name = `陈美玲 Tan Mei Ling ${digits(5)}`;
+    // A letters-only tag: digits could also match another renter's phone or ID in the shared test database.
+    const tag = Array.from({ length: 8 }, () =>
+      String.fromCharCode(97 + Math.floor(Math.random() * 26)),
+    ).join("");
+    const name = `陈美玲 Tan Mei Ling ${tag}`;
     const renter = (await call("POST", "/renters", admin, { ...body, fullName: name })).json().renter;
     const ids = async (q: string) =>
       (await call("GET", `/renters?q=${encodeURIComponent(q)}`, admin))
         .json()
         .renters.map((r: { id: string }) => r.id);
 
-    expect(await ids(name.slice(-5))).toEqual([renter.id]);
-    expect(await ids(`MEI LING ${name.slice(-5)}`)).toEqual([renter.id]);
-    expect(await ids(`陈美玲 Tan Mei Ling ${name.slice(-5)}`)).toEqual([renter.id]);
+    expect(await ids(tag)).toEqual([renter.id]);
+    expect(await ids(`MEI LING ${tag}`)).toEqual([renter.id]);
+    expect(await ids(`陈美玲 Tan Mei Ling ${tag}`)).toEqual([renter.id]);
     expect(await ids(mobile.slice(1))).toContain(renter.id); // part of the number, no dashes
     expect(await ids(nric.slice(-4))).toContain(renter.id);
     // A search for renters by an Admin is also part of the one search box.
-    const search = await call("GET", `/search?q=${encodeURIComponent(name.slice(-5))}`, admin);
+    const search = await call("GET", `/search?q=${encodeURIComponent(tag)}`, admin);
     expect(search.json().renters.map((r: { id: string }) => r.id)).toEqual([renter.id]);
   });
 
