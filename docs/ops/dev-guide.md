@@ -472,6 +472,25 @@ Needs `npm run db:migrate -w @unitkeeper/api` (new `photo_sets` and `photos` tab
 | 160 | Rename a PDF to `.jpg` and add it | "This file isn't a photo…"; nothing is added |
 | 161 | As an Agent, paste a `/api/v1/files/…` address of a photo | "Not found"; the audit log has `access.denied` |
 
+### 6.23 Agreement scanner (US-17, Admin only)
+
+The camera needs HTTPS on a phone: use the Tailscale address (§9). On a computer without a camera, use *Choose
+photos* instead. On a tenancy page, under *Agreement*, *Scan agreement*:
+
+| # | Do | Expect |
+|---|---|---|
+| 162 | On the phone: allow the camera, photograph page 1 at an angle | "Straightening…", then within about 3 s the page, flat and black-and-white |
+| 163 | Photograph white paper on a white table | "The page's edges weren't found…"; *Adjust corners*, drag the four handles, *Apply*: re-straightened |
+| 164 | On page 2, *Retake* | The camera opens; the new photo replaces page 2 in place |
+| 165 | Add pages until there are 4; in *All pages*, drag page 4 by its grip to the front, open page 3, *Delete page* | 3 pages in the new order |
+| 166 | Open page 2, choose *Original colour* | Only page 2 changes |
+| 167 | *Finish* | Back on the tenancy page; a new version marked "Scanned"; *Download* gives an A4 PDF with the pages in order |
+| 168 | On a laptop without a camera: *Choose photos*, pick 3 JPEG/HEIC files | They go through the same straighten → review → PDF steps |
+| 169 | With pages scanned, *Cancel* | "Leave the scanner? … will be lost"; *Keep scanning* stays |
+
+Known limit: leaving through the tab bar, the sidebar or Back drops scanned pages without asking (only *Cancel*
+asks). Blocking those needs react-router's data router, which the app doesn't use yet.
+
 Not yet possible, by design: viewing requests and their approval, and what deactivating an Agent does to their
 viewings (viewings, Sprint 5, CR-006); archiving and purging renters (Sprint 6); on
 the unit page: the agreement and photo sets (Sprint 3), this month's rent *status* (payments, Sprint 4) and

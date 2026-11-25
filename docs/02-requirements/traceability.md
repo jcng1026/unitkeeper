@@ -71,11 +71,11 @@ O5 traceable viewings · O6 accountability · O7 on-time, reliable delivery.
 | FR-DOC-002 | M | US-16 | O4 | T | TC-DOC-002, TC-DOC-002.2 |
 | FR-DOC-003 | M | US-16 | O4, O6 | T | TC-DOC-003, TC-ACL-006.7 |
 | FR-DOC-004 | S | US-17 | O2 | T, D | TC-DOC-004 |
-| FR-DOC-005 | S | US-17 | O2 | T, D | TC-DOC-005 |
+| FR-DOC-005 | S | US-17 | O2 | T, D | TC-DOC-005, TC-DOC-005.2, TC-DOC-005.3 |
 | FR-DOC-006 | S | US-17 | O2 | T | TC-DOC-006 |
-| FR-DOC-007 | S | US-17 | O2 | T | TC-DOC-007 |
+| FR-DOC-007 | S | US-17 | O2 | T | TC-DOC-007, TC-DOC-007.2 to .4 |
 | FR-DOC-008 | S | US-17 | O2 | T | TC-DOC-008 |
-| FR-DOC-009 | S | US-17 | O2 | T | TC-DOC-009 |
+| FR-DOC-009 | S | US-17 | O2 | T | TC-DOC-009, TC-DOC-009.2, TC-DOC-009.3 |
 | FR-DOC-010 | S | US-17 | O2 | T | TC-DOC-010 |
 | FR-DOC-011 | S | US-18 | O2 | T | TC-DOC-011, TC-DOC-011.2 to .8 |
 | FR-DOC-012 | S | US-18 | O2 | T | TC-DOC-012, TC-DOC-012.2 |
@@ -164,7 +164,7 @@ O5 traceable viewings · O6 accountability · O7 on-time, reliable delivery.
 | NFR-PRIV-004 | M | — | O4 | I | TC-PRIV-004 |
 | NFR-PERF-001 | M | — | O2 | A | TC-PERF-001 |
 | NFR-PERF-002 | S | — | O2 | A | TC-PERF-002 |
-| NFR-PERF-003 | S | US-17 | O2 | A | TC-PERF-003 |
+| NFR-PERF-003 | S | US-17 | O2 | A | TC-PERF-003 (a bound in TC-DOC-005; on a real phone at the sprint check) |
 | NFR-PERF-004 | M | US-22 | O1 | A | TC-PERF-004 |
 | NFR-AVL-001 | M | — | O7 | D | TC-AVL-001 |
 | NFR-AVL-002 | M | US-22 | O1 | T | TC-AVL-002 |

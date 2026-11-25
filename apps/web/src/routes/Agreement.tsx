@@ -1,8 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { businessDate, formatDate } from "@unitkeeper/shared";
-import { FileText, Upload } from "lucide-react";
+import { Camera, FileText, Upload } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
 import {
   type AgreementVersion,
   MAX_AGREEMENT_BYTES,
@@ -47,20 +48,27 @@ export function Agreement({ tenancyId }: { tenancyId: string }) {
     <section className="section">
       <div className="sechead">
         <h3>{t("agreement")}</h3>
-        <label className={`text-link sechead-action file-pick ${upload.isPending ? "busy" : ""}`}>
-          <Upload size={14} strokeWidth={1.5} aria-hidden="true" />
-          {upload.isPending ? t("uploading") : list.length > 0 ? t("uploadNewVersion") : t("uploadPdf")}
-          <input
-            type="file"
-            accept="application/pdf,.pdf"
-            className="sr-only"
-            disabled={upload.isPending}
-            onChange={(e) => {
-              choose(e.target.files?.[0]);
-              e.target.value = ""; // the same file can be chosen again after a refusal
-            }}
-          />
-        </label>
+        <div className="sechead-actions">
+          {/* US-17 (CR-001): a paper agreement, photographed page by page into one PDF. */}
+          <Link className="text-link sechead-action" to={`/tenancies/${tenancyId}/scan`}>
+            <Camera size={14} strokeWidth={1.5} aria-hidden="true" />
+            {t("scanAgreement")}
+          </Link>
+          <label className={`text-link sechead-action file-pick ${upload.isPending ? "busy" : ""}`}>
+            <Upload size={14} strokeWidth={1.5} aria-hidden="true" />
+            {upload.isPending ? t("uploading") : list.length > 0 ? t("uploadNewVersion") : t("uploadPdf")}
+            <input
+              type="file"
+              accept="application/pdf,.pdf"
+              className="sr-only"
+              disabled={upload.isPending}
+              onChange={(e) => {
+                choose(e.target.files?.[0]);
+                e.target.value = ""; // the same file can be chosen again after a refusal
+              }}
+            />
+          </label>
+        </div>
       </div>
       {tooBig && <FormError>{t("err_PAYLOAD_TOO_LARGE")}</FormError>}
       {upload.error && <FormError>{errorMessage(t, upload.error)}</FormError>}

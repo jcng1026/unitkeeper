@@ -22,6 +22,7 @@ import { SearchPage } from "./routes/Search.tsx";
 import { TenancyForm } from "./routes/TenancyForm.tsx";
 import { TenancyPage } from "./routes/TenancyPage.tsx";
 import { UnitForm } from "./routes/UnitForm.tsx";
+import { Scanner } from "./routes/Scanner.tsx";
 import { UnitPage } from "./routes/UnitPage.tsx";
 import { Units } from "./routes/Units.tsx";
 import { UserDetail } from "./routes/UserDetail.tsx";
@@ -104,6 +105,8 @@ export function AppRoutes() {
           {/* US-12: tenancies are Admin-only (CR-006). */}
           <Route path="units/:id/tenancies/new" element={<TenancyForm />} />
           <Route path="tenancies/:id" element={<TenancyPage />} />
+          {/* US-17 (CR-001): scan the agreement with the phone camera. */}
+          <Route path="tenancies/:id/scan" element={<Scanner />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
