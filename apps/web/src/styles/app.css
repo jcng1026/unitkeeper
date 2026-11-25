@@ -1655,7 +1655,8 @@ a.btn {
   inset: auto 0 0;
   padding: 2px 4px;
   background: var(--warn);
-  color: #fff;
+  /* Light on the light theme's brown, dark on the dark theme's amber: readable on both (WCAG 1.4.3). */
+  color: var(--bg);
   font-size: 11px;
   text-align: center;
 }
@@ -1724,9 +1725,7 @@ a.btn {
 }
 .scan-adjust-frame {
   position: relative;
-  width: 100%;
   max-width: 560px;
-  max-height: 65vh;
   background: #000;
 }
 .scan-adjust-frame img,
@@ -1740,20 +1739,27 @@ a.btn {
   touch-action: none;
 }
 .scan-outline {
-  fill: rgba(180, 83, 42, 0.15);
+  fill: var(--accent-soft);
   stroke: var(--accent);
   stroke-width: 2px;
   vector-effect: non-scaling-stroke;
+}
+/* The touch area: invisible, 44 px across; the ring drawn after it is what shows. */
+.scan-handle-hit {
+  fill: transparent;
+  cursor: grab;
+}
+.scan-handle-hit:focus-visible {
+  outline: none;
 }
 .scan-handle {
   fill: rgba(255, 255, 255, 0.85);
   stroke: var(--accent);
   stroke-width: 3px;
   vector-effect: non-scaling-stroke;
-  cursor: grab;
+  pointer-events: none;
 }
-.scan-handle:focus-visible {
-  outline: none;
+.scan-handle-hit:focus-visible + .scan-handle {
   stroke: var(--text);
   stroke-width: 5px;
 }

@@ -123,7 +123,10 @@ flowchart LR
   root-only file **and** on paper kept away from the server — without it, backups cannot be restored.
 - ID numbers masked in API responses except the explicit reveal endpoint (audit-logged).
 - Logs redact `idNumber`, `phone`, `password`, `code`, cookies (NFR-PRIV-004).
-- PWA caches no API data (ADR-014); `Cache-Control: no-store` on all API responses.
+- PWA caches no API data (ADR-014); `Cache-Control: no-store` on all API responses, except photos (condition and
+  unit photos and their thumbnails): `private, max-age=86400`, so a gallery isn't downloaded again on every visit.
+  Private, so never in a shared cache; a photo can stay on a device for at most a day after access to it ends.
+  Agreements are never cached (owner's decision, Sprint 3 check, 2026-11-25).
 - Notifications carry no renter personal data (FR-NOT-009).
 
 ### 4.6 Network and host hardening

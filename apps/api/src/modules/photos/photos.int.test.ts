@@ -124,6 +124,8 @@ describe.skipIf(!url)("US-18 condition photos", () => {
       "content-type": "image/jpeg",
       "x-content-type-options": "nosniff",
       "content-security-policy": "sandbox",
+      // Photos may be kept a day by this browser only; agreements and every other response stay no-store.
+      "cache-control": "private, max-age=86400",
     });
     const meta = await sharp(full.rawPayload).metadata();
     expect(meta).toMatchObject({ format: "jpeg", width: 1365, height: 2048 });

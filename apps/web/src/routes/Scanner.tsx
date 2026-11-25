@@ -17,6 +17,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams } from "react-router";
 import { agreementsApi, agreementsKey, MAX_AGREEMENT_BYTES } from "../api/agreements.ts";
 import { FormError } from "../components/AuthShell.tsx";
+import { useDialogFocus } from "../components/useDialogFocus.ts";
 import { errorMessage } from "../lib/errors.ts";
 import { PhotoPrepError, preparePhoto } from "../lib/photos.ts";
 import { loadCv } from "../scanner/cv.ts";
@@ -268,11 +269,11 @@ function CameraView(props: {
 }) {
   const { t } = useTranslation();
   const video = useRef<HTMLVideoElement>(null);
-  const closeButton = useRef<HTMLButtonElement>(null);
+  const dialog = useRef<HTMLDivElement>(null);
   const [problem, setProblem] = useState<string | null>(null);
 
-  // A full-screen pop-up: focus starts inside it, not on the page it covers.
-  useEffect(() => closeButton.current?.focus(), []);
+  // A full-screen pop-up: focus starts inside it (on Close) and stays there; Escape closes it.
+  useDialogFocus(dialog, props.onClose);
 
   useEffect(() => {
     let stream: MediaStream | undefined;
@@ -317,15 +318,9 @@ function CameraView(props: {
   }, [props]);
 
   return (
-    <div className="scan-camera" role="dialog" aria-modal="true" aria-label={t("scanAgreement")}>
+    <div ref={dialog} className="scan-camera" role="dialog" aria-modal="true" aria-label={t("scanAgreement")}>
       <div className="scan-camera-bar">
-        <button
-          ref={closeButton}
-          type="button"
-          className="btn secondary small"
-          onClick={props.onClose}
-          aria-label={t("close")}
-        >
+        <button type="button" className="btn secondary small" onClick={props.onClose} aria-label={t("close")}>
           <X size={18} strokeWidth={1.5} aria-hidden="true" />
         </button>
         <span>{props.count > 0 ? t("pagesSoFar", { count: props.count }) : t("photographPage")}</span>
@@ -611,11 +606,38 @@ function CornerEditor(props: { page: ScanPage; onCancel: () => void; onApply: (c
       y: ((clientY - box.top) / box.height) * page.height,
     };
   };
-  const r = Math.max(page.width, page.height) / 40;
+  // Handles are sized on screen, not in photo pixels: a 22 px ring with a 44 px touch area around it
+  // (WCAG 2.5.5), whatever the photo's size. perPx: photo pixels per CSS pixel, kept up to date on resize.
+  const [perPx, setPerPx] = useState(page.width / 343);
+  useEffect(() => {
+    const el = svg.current;
+    if (!el) return;
+    const update = () => {
+      const width = el.getBoundingClientRect().width;
+      if (width > 0) setPerPx(page.width / width);
+    };
+    update();
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(update) : null;
+    observer?.observe(el);
+    // Also on window resize (a phone turned sideways), in case the observer's callback is held back.
+    window.addEventListener("resize", update);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", update);
+    };
+  }, [page.width]);
+  const ratio = page.width / page.height;
   return (
     <div className="scan-adjust">
       <p className="help">{t("adjustHelp")}</p>
-      <div className="scan-adjust-frame" style={{ aspectRatio: `${page.width} / ${page.height}` }}>
+      <p id="corner-keys" className="sr-only">
+        {t("cornerKeysHint")}
+      </p>
+      {/* As wide as fits, but never taller than 65% of the screen: the photo keeps its shape. */}
+      <div
+        className="scan-adjust-frame"
+        style={{ aspectRatio: `${page.width} / ${page.height}`, width: `min(100%, calc(65vh * ${ratio}))` }}
+      >
         <img src={photoUrl} alt="" />
         <svg
           ref={svg}
@@ -627,30 +649,36 @@ function CornerEditor(props: { page: ScanPage; onCancel: () => void; onApply: (c
         >
           <polygon className="scan-outline" points={corners.map((p) => `${p.x},${p.y}`).join(" ")} />
           {corners.map((p, i) => (
-            <circle
-              key={CORNER_KEYS[i]}
-              className="scan-handle"
-              cx={p.x}
-              cy={p.y}
-              r={r}
-              tabIndex={0}
-              role="button"
-              aria-label={t(CORNER_KEYS[i]!)}
-              onPointerDown={(e) => {
-                (e.currentTarget.ownerSVGElement ?? e.currentTarget).setPointerCapture(e.pointerId);
-                setDragging(i);
-              }}
-              onKeyDown={(e) => {
-                const d = Math.max(page.width, page.height) / 100;
-                const delta = { ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, -d], ArrowDown: [0, d] }[
-                  e.key
-                ];
-                if (delta) {
-                  e.preventDefault();
-                  move(i, { x: p.x + delta[0]!, y: p.y + delta[1]! });
-                }
-              }}
-            />
+            <g key={CORNER_KEYS[i]}>
+              <circle
+                className="scan-handle-hit"
+                cx={p.x}
+                cy={p.y}
+                r={22 * perPx}
+                tabIndex={0}
+                role="button"
+                aria-label={t(CORNER_KEYS[i]!)}
+                aria-describedby="corner-keys"
+                onPointerDown={(e) => {
+                  (e.currentTarget.ownerSVGElement ?? e.currentTarget).setPointerCapture(e.pointerId);
+                  setDragging(i);
+                }}
+                onKeyDown={(e) => {
+                  const d = Math.max(page.width, page.height) / 100;
+                  const delta = {
+                    ArrowLeft: [-d, 0],
+                    ArrowRight: [d, 0],
+                    ArrowUp: [0, -d],
+                    ArrowDown: [0, d],
+                  }[e.key];
+                  if (delta) {
+                    e.preventDefault();
+                    move(i, { x: p.x + delta[0]!, y: p.y + delta[1]! });
+                  }
+                }}
+              />
+              <circle className="scan-handle" cx={p.x} cy={p.y} r={11 * perPx} aria-hidden="true" />
+            </g>
           ))}
         </svg>
       </div>

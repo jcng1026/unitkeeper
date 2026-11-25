@@ -61,10 +61,16 @@ export function fileRoutes(app: FastifyInstance, deps: RouteDeps) {
           file.kind === "condition_photo"
             ? await openPhotoFile(deps, id, thumb)
             : await openUnitPhotoFile(deps, viewer, id, thumb);
-        return reply
-          .header("Content-Type", "image/jpeg")
-          .header("Content-Disposition", 'inline; filename="photo.jpg"')
-          .send(photo.stream);
+        return (
+          reply
+            .header("Content-Type", "image/jpeg")
+            .header("Content-Disposition", 'inline; filename="photo.jpg"')
+            // A photo's bytes never change for its id: this browser may keep it a day, so a unit's photos aren't
+            // downloaded again on every visit (mobile data). Private: never in a shared cache. Agreements stay
+            // no-store. A day bounds how long a photo stays on a device after access to it ends.
+            .header("Cache-Control", "private, max-age=86400")
+            .send(photo.stream)
+        );
       }
       // A kind with no reader yet (receipts arrive with payments, US-20).
       throw await refuse();

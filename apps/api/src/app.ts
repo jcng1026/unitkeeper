@@ -78,7 +78,8 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
 
   // Every API response is private and never cached (architecture §6.6, security design §4.5).
   app.addHook("onSend", async (_request, reply) => {
-    reply.header("Cache-Control", "no-store");
+    // Never cached, unless a route says otherwise (photos: files/routes.ts).
+    if (!reply.hasHeader("Cache-Control")) reply.header("Cache-Control", "no-store");
     reply.header("X-Content-Type-Options", "nosniff");
   });
 

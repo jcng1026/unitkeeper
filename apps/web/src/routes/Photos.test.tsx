@@ -178,3 +178,22 @@ test("TC-DOC-011.8 a photo opens large; its caption is saved trimmed; Remove ask
   expect(await within(box).findAllByText("Optional. None yet.")).toHaveLength(2);
   expect(calls.some((c) => c.route === "DELETE /photos/p1")).toBe(true);
 });
+
+test("TC-DOC-011.9 WCAG 2.4.3 the viewer takes focus, keeps Tab inside, and Escape returns to the thumbnail", async () => {
+  fakeApi(routes(() => ({ moveIn: [photo("p1")], moveOut: [] })));
+  renderAt(`/tenancies/${TEN}`);
+  const box = await section();
+  const thumb = await within(box).findByRole("button", { name: "Move-in photo 1" });
+  thumb.focus();
+  fireEvent.click(thumb);
+  const viewer = await screen.findByRole("dialog", { name: "Move-in photo 1" });
+  const close = within(viewer).getByRole("button", { name: "Close" });
+  expect(document.activeElement).toBe(close);
+  // Shift+Tab from the first control goes round to the last one, not out to the page behind.
+  fireEvent.keyDown(document, { key: "Tab", shiftKey: true });
+  expect(viewer.contains(document.activeElement)).toBe(true);
+  expect(document.activeElement).not.toBe(close);
+  fireEvent.keyDown(document, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(document.activeElement).toBe(thumb);
+});
