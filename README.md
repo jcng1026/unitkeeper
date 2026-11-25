@@ -17,13 +17,11 @@ in [Project Plan §7.1](docs/01-planning/project-plan.md).
 | Renters | Records with the IC or passport masked (optional since CR-007), duplicate warnings (US-11, CR-007) |
 | Tenancies | New tenancies with their rent schedule, existing tenants with "rent paid up to", move-out, renewal, rent changes, deposits and refunds, units turning Occupied and Vacant by themselves (US-12 to US-15) |
 | Housekeeping | Delete a property, unit, renter or tenancy entered by mistake (CR-008) |
+| Documents and photos | Agreement PDFs with versions, served only after a permission check (US-16); scanning a paper agreement into one A4 PDF on the phone (US-17, CR-001); move-in and move-out condition photos with GPS removed (US-18); unit photos that Agents see for viewings (US-19) |
+| Layout | Units list with filters and groups by property, unit and tenancy pages as in the [layout plan](https://www.figma.com/design/zTz5TsgMBDt9V6BQzVguR8) (CR-009); the unit page shows who lives there, the agreement and photos (US-10) |
 
-In review: the new layout of the Units list, unit and tenancy pages from the
-[layout plan](https://www.figma.com/design/zTz5TsgMBDt9V6BQzVguR8) (CR-009).
-
-Next in Sprint 3: agreement upload and secure files (US-16), condition photos (US-19, US-18), the agreement
-scanner (US-17), and the rest of the unit page (US-10). After that: payments, reminders, the calendar, viewings and
-the dashboard (Sprints 4–6).
+Sprint 3 is built; its end-of-sprint check (both roles, phone and desktop, EN and 中文) is next. After that:
+payments, reminders, the calendar, viewings and the dashboard (Sprints 4–6).
 
 ## SDLC documents
 
