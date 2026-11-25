@@ -254,7 +254,7 @@ Runs **entirely in the browser**; the server only ever sees the finished PDF.
 ```mermaid
 flowchart LR
     cam["Camera viewfinder<br/>getUserMedia (rear camera)<br/>or file picker"] --> cap["Capture frame<br/>→ canvas"]
-    cap --> det["Detect paper<br/>OpenCV.js via jscanify<br/>→ 4 corner points"]
+    cap --> det["Detect paper<br/>OpenCV.js (jscanify's method)<br/>→ 4 corner points"]
     det -->|found| warp["Perspective warp<br/>to A4 ratio"]
     det -->|not found| full["Use full image<br/>+ prompt to adjust"]
     full --> adj
@@ -265,11 +265,19 @@ flowchart LR
     pages -->|Finish| pdf["pdf-lib<br/>A4 PDF on device"] --> up["Upload as next<br/>agreement version"]
 ```
 
-- OpenCV.js (≈ 8–10 MB) is loaded with a dynamic `import()` only when the scanner opens; the service
-  worker caches it afterwards.
-- Detection runs in a **Web Worker** so the viewfinder doesn't freeze (NFR-PERF-003).
-- Pages are kept in memory (IndexedDB only while scanning, cleared on finish/cancel) so a failed upload
-  can be retried without rescanning (UC-04 7a). No scan data persists after the flow ends.
+- OpenCV.js (`@techstark/opencv-js`, ≈ 10 MB) is loaded with a dynamic `import()` only when the scanner
+  opens, then kept for the session (the service worker will cache it once there is one). It is reached through
+  `scanner/opencv-entry.ts`: OpenCV's exports include a `then` that resolves to itself, so awaiting its module
+  directly never ends.
+- Corner detection follows **jscanify's method** (edges → largest four-sided outline → perspective warp), written
+  against OpenCV directly: the jscanify package needs native `canvas` (a build step on Windows and in CI) and a
+  global `cv` in the browser. (US-17, 2026-11-25.)
+- Detection runs on the main thread, **not a Web Worker** as first planned: it runs once per captured photo on an
+  800 px copy (about 20 ms on a laptop), while the screen shows "Straightening…", so the viewfinder is never
+  live during it. A worker can be added if a real phone misses NFR-PERF-003. (US-17, 2026-11-25.)
+- Pages are kept **in memory only** while scanning, not IndexedDB: a failed upload keeps them, and *Finish*
+  retries without rescanning (UC-04 7a); leaving the scanner (after a confirmation) drops them. No scan data
+  persists after the flow ends.
 
 ### 6.5 Internationalisation
 react-i18next with namespaces per screen. Language comes from the user profile (not the browser), so
