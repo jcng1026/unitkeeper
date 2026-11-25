@@ -37,7 +37,7 @@ O5 traceable viewings · O6 accountability · O7 on-time, reliable delivery.
 | FR-AUTH-014 | M | US-05 | O2 | T | TC-AUTH-014 |
 | FR-AUTH-015 | M | US-05, US-25 | O2 | T | TC-AUTH-015 |
 | FR-ACL-001 | M | US-07, US-08 | O4 | T | TC-ACL-001 |
-| FR-ACL-002 | M | US-08 | O4 | T | TC-ACL-002 |
+| FR-ACL-002 | M | US-08, US-19 | O4 | T | TC-ACL-002, TC-ACL-002.6 to .10 |
 | FR-ACL-003 | M | US-27, US-29 | O4, O5 | T | TC-ACL-003 |
 | FR-ACL-004 | M | US-08 | O4, O6 | T | TC-ACL-004 |
 | FR-ACL-005 | M | US-08 | O4 | T | TC-ACL-005 |
@@ -79,7 +79,7 @@ O5 traceable viewings · O6 accountability · O7 on-time, reliable delivery.
 | FR-DOC-010 | S | US-17 | O2 | T | TC-DOC-010 |
 | FR-DOC-011 | S | US-18 | O2 | T | TC-DOC-011, TC-DOC-011.2 to .8 |
 | FR-DOC-012 | S | US-18 | O2 | T | TC-DOC-012, TC-DOC-012.2 |
-| FR-DOC-013 | S | US-19 | O2, O5 | T | TC-DOC-013 |
+| FR-DOC-013 | S | US-19 | O2, O5 | T | TC-DOC-013, TC-DOC-013.2, TC-DOC-013.3 |
 | FR-DOC-014 | M | US-20 | O1 | T | TC-DOC-014 |
 | FR-RENT-001 | M | US-12 | O1 | T | TC-RENT-001 |
 | FR-RENT-002 | M | US-12 | O1 | T | TC-RENT-002 |

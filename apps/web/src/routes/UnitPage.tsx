@@ -9,6 +9,7 @@ import { type TenancySummary, useTenancies, useTenancy } from "../api/tenancies.
 import { FormError } from "../components/AuthShell.tsx";
 import { UnitStatusLabel } from "../components/UnitStatus.tsx";
 import { errorMessage } from "../lib/errors.ts";
+import { UnitPhotos } from "./Photos.tsx";
 import { TenancyList, TenancyStatusLabel } from "./TenancyPage.tsx";
 import { UnitStatusSection } from "./UnitStatusSection.tsx";
 import { useUnitFacts } from "./Units.tsx";
@@ -104,6 +105,8 @@ export function UnitPage() {
               {u.notes && <p className="notes">{u.notes}</p>}
             </div>
           </section>
+          {/* US-19: unit photos for viewings; Agents see them read-only (CR-006). */}
+          <UnitPhotos unitId={u.id} canEdit={can(me.role, "unit:edit")} />
           {/* Status changes and their history are Admin-only: reasons can mention the renter (CR-006). */}
           {can(me.role, "unit:status") && <UnitStatusSection unit={u} />}
         </div>
