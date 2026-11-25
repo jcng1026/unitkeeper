@@ -376,6 +376,32 @@ export async function openPhotoFile(deps: PhotoDeps, fileId: string, thumb: bool
 }
 
 /**
+ * FR-ACL-004: may `viewer` open this unit photo? "gone" when it was removed, or its unit or property deleted:
+ * nothing to refuse, so nothing to record. "refused" when the unit is one this viewer may not see (an Agent and a
+ * unit that isn't available): a real refusal, recorded by the route.
+ */
+export async function unitPhotoAccess(deps: PhotoDeps, viewer: Viewer, fileId: string) {
+  const [row] = await deps.db
+    .select({
+      purgedAt: files.purgedAt,
+      unitDeleted: units.deletedAt,
+      propertyDeleted: properties.deletedAt,
+      visible: units.id,
+    })
+    .from(files)
+    .innerJoin(photos, eq(photos.fileId, files.id))
+    .innerJoin(units, eq(units.id, photos.unitId))
+    .innerJoin(properties, eq(properties.id, units.propertyId))
+    .where(and(eq(files.id, fileId), eq(files.kind, "unit_photo")));
+  if (!row || row.purgedAt || row.unitDeleted || row.propertyDeleted) return "gone" as const;
+  const [inScope] = await deps.db
+    .select({ id: units.id })
+    .from(units)
+    .where(and(eq(units.id, row.visible), unitScope(viewer)));
+  return inScope ? ("ok" as const) : ("refused" as const);
+}
+
+/**
  * FR-DOC-013, FR-ACL-002: a unit photo's bytes, if `viewer` may see its unit (an Agent: only available units,
  * the same `unitScope` every unit query uses). Otherwise "not found".
  */

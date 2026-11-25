@@ -1,5 +1,5 @@
-import { type IsoDate, type UnitStatus, businessDate } from "@unitkeeper/shared";
-import { and, desc, eq, gte, inArray, isNotNull, isNull, lte } from "drizzle-orm";
+import { AUTOMATIC_REASONS, type IsoDate, type UnitStatus, businessDate } from "@unitkeeper/shared";
+import { and, desc, eq, inArray, isNotNull, isNull, lte } from "drizzle-orm";
 import { audit } from "../../audit/write.ts";
 import type { Db } from "../../db/client.ts";
 import { tenancies, unitStatusHistory, units } from "../../db/schema/index.ts";
@@ -83,7 +83,7 @@ export async function occupyIfStarted(tx: Tx, unitId: string, today: IsoDate, no
   await setAutomatically(
     tx,
     unitId,
-    { from: status, to: "occupied", reason: "Tenancy started", tenancyId: tenancy.id },
+    { from: status, to: "occupied", reason: AUTOMATIC_REASONS.tenancyStarted, tenancyId: tenancy.id },
     now,
   );
   return true;
@@ -91,16 +91,18 @@ export async function occupyIfStarted(tx: Tx, unitId: string, today: IsoDate, no
 
 /**
  * After a move-out on or before `today` (FR-TEN-006): an Occupied or Notice Given unit becomes Vacant if nobody
- * else lives there, or Occupied if another tenancy (a renewal, a new renter) already does. Only a move-out on or
- * after the unit's last status change counts: an old one was settled long ago, and must not undo a Notice Given
- * set since for the current renter.
+ * else lives there, or Occupied if another tenancy (a renewal, a new renter) already does.
+ * Vacant whatever the dates: nobody lives there, even if the renter left before the unit's last status change
+ * (a Notice Given set after an early, late-recorded move-out). Occupied only for a move-out on or after the last
+ * status change: an older one was settled long ago, and must not undo a Notice Given set since for the current
+ * renter.
  */
 export async function settleAfterMoveOut(tx: Tx, unitId: string, today: IsoDate, now: Date) {
   const unit = await lockedStatus(tx, unitId);
   if (!unit || !(LIVED_IN as readonly string[]).includes(unit.status)) return false;
   const status = unit.status;
   const [movedOut] = await tx
-    .select({ id: tenancies.id })
+    .select({ id: tenancies.id, moveOutDate: tenancies.moveOutDate })
     .from(tenancies)
     .where(
       and(
@@ -108,7 +110,6 @@ export async function settleAfterMoveOut(tx: Tx, unitId: string, today: IsoDate,
         isNull(tenancies.deletedAt),
         isNotNull(tenancies.moveOutDate),
         lte(tenancies.moveOutDate, today),
-        gte(tenancies.moveOutDate, unit.changedOn),
       ),
     )
     .orderBy(desc(tenancies.moveOutDate))
@@ -116,11 +117,11 @@ export async function settleAfterMoveOut(tx: Tx, unitId: string, today: IsoDate,
   if (!movedOut) return false;
   const next = await livedInTenancy(tx, unitId, today);
   if (next) {
-    if (status === "occupied") return false;
+    if (status === "occupied" || (movedOut.moveOutDate ?? "") < unit.changedOn) return false;
     await setAutomatically(
       tx,
       unitId,
-      { from: status, to: "occupied", reason: "Tenancy started", tenancyId: next.id },
+      { from: status, to: "occupied", reason: AUTOMATIC_REASONS.tenancyStarted, tenancyId: next.id },
       now,
     );
     return true;
@@ -128,10 +129,27 @@ export async function settleAfterMoveOut(tx: Tx, unitId: string, today: IsoDate,
   await setAutomatically(
     tx,
     unitId,
-    { from: status, to: "vacant", reason: "Renter moved out", tenancyId: movedOut.id },
+    { from: status, to: "vacant", reason: AUTOMATIC_REASONS.renterMovedOut, tenancyId: movedOut.id },
     now,
   );
   return true;
+}
+
+/**
+ * Runs `settle` for each unit in its own transaction. One unit's problem (a lock timeout, a deadlock with an
+ * Admin's change at midnight) doesn't stop the others: it is counted and named, and the next run tries again.
+ */
+async function eachUnit(db: Db, unitIds: string[], settle: (tx: Tx, unitId: string) => Promise<boolean>) {
+  let changed = 0;
+  const failed: { unitId: string; error: string }[] = [];
+  for (const unitId of unitIds) {
+    try {
+      if (await db.transaction((tx) => settle(tx, unitId))) changed++;
+    } catch (err) {
+      failed.push({ unitId, error: err instanceof Error ? err.message : String(err) });
+    }
+  }
+  return { changed, failed };
 }
 
 /** The nightly job's first half: every unit whose tenancy has started becomes Occupied. */
@@ -143,12 +161,12 @@ export async function occupyStartedTenancies(deps: { db: Db; clock: Clock }) {
     .from(units)
     .innerJoin(tenancies, eq(tenancies.unitId, units.id))
     .where(and(isNull(units.deletedAt), inArray(units.status, [...BEFORE_MOVE_IN]), livedIn(today)));
-  let changed = 0;
-  for (const { unitId } of candidates) {
-    // One transaction per unit: one unit's problem doesn't stop the others.
-    if (await deps.db.transaction((tx) => occupyIfStarted(tx, unitId, today, now))) changed++;
-  }
-  return { today, changed };
+  const run = await eachUnit(
+    deps.db,
+    candidates.map((c) => c.unitId),
+    (tx, unitId) => occupyIfStarted(tx, unitId, today, now),
+  );
+  return { today, ...run };
 }
 
 /** The nightly job's second half: units whose renter has moved out settle (Vacant, or Occupied by someone else). */
@@ -168,11 +186,12 @@ export async function settleMoveOuts(deps: { db: Db; clock: Clock }) {
         lte(tenancies.moveOutDate, today),
       ),
     );
-  let changed = 0;
-  for (const { unitId } of candidates) {
-    if (await deps.db.transaction((tx) => settleAfterMoveOut(tx, unitId, today, now))) changed++;
-  }
-  return { today, changed };
+  const run = await eachUnit(
+    deps.db,
+    candidates.map((c) => c.unitId),
+    (tx, unitId) => settleAfterMoveOut(tx, unitId, today, now),
+  );
+  return { today, ...run };
 }
 
 /**
@@ -182,7 +201,12 @@ export async function settleMoveOuts(deps: { db: Db; clock: Clock }) {
 export async function updateOccupancy(deps: { db: Db; clock: Clock }) {
   const vacated = await settleMoveOuts(deps);
   const occupied = await occupyStartedTenancies(deps);
-  return { today: occupied.today, settled: vacated.changed, occupied: occupied.changed };
+  return {
+    today: occupied.today,
+    settled: vacated.changed,
+    occupied: occupied.changed,
+    failed: [...vacated.failed, ...occupied.failed],
+  };
 }
 
 /**
@@ -205,7 +229,7 @@ export async function settleAfterDeletedTenancy(
   await setAutomatically(
     tx,
     deleted.unitId,
-    { from: unit.status, to: "vacant", reason: "Tenancy deleted", tenancyId: deleted.id },
+    { from: unit.status, to: "vacant", reason: AUTOMATIC_REASONS.tenancyDeleted, tenancyId: deleted.id },
     now,
   );
   return true;

@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { type UnitStatus, formatDateTime } from "@unitkeeper/shared";
+import { automaticReasonKey, type UnitStatus, formatDateTime } from "@unitkeeper/shared";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type Unit, portfolioApi, portfolioKey, useStatusHistory } from "../api/properties.ts";
@@ -105,7 +105,16 @@ export function UnitStatusSection({ unit }: { unit: Unit }) {
                     .filter(Boolean)
                     .join(" · ")}
                 </span>
-                {h.reason && <span className="l2 wrap">“{h.reason}”</span>}
+                {h.reason && (
+                  <span className="l2 wrap">
+                    {/* The app's own reasons in the reader's language; an Admin's words as they wrote them. */}
+                    “
+                    {h.changedBy === null && automaticReasonKey(h.reason)
+                      ? t(`reason_${automaticReasonKey(h.reason)}`)
+                      : h.reason}
+                    ”
+                  </span>
+                )}
               </span>
             </div>
           ))}

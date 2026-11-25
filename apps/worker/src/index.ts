@@ -30,10 +30,12 @@ boss.on("error", (err) => console.error("pg-boss:", err));
 const NIGHTLY = "unit-status-nightly";
 
 async function runNightly(why: string) {
-  const { today, settled, occupied } = await updateOccupancy(deps);
+  const { today, settled, occupied, failed } = await updateOccupancy(deps);
   console.log(
     `${NIGHTLY} (${why}) for ${today}: ${settled} move-out(s) settled, ${occupied} unit(s) now Occupied.`,
   );
+  // One unit's problem doesn't stop the others; the next run tries it again.
+  for (const f of failed) console.error(`${NIGHTLY}: unit ${f.unitId} not updated: ${f.error}`);
 }
 
 await boss.start();
@@ -42,7 +44,10 @@ await boss.schedule(NIGHTLY, "0 0 * * *", null, { tz: "Asia/Kuala_Lumpur" });
 await boss.work(NIGHTLY, async () => {
   await runNightly("scheduled");
 });
-await runNightly("start-up catch-up");
+// A failed catch-up (the database not ready yet) is logged; the worker still runs, and midnight tries again.
+await runNightly("start-up catch-up").catch((err: unknown) =>
+  console.error(`${NIGHTLY} start-up catch-up:`, err),
+);
 console.log("UnitKeeper worker running. Next nightly run: 00:00 Malaysia time.");
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {

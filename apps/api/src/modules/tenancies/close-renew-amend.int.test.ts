@@ -162,6 +162,41 @@ describe.skipIf(!url)("US-14 close, renew and amend", () => {
     expect(await unitStatus(unitId)).toBe("notice_given");
   });
 
+  test("TC-PROP-004.5 a move-out recorded late, dated before a Notice Given, still makes the unit Vacant", async () => {
+    await at("2027-01-15T10:00");
+    const { unitId, t } = await lived();
+    // The renter says they'll leave at the end of December...
+    await at("2027-12-05T10:00");
+    await call("POST", `/units/${unitId}/status`, admin, { status: "notice_given", reason: "Leaving 31/12" });
+    // ...but left on 3 December, and the Admin records it on the 6th.
+    await at("2027-12-06T10:00");
+    await call("POST", `/tenancies/${t.id}/close`, admin, { moveOutDate: "2027-12-03" });
+    expect(await unitStatus(unitId)).toBe("vacant");
+  });
+
+  test("TC-PROP-004.6 one unit's failure doesn't stop the nightly job; the next run catches it up", async () => {
+    await at("2027-01-15T10:00");
+    const a = await lived({ startDate: "2027-02-01" });
+    const b = await lived({ startDate: "2027-02-01" });
+    await at("2027-02-01T00:00");
+    // Every unit's transaction fails (as a deadlock would): each is still tried, and named, not just the first.
+    const failing = new Proxy(db, {
+      get: (target, key, receiver) =>
+        key === "transaction"
+          ? () => Promise.reject(new Error("deadlock detected"))
+          : Reflect.get(target, key, receiver),
+    });
+    const first = await updateOccupancy({ db: failing, clock });
+    const failedUnits = first.failed.map((f) => f.unitId);
+    expect(failedUnits).toEqual(expect.arrayContaining([a.unitId, b.unitId]));
+    expect(first.failed.every((f) => f.error === "deadlock detected")).toBe(true);
+    expect([await unitStatus(a.unitId), await unitStatus(b.unitId)]).toEqual(["vacant", "vacant"]);
+    // The next run catches both up.
+    const second = await updateOccupancy({ db, clock });
+    expect(second.failed).toEqual([]);
+    expect([await unitStatus(a.unitId), await unitStatus(b.unitId)]).toEqual(["occupied", "occupied"]);
+  });
+
   test("TC-TEN-008 renewal: starts the day after the end, linked both ways, once; not for a closed tenancy", async () => {
     await at("2027-01-15T10:00");
     const { unitId, t } = await lived();

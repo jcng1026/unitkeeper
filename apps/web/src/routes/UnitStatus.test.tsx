@@ -154,3 +154,52 @@ test("someone else changed it first: the refusal shows, the unit is reloaded, th
   await waitFor(() => expect((screen.getByLabelText("New status") as HTMLSelectElement).value).toBe(""));
   expect((screen.getByRole("button", { name: "Save status" }) as HTMLButtonElement).disabled).toBe(true);
 });
+
+test("TC-PROP-004.7 the app's own reasons show in the reader's language; an Admin's words as written", async () => {
+  // The page follows the signed-in user's language.
+  fakeApi({
+    "GET /me": () => {
+      const res = me("admin")();
+      return { ...res, json: { ...res.json, user: { ...res.json.user, language: "zh-CN" } } };
+    },
+    [`GET /units/${UNIT}`]: () => ({ status: 200, json: { unit: unitWith("occupied", ["notice_given"]) } }),
+    [`GET /units/${UNIT}/status-history`]: () => ({
+      status: 200,
+      json: {
+        history: [
+          {
+            id: "h5",
+            fromStatus: "vacant",
+            toStatus: "occupied",
+            reason: "Tenancy started",
+            changedAt: "2027-06-01T00:00:00Z",
+            changedBy: null,
+          },
+          {
+            id: "h4",
+            fromStatus: "occupied",
+            toStatus: "vacant",
+            reason: "Renter moved out",
+            changedAt: "2027-05-01T00:00:00Z",
+            changedBy: null,
+          },
+          // Typed by an Admin: shown as typed, even when it happens to match.
+          {
+            id: "h3",
+            fromStatus: "vacant",
+            toStatus: "reserved",
+            reason: "Tenancy started",
+            changedAt: "2027-04-01T00:00:00Z",
+            changedBy: "Wong",
+          },
+          created,
+        ],
+      },
+    }),
+  });
+  renderAt(`/units/${UNIT}`);
+  const box = (await screen.findByRole("heading", { name: "状态记录" })).closest("section") as HTMLElement;
+  expect(await within(box).findByText("“租约开始”")).toBeTruthy();
+  expect(within(box).getByText("“租客已搬出”")).toBeTruthy();
+  expect(within(box).getByText("“Tenancy started”")).toBeTruthy();
+});
