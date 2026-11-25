@@ -81,7 +81,7 @@ describe("TC-RENT-005 rent status", () => {
   });
 });
 
-test("the business date is Malaysia's: 23:30 UTC is already tomorrow in Kuala Lumpur", () => {
+test("TC-RENT-002.8 the business date is Malaysia's: 23:30 UTC is already tomorrow in Kuala Lumpur", () => {
   expect(businessDate(new Date("2027-02-28T15:59:59Z"))).toBe("2027-02-28"); // 23:59:59 MYT
   expect(businessDate(new Date("2027-02-28T16:00:00Z"))).toBe("2027-03-01"); // 00:00 MYT
 });

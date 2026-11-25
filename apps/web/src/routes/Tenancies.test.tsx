@@ -75,7 +75,7 @@ const tenancy = {
   ],
 };
 
-test("an Admin's unit page lists its tenancies and offers 'New tenancy'", async () => {
+test("TC-TEN-001.8 an Admin's unit page lists its tenancies and offers 'New tenancy'", async () => {
   fakeApi({
     "GET /me": me("admin"),
     [`GET /units/${UNIT}`]: () => ({ status: 200, json: { unit } }),
@@ -133,7 +133,7 @@ test("TC-TEN-002.2 new tenancy: pick the renter, see the end date and first due 
   expect(screen.getByText("28/02/2099")).toBeTruthy();
 });
 
-test("no renter chosen: the form says so and sends nothing; an overlap is explained", async () => {
+test("TC-TEN-003.4 no renter chosen: the form says so and sends nothing; an overlap is explained", async () => {
   const calls = fakeApi({
     "GET /me": me("admin"),
     [`GET /units/${UNIT}`]: () => ({ status: 200, json: { unit } }),
@@ -260,7 +260,7 @@ test("TC-TEN-001.6 CR-007 in the pop-up, a duplicate warning offers 'Use this re
   expect(calls.filter((c) => c.route === "POST /renters")).toHaveLength(1);
 });
 
-test("a renter's page lists their tenancies by unit (FR-RNT-005)", async () => {
+test("TC-RNT-005.2 a renter's page lists their tenancies by unit (FR-RNT-005)", async () => {
   fakeApi({
     "GET /me": me("admin"),
     [`GET /renters/${ALI}`]: () => ({
@@ -286,7 +286,7 @@ test("a renter's page lists their tenancies by unit (FR-RNT-005)", async () => {
   expect(row.getAttribute("href")).toBe(`/tenancies/${TEN}`);
 });
 
-test("CR-006 an Agent sees no tenancies on the unit page and can't open the form", async () => {
+test("TC-ACL-006.10 CR-006 an Agent sees no tenancies on the unit page and can't open the form", async () => {
   const calls = fakeApi({
     "GET /me": me("agent"),
     [`GET /units/${UNIT}`]: () => ({ status: 200, json: { unit } }),
@@ -297,13 +297,13 @@ test("CR-006 an Agent sees no tenancies on the unit page and can't open the form
   expect(calls.some((c) => c.route.startsWith("GET /tenancies"))).toBe(false);
 });
 
-test("CR-006 an Agent typing the new-tenancy address is sent Home", async () => {
+test("TC-ACL-006.11 CR-006 an Agent typing the new-tenancy address is sent Home", async () => {
   fakeApi({ "GET /me": me("agent") });
   renderAt(`/units/${UNIT}/tenancies/new`);
   expect(await screen.findByRole("heading", { name: /Hello, Wong/ })).toBeTruthy();
 });
 
-test("US-13 a start before today asks how far rent was paid, and sends the month", async () => {
+test("TC-TEN-005.8 US-13 a start before today asks how far rent was paid, and sends the month", async () => {
   const calls = fakeApi({
     "GET /me": me("admin"),
     [`GET /units/${UNIT}`]: () => ({ status: 200, json: { unit } }),

@@ -133,7 +133,7 @@ describe.skipIf(!url)("US-12 create a tenancy", () => {
     expect([refused.statusCode, refused.json().error.code]).toEqual([409, "UNIT_UNAVAILABLE"]);
   });
 
-  test("two overlapping tenancies saved at the same moment: the database lets only one through", async () => {
+  test("TC-TEN-003.2 two overlapping tenancies saved at the same moment: the database lets only one through", async () => {
     await at("2027-01-10T10:00");
     const unitId = await newUnit();
     const results = await Promise.all([
@@ -180,7 +180,7 @@ describe.skipIf(!url)("US-12 create a tenancy", () => {
     expect(t.periods[2]).toMatchObject({ dueDate: "2026-11-25", isMigrated: false });
   });
 
-  test("'rent paid up to': needed for a past start, refused for a future one, inside the tenancy", async () => {
+  test("TC-TEN-005.7 'rent paid up to': needed for a past start, refused for a future one, inside the tenancy", async () => {
     await at("2026-11-20T10:00");
     const field = async (body: object) => {
       const res = await create({ unitId: await newUnit(), ...body });
@@ -201,7 +201,7 @@ describe.skipIf(!url)("US-12 create a tenancy", () => {
     expect(await field({ startDate: "2026-11-20" })).toEqual([{ path: "paidUpTo", code: "required" }]);
   });
 
-  test("an existing tenancy still can't overlap another on the same unit", async () => {
+  test("TC-TEN-003.3 an existing tenancy still can't overlap another on the same unit", async () => {
     await at("2026-11-20T10:00");
     const unitId = await newUnit();
     await create({ unitId, startDate: "2026-06-10", paidUpTo: "2026-11" }); // to 09/06/2027
@@ -209,7 +209,7 @@ describe.skipIf(!url)("US-12 create a tenancy", () => {
     expect(clash.json().error.code).toBe("TENANCY_OVERLAP");
   });
 
-  test("FR-PROP-004 a tenancy starting today makes the unit Occupied at once, recorded as automatic", async () => {
+  test("TC-PROP-004.1 a tenancy starting today makes the unit Occupied at once, recorded as automatic", async () => {
     await at("2027-01-10T10:00");
     const unitId = await newUnit();
     await call("POST", `/units/${unitId}/status`, admin, { status: "reserved" });
@@ -249,7 +249,7 @@ describe.skipIf(!url)("US-12 create a tenancy", () => {
     expect(toOccupied).toHaveLength(1);
   });
 
-  test("the job leaves Unavailable alone: the Admin took the unit off the market on purpose", async () => {
+  test("TC-PROP-004.2 the job leaves Unavailable alone: the Admin took the unit off the market on purpose", async () => {
     await at("2027-01-10T10:00");
     const unitId = await newUnit();
     await create({ unitId, startDate: "2027-01-25" });
@@ -259,7 +259,7 @@ describe.skipIf(!url)("US-12 create a tenancy", () => {
     expect(await unitStatus(unitId)).toBe("unavailable");
   });
 
-  test("a renter's and a unit's tenancies list, newest first, ID masked", async () => {
+  test("TC-RNT-005.1 a renter's and a unit's tenancies list, newest first, ID masked", async () => {
     await at("2027-01-10T10:00");
     const unitId = await newUnit();
     await create({ unitId, startDate: "2027-02-01", durationMonths: 6 });
@@ -272,7 +272,7 @@ describe.skipIf(!url)("US-12 create a tenancy", () => {
     expect((await call("GET", "/tenancies", admin)).statusCode).toBe(400);
   });
 
-  test("the form is checked; a missing renter or unit is 'not found'", async () => {
+  test("TC-TEN-001.7 the form is checked; a missing renter or unit is 'not found'", async () => {
     await at("2027-01-10T10:00");
     const unitId = await newUnit();
     for (const body of [
@@ -285,7 +285,7 @@ describe.skipIf(!url)("US-12 create a tenancy", () => {
     expect((await create({ unitId: newId(), startDate: "2027-02-01" })).statusCode).toBe(404);
   });
 
-  test("CR-006 an Agent can't list, create or open tenancies", async () => {
+  test("TC-ACL-006.9 CR-006 an Agent can't list, create or open tenancies", async () => {
     await at("2027-01-10T10:00");
     const unitId = await newUnit();
     const t = (await create({ unitId, startDate: "2027-03-01" })).json().tenancy;
