@@ -16,6 +16,7 @@ import {
 } from "../api/photos.ts";
 import { FormError } from "../components/AuthShell.tsx";
 import { Confirmable } from "../components/Confirmable.tsx";
+import { useDialogFocus } from "../components/useDialogFocus.ts";
 import { errorMessage } from "../lib/errors.ts";
 import { PhotoPrepError, preparePhoto } from "../lib/photos.ts";
 
@@ -296,17 +297,13 @@ function PhotoViewer(props: {
     },
   });
 
+  // Focus in, Tab kept inside, Escape closes, focus back to the thumbnail (WCAG 2.4.3).
+  useDialogFocus(ref, () => close.current());
   useEffect(() => {
-    ref.current?.querySelector<HTMLButtonElement>("button")?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !e.defaultPrevented) close.current();
-    };
-    document.addEventListener("keydown", onKey);
     // The page behind doesn't scroll along with the pop-up.
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
-      document.removeEventListener("keydown", onKey);
       document.body.style.overflow = overflow;
     };
   }, []);

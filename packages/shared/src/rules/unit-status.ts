@@ -3,6 +3,22 @@ import type { UnitStatus } from "../schemas/properties.ts";
 /** FR-ACL-002 (CR-006): the statuses in which a unit is available, and so the only units Agents see. */
 export const AVAILABLE_STATUSES = ["vacant", "notice_given"] as const satisfies readonly UnitStatus[];
 
+/**
+ * FR-PROP-004: the reasons the app itself records for an automatic status change. Stored as written here (the
+ * history is data), and shown in the reader's language by the web app, which looks them up by these keys.
+ */
+export const AUTOMATIC_REASONS = {
+  tenancyStarted: "Tenancy started",
+  renterMovedOut: "Renter moved out",
+  tenancyDeleted: "Tenancy deleted",
+} as const;
+
+/** The key of an automatic reason, or undefined for anything else (an Admin's own words). */
+export const automaticReasonKey = (reason: string | null) =>
+  (Object.keys(AUTOMATIC_REASONS) as (keyof typeof AUTOMATIC_REASONS)[]).find(
+    (key) => AUTOMATIC_REASONS[key] === reason,
+  );
+
 /** What a unit's tenancies say its status is: Occupied while one is active, otherwise Vacant (FR-PROP-004). */
 export type ImpliedStatus = "vacant" | "occupied";
 

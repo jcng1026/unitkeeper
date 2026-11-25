@@ -522,6 +522,7 @@ upcoming viewings (Sprint 5).
 | Run the nightly status job now (instead of waiting for 00:00) | Restart the worker: it catches up on start-up (`npm run dev:worker`) |
 | Generate a migration after changing `apps/api/src/db/schema/` | `npm run db:generate -w @unitkeeper/api -- --name what_changed`, then `npm run db:migrate -w @unitkeeper/api` |
 | See which containers are running | `docker compose -f compose.dev.yaml ps` |
+| Check accounts for the end-of-sprint checks (development only): Check Admin `check-admin@unitkeeper.test` and Check Agent `check-agent@unitkeeper.test` | `npm run check-accounts -w @unitkeeper/api` creates them, or gives them a new password and 2FA secret (their sessions end). The passwords and secrets go only to `data/check-accounts.json` (git-ignored). The current 6-digit code: `npm run check-accounts -w @unitkeeper/api -- code agent` (or `admin`). Sign them in at http://localhost:5173: it keeps its own cookies, so your own sign-in at http://127.0.0.1:5173 stays. Refuses to run in production. |
 
 ## 8. When something goes wrong
 

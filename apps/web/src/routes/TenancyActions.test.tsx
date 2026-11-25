@@ -148,7 +148,7 @@ test("TC-TEN-009.2 change rent: months already paid can't be picked; a refusal i
   });
 });
 
-test("a renewed tenancy links to its renewal and offers no second 'Renew'; rent changes are listed", async () => {
+test("TC-TEN-008.4 a renewed tenancy links to its renewal and offers no second 'Renew'; rent changes are listed", async () => {
   fakeApi({
     "GET /me": admin,
     [`GET /tenancies/${TEN}`]: () => ({

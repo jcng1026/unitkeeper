@@ -245,7 +245,7 @@ tenancy updates the unit status in the same transaction.
 | Normalisation | API (`sharp`) | Re-encode images to JPEG, strip all metadata incl. GPS, make 320 px thumbnail |
 | Storage | Disk | `/data/files/{yyyy}/{mm}/{uuid}.{pdf\|jpg}` — random names, never the original file name |
 | Metadata | DB | `files` row: id, kind, size, sha256, mime, uploaded_by, created_at |
-| Download | API | Permission check → audit (agreements) → stream with `Content-Disposition` and `Cache-Control: private, no-store` |
+| Download | API | Permission check → audit (agreements) → stream with `Content-Disposition`; agreements `Cache-Control: no-store`, photos `private, max-age=86400` |
 
 ### 6.4 Agreement scanner (CR-001, FR-DOC-004 to -010)
 
@@ -286,7 +286,8 @@ language. A CI script fails if `en.json` and `zh-CN.json` key sets differ (NFR-L
 
 ### 6.6 PWA and offline policy
 The service worker caches **only** the app shell (HTML, JS, CSS, fonts, icons, OpenCV module). API
-responses are never cached (`Cache-Control: no-store`). Offline → a full-screen "You're offline"
+responses are never cached (`Cache-Control: no-store`), except photos, which the browser itself may keep for a
+day (`private, max-age=86400`; security design §4.5). Offline → a full-screen "You're offline"
 banner; no data is available offline (decision Q6, Phase 3).
 
 ## 7. Deployment view

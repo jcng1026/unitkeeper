@@ -37,34 +37,34 @@ O5 traceable viewings · O6 accountability · O7 on-time, reliable delivery.
 | FR-AUTH-014 | M | US-05 | O2 | T | TC-AUTH-014 |
 | FR-AUTH-015 | M | US-05, US-25 | O2 | T | TC-AUTH-015 |
 | FR-ACL-001 | M | US-07, US-08 | O4 | T | TC-ACL-001 |
-| FR-ACL-002 | M | US-08, US-19 | O4 | T | TC-ACL-002, TC-ACL-002.6 to .10 |
+| FR-ACL-002 | M | US-08, US-19 | O4 | T | TC-ACL-002, TC-ACL-002.6 to .11 |
 | FR-ACL-003 | M | US-27, US-29 | O4, O5 | T | TC-ACL-003 |
 | FR-ACL-004 | M | US-08 | O4, O6 | T | TC-ACL-004 |
 | FR-ACL-005 | M | US-08 | O4 | T | TC-ACL-005 |
-| FR-ACL-006 | M | US-11, US-16, US-17 | O4 | T | TC-ACL-006 |
+| FR-ACL-006 | M | US-11, US-16, US-17 | O4 | T | TC-ACL-006, TC-ACL-006.4 to .11 |
 | FR-ACL-007 | S | US-39 | O3 | T | TC-DEL-001 … TC-DEL-009, TC-ACL-006.6 |
 | FR-PROP-001 | M | US-06 | O2 | T | TC-PROP-001 |
 | FR-PROP-002 | M | US-06 | O2 | T | TC-PROP-002 |
 | FR-PROP-003 | M | US-06, US-09 | O2 | T | TC-PROP-003 |
-| FR-PROP-004 | M | US-09 | O2 | T | TC-PROP-004 |
+| FR-PROP-004 | M | US-09 | O2 | T | TC-PROP-004, TC-PROP-004.1 to .6 |
 | FR-PROP-005 | M | US-09 | O2, O6 | T | TC-PROP-005 |
 | FR-PROP-006 | — | removed (CR-006) | — | — | — |
 | FR-PROP-007 | — | removed (CR-006) | — | — | — |
-| FR-PROP-008 | M | US-10 | O2, O3 | T, D | TC-PROP-008, TC-PROP-008.2 (rent status with US-20, viewings with Sprint 5) |
+| FR-PROP-008 | M | US-10 | O2, O3 | T, D | TC-PROP-008, TC-PROP-008.2 to .7 (rent status with US-20, viewings with Sprint 5) |
 | FR-PROP-009 | M | US-09 | O2 | T | TC-PROP-009, TC-LAY-001 … TC-LAY-009 |
 | FR-RNT-001 | M | US-11 | O3 | T | TC-RNT-001 |
 | FR-RNT-002 | M | US-11 | O3 | T | TC-RNT-002 |
 | FR-RNT-003 | M | US-11 | O3 | T | TC-RNT-003 |
 | FR-RNT-004 | M | US-11 | O4, O6 | T | TC-RNT-004 |
-| FR-RNT-005 | M | US-08 | O3 | T | TC-RNT-005 |
-| FR-TEN-001 | M | US-12 | O1, O3 | T | TC-TEN-001 |
+| FR-RNT-005 | M | US-08 | O3 | T | TC-RNT-005.1, TC-RNT-005.2 |
+| FR-TEN-001 | M | US-12 | O1, O3 | T | TC-TEN-001.4 to .9 |
 | FR-TEN-002 | M | US-12 | O1 | T | TC-TEN-002 |
-| FR-TEN-003 | M | US-12 | O3 | T | TC-TEN-003 |
+| FR-TEN-003 | M | US-12 | O3 | T | TC-TEN-003, TC-TEN-003.2 to .4 |
 | FR-TEN-004 | M | US-14 | O3 | T | TC-TEN-004 |
-| FR-TEN-005 | M | US-13 | O1 | T | TC-TEN-005 |
+| FR-TEN-005 | M | US-13 | O1 | T | TC-TEN-005.1 to .9 |
 | FR-TEN-006 | M | US-14 | O1, O3 | T | TC-TEN-006 |
 | FR-TEN-007 | M | US-14, US-33 | O3 | T | TC-TEN-007 |
-| FR-TEN-008 | S | US-14 | O3 | T | TC-TEN-008 |
+| FR-TEN-008 | S | US-14 | O3 | T | TC-TEN-008, TC-TEN-008.2 to .4 |
 | FR-TEN-009 | M | US-14 | O1 | T | TC-TEN-009 |
 | FR-TEN-010 | S | US-15 | O3 | T | TC-TEN-010 |
 | FR-DOC-001 | M | US-16 | O2 | T | TC-DOC-001, TC-DOC-001.2, TC-DOC-001.3, TC-DOC-004, TC-DOC-005 |
@@ -82,7 +82,7 @@ O5 traceable viewings · O6 accountability · O7 on-time, reliable delivery.
 | FR-DOC-013 | S | US-19 | O2, O5 | T | TC-DOC-013, TC-DOC-013.2, TC-DOC-013.3 |
 | FR-DOC-014 | M | US-20 | O1 | T | TC-DOC-014 |
 | FR-RENT-001 | M | US-12 | O1 | T | TC-RENT-001 |
-| FR-RENT-002 | M | US-12 | O1 | T | TC-RENT-002 |
+| FR-RENT-002 | M | US-12 | O1 | T | TC-RENT-002, TC-RENT-002.1 to .8 |
 | FR-RENT-003 | M | US-20 | O1 | T | TC-RENT-003 |
 | FR-RENT-004 | M | US-20 | O1 | T | TC-RENT-004 |
 | FR-RENT-005 | M | US-20, US-21 | O1 | T | TC-RENT-005 |

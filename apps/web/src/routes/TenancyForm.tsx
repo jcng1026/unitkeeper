@@ -19,6 +19,7 @@ import { portfolioKey, useUnit } from "../api/properties.ts";
 import { type RenterSummary, useRenters } from "../api/renters.ts";
 import { tenanciesApi, tenanciesKey } from "../api/tenancies.ts";
 import { FormError } from "../components/AuthShell.tsx";
+import { useDialogFocus } from "../components/useDialogFocus.ts";
 import { errorMessage, fieldFailed } from "../lib/errors.ts";
 import { monthName } from "../lib/months.ts";
 import { useDebounced } from "../lib/useDebounced.ts";
@@ -317,6 +318,8 @@ function AddRenterDialog({
   // focus back to the first field).
   const close = useRef(onClose);
   close.current = onClose;
+  // Tab stays inside, and focus goes back to the renter box on close (WCAG 2.4.3). Escape: its own rule below.
+  useDialogFocus(ref);
   useEffect(() => {
     const dialog = ref.current;
     dialog?.querySelector<HTMLInputElement>("input")?.focus();

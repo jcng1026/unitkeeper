@@ -173,6 +173,18 @@ describe.skipIf(!url)("US-19 unit photos", () => {
     expect(await deniedCount()).toBe(before + 2);
   });
 
+  test("TC-ACL-002.11 FR-ACL-004 a removed photo is just 'not found' for an Agent: no refusal is recorded", async () => {
+    const unitId = await newUnit();
+    const { id, fileId } = (await add(unitId, admin)).json().photo;
+    expect((await json("DELETE", `/photos/${id}`, admin)).statusCode).toBe(204);
+    const before = await deniedCount();
+    expect((await file(fileId, tan, "?size=thumb")).statusCode).toBe(404);
+    expect(await deniedCount()).toBe(before);
+    // A made-up id is still a refusal worth recording.
+    expect((await file(newId(), tan)).statusCode).toBe(404);
+    expect(await deniedCount()).toBe(before + 1);
+  });
+
   test("TC-DOC-013.2 a deleted unit's photos are gone; a removed photo is not found", async () => {
     const unitId = await newUnit();
     const first = (await add(unitId, admin)).json().photo;

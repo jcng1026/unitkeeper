@@ -236,6 +236,7 @@ test("TC-DOC-004 the camera opens first where there is one; a refused camera is 
   // Focus starts inside the full-screen camera, not on the page it covers.
   expect(document.activeElement).toBe(within(camera).getByRole("button", { name: "Close" }));
   expect(within(camera).getByRole("button", { name: "Take photo of page" })).toHaveProperty("disabled", true);
-  fireEvent.click(within(camera).getByRole("button", { name: "Close" }));
+  // Escape closes it, like Close.
+  fireEvent.keyDown(document, { key: "Escape" });
   expect(await screen.findByRole("button", { name: "Open camera" })).toBeTruthy();
 });

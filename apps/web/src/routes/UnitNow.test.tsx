@@ -72,7 +72,7 @@ const withStatus = (status: string) => ({
   [`GET /units/${UNIT}`]: () => ({ status: 200, json: { unit: { ...unit, status, statusOptions: [] } } }),
 });
 
-test("US-10 who lives here now, their dates and rent, and this month's due date — at the top", async () => {
+test("TC-PROP-008.3 US-10 who lives here now, their dates and rent, and this month's due date — at the top", async () => {
   const current = tenancy("t1", "active", "2027-01-15", "2028-01-14");
   fakeApi(
     routes([tenancy("t2", "upcoming", "2028-01-15", "2029-01-14"), current], {
@@ -107,7 +107,7 @@ test("US-10 who lives here now, their dates and rent, and this month's due date 
   expect(now.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
-test("past its end date without a move-out, the renter still counts as living here", async () => {
+test("TC-PROP-008.4 past its end date without a move-out, the renter still counts as living here", async () => {
   fakeApi(
     routes([tenancy("t1", "expired", "2025-01-15", "2026-01-14")], {
       "GET /tenancies/t1": () => ({ status: 404 }),
@@ -119,7 +119,7 @@ test("past its end date without a move-out, the renter still counts as living he
   expect(within(now).getByText("Expired")).toBeTruthy();
 });
 
-test("only a future tenancy: shown as the next one, and no schedule is fetched", async () => {
+test("TC-PROP-008.5 only a future tenancy: shown as the next one, and no schedule is fetched", async () => {
   const calls = fakeApi(routes([tenancy("t2", "upcoming", "2099-01-15", "2100-01-14")]));
   renderAt(`/units/${UNIT}`);
   const now = await card();
@@ -129,7 +129,7 @@ test("only a future tenancy: shown as the next one, and no schedule is fetched",
   expect(calls.some((c) => c.route === "GET /tenancies/t2")).toBe(false);
 });
 
-test("no tenancy at all: empty since when, the asking rent, and 'New tenancy' as the main button", async () => {
+test("TC-PROP-008.6 no tenancy at all: empty since when, the asking rent, and 'New tenancy' as the main button", async () => {
   fakeApi(routes([], withStatus("vacant")));
   renderAt(`/units/${UNIT}`);
   const now = await card();
@@ -150,7 +150,7 @@ test('TC-LAY-010 no tenancy, but not Vacant: the card names the status and its d
   expect(within(now).queryByText(/^Empty since/)).toBeNull();
 });
 
-test("a move-out recorded for a later date: the renter still lives here until then", async () => {
+test("TC-PROP-008.7 a move-out recorded for a later date: the renter still lives here until then", async () => {
   // Started long ago (the card compares with the real today), leaving far in the future.
   const closing = { ...tenancy("t1", "closed", "2020-01-15", "2100-01-14"), moveOutDate: "2099-09-30" };
   fakeApi(routes([closing], { "GET /tenancies/t1": () => ({ status: 404 }) }));

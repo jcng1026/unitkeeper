@@ -11,7 +11,7 @@ test("TC-TEN-004 status is derived from the dates and the move-out (Malaysia's t
   expect(tenancyStatus({ ...t, moveOutDate: "2027-09-30" }, "2027-06-01")).toBe("closed");
 });
 
-test("the tenancy form: whole months 1–120, rent above zero, a real calendar date", () => {
+test("TC-TEN-001.9 the tenancy form: whole months 1–120, rent above zero, a real calendar date", () => {
   const ok = {
     unitId: "01a00000-0000-7000-8000-000000000001",
     renterId: "01a00000-0000-7000-8000-000000000002",
@@ -52,7 +52,7 @@ test("TC-TEN-005.1 'rent paid up to': required for a past start, refused for a f
   expect(TenancyInput.safeParse({ ...june, paidUpTo: "2026-13" }).success).toBe(false);
 });
 
-test("US-13 story: paid up to November 2026 marks June–November as migrated, December onwards open", () => {
+test("TC-TEN-005.9 US-13 story: paid up to November 2026 marks June–November as migrated, December onwards open", () => {
   const dues = rentPeriods("2026-06-10", 12).map((p) => p.dueDate);
   expect(dues.filter((d) => isMigrated(d, "2026-11"))).toEqual([
     "2026-06-10",
