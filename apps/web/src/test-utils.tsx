@@ -15,7 +15,9 @@ export function fakeApi(routes: Record<string, Handler>) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = String(input).replace(/^\/api\/v1/, "");
     const route = `${init?.method ?? "GET"} ${path}`;
-    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    // A file (US-16 uploads) is kept as it is; anything else was sent as JSON.
+    const body =
+      init?.body instanceof Blob ? init.body : init?.body ? JSON.parse(String(init.body)) : undefined;
     calls.push({ route, body, headers: (init?.headers ?? {}) as Record<string, string> });
     const handler = routes[route];
     const answer = handler ? handler(body) : { status: 404, json: { error: { code: "NOT_FOUND" } } };

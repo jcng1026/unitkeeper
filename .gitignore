@@ -9,3 +9,6 @@ test-results/
 *.local
 *.log
 .DS_Store
+
+# Uploaded files in development (FILES_DIR defaults here): agreements and photos never go into git.
+data/

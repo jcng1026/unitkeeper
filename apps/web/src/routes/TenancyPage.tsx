@@ -13,6 +13,7 @@ import {
   useTenancy,
 } from "../api/tenancies.ts";
 import { DeleteRecord } from "../components/Confirmable.tsx";
+import { Agreement } from "./Agreement.tsx";
 import { Deposits } from "./Deposits.tsx";
 import { TenancyActions } from "./TenancyActions.tsx";
 
@@ -158,6 +159,8 @@ export function TenancyPage() {
           </div>
         </section>
       )}
+
+      <Agreement tenancyId={x.id} />
 
       <Deposits tenancy={x} />
 

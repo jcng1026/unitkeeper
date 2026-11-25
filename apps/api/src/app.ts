@@ -11,6 +11,8 @@ import { AppError } from "./lib/errors.ts";
 import { type Mailer, memoryMailer } from "./mail/mailer.ts";
 import { type RateLimit, authRoutes } from "./modules/auth/routes.ts";
 import { propertyRoutes } from "./modules/properties/routes.ts";
+import { defaultFilesDir, fileStore } from "./files/store.ts";
+import { agreementRoutes } from "./modules/agreements/routes.ts";
 import { renterRoutes } from "./modules/renters/routes.ts";
 import { tenancyRoutes } from "./modules/tenancies/routes.ts";
 import { userRoutes } from "./modules/users/routes.ts";
@@ -36,6 +38,8 @@ export interface AppOptions {
    * Set TRUST_PROXY to the proxy's address in production. Off by default: a forged header must not be believed.
    */
   trustProxy?: boolean | string;
+  /** Where uploaded files are stored (FILES_DIR). Default: the repo's data/files, for development. */
+  filesDir?: string;
 }
 
 /**
@@ -82,6 +86,18 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
       return reply
         .code(error.statusCode)
         .send({ error: { code: error.code, message: error.messageKey, details: error.details } });
+    }
+    // Fastify's own refusals (body too large, a type it can't read, bad JSON) are the client's: say so, not 500.
+    const status = (error as { statusCode?: number }).statusCode;
+    if (status && status >= 400 && status < 500) {
+      const codes: Record<number, string> = {
+        400: "BAD_REQUEST",
+        404: "NOT_FOUND",
+        413: "PAYLOAD_TOO_LARGE",
+        415: "UNSUPPORTED_MEDIA_TYPE",
+      };
+      const code = codes[status] ?? `HTTP_${status}`;
+      return reply.code(status).send({ error: { code, message: `errors.http.${status}` } });
     }
     if (error instanceof ZodError) {
       return reply.code(400).send({
@@ -136,6 +152,12 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
       propertyRoutes(api, { db, clock, requirePermission });
       renterRoutes(api, { db, clock, requirePermission });
       tenancyRoutes(api, { db, clock, requirePermission });
+      agreementRoutes(api, {
+        db,
+        clock,
+        files: fileStore(options.filesDir ?? defaultFilesDir()),
+        requirePermission,
+      });
     });
   }
 
