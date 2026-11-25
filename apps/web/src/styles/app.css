@@ -1817,3 +1817,10 @@ a.btn {
   outline: 3px solid var(--accent);
   outline-offset: 3px;
 }
+
+/* US-10: the current tenancy's agreement and condition photos, inside the "now" card. */
+.now-papers {
+  margin: 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}

@@ -125,7 +125,8 @@ test("only a future tenancy: shown as the next one, and no schedule is fetched",
   const now = await card();
   expect(within(now).getByText("Next tenancy")).toBeTruthy();
   expect(within(now).queryByText(/This month's rent/)).toBeNull();
-  expect(calls.some((c) => c.route.startsWith("GET /tenancies/"))).toBe(false);
+  // The schedule (GET /tenancies/:id) isn't fetched; the agreement and photo-set lists are (US-10).
+  expect(calls.some((c) => c.route === "GET /tenancies/t2")).toBe(false);
 });
 
 test("no tenancy at all: empty since when, the asking rent, and 'New tenancy' as the main button", async () => {
@@ -157,4 +158,74 @@ test("a move-out recorded for a later date: the renter still lives here until th
   const now = await card();
   expect(within(now).getByText("Lives here now")).toBeTruthy();
   expect(within(now).getByText("Moving out 30/09/2099")).toBeTruthy();
+});
+
+test("TC-PROP-008 the current tenancy's agreement (download at once) and condition photos, on the unit page", async () => {
+  const photo = (id: string) => ({
+    id,
+    fileId: `f-${id}`,
+    caption: null,
+    width: 1,
+    height: 1,
+    createdAt: "2027-01-10T00:00:00Z",
+  });
+  fakeApi(
+    routes([tenancy("t1", "active", "2027-01-15", "2028-01-14")], {
+      "GET /tenancies/t1": () => ({ status: 404 }),
+      "GET /tenancies/t1/agreements": () => ({
+        status: 200,
+        json: {
+          agreements: [
+            {
+              id: "a2",
+              version: 2,
+              fileId: "f-a2",
+              source: "scan",
+              pageCount: 3,
+              sizeBytes: 1,
+              uploadedBy: "Wong",
+              createdAt: "2027-01-12T00:00:00Z",
+            },
+            {
+              id: "a1",
+              version: 1,
+              fileId: "f-a1",
+              source: "upload",
+              pageCount: null,
+              sizeBytes: 1,
+              uploadedBy: "Wong",
+              createdAt: "2027-01-10T00:00:00Z",
+            },
+          ],
+        },
+      }),
+      "GET /tenancies/t1/photo-sets": () => ({
+        status: 200,
+        json: { moveIn: [photo("i1"), photo("i2"), photo("i3")], moveOut: [], max: 60 },
+      }),
+    }),
+  );
+  renderAt(`/units/${UNIT}`);
+  const now = await card();
+  // The newest version, marked as a scan, one tap to download (through the API: checked and audited).
+  const download = await within(now).findByRole("link", { name: "Download version 2" });
+  expect(download.getAttribute("href")).toBe("/api/v1/files/f-a2");
+  expect(download.hasAttribute("download")).toBe(true);
+  expect(within(now).getByText(/Version 2 · Scanned/)).toBeTruthy();
+  expect(await within(now).findByText("Move-in 3 · Move-out none")).toBeTruthy();
+});
+
+test("TC-PROP-008.2 a tenancy without an agreement or photos says so; nothing is asked of the user", async () => {
+  fakeApi(
+    routes([tenancy("t1", "active", "2027-01-15", "2028-01-14")], {
+      "GET /tenancies/t1": () => ({ status: 404 }),
+      "GET /tenancies/t1/agreements": () => ({ status: 200, json: { agreements: [] } }),
+      "GET /tenancies/t1/photo-sets": () => ({ status: 200, json: { moveIn: [], moveOut: [], max: 60 } }),
+    }),
+  );
+  renderAt(`/units/${UNIT}`);
+  const now = await card();
+  expect(await within(now).findByText("None yet")).toBeTruthy();
+  expect(await within(now).findByText("Move-in none · Move-out none")).toBeTruthy();
+  expect(within(now).queryByRole("link", { name: /Download/ })).toBeNull();
 });

@@ -2,8 +2,10 @@ import { businessDate, can, formatDate, formatRM } from "@unitkeeper/shared";
 import { ChevronLeft, Pencil, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link, useOutletContext, useParams } from "react-router";
+import { agreementFileUrl, useAgreements } from "../api/agreements.ts";
 import type { Me } from "../api/auth.ts";
 import { ApiError } from "../api/client.ts";
+import { usePhotoSets } from "../api/photos.ts";
 import { type Unit, useUnit } from "../api/properties.ts";
 import { type TenancySummary, useTenancies, useTenancy } from "../api/tenancies.ts";
 import { FormError } from "../components/AuthShell.tsx";
@@ -15,8 +17,9 @@ import { UnitStatusSection } from "./UnitStatusSection.tsx";
 import { useUnitFacts } from "./Units.tsx";
 
 /**
- * US-10 (first part): one page per unit. For now its details and status; the current tenancy, rent, photos and
- * viewings join as those features arrive (Sprints 2–5).
+ * US-10 (FR-PROP-008): one page per unit: who lives there now (Admins), with the agreement and condition photos,
+ * the tenancies, the unit's details, photos and status. Rent status (payments, Sprint 4) and viewings (Sprint 5)
+ * join with their sprints.
  */
 export function UnitPage() {
   const { t } = useTranslation();
@@ -164,8 +167,8 @@ function nowAndNext(tenancies: TenancySummary[], today: string) {
 }
 
 /**
- * US-10 (FR-PROP-008, first part): the current renter and tenancy, and this month's due date and amount; or the
- * next tenancy; or "No tenancy" with a way to add one. Agreement, photo sets, rent status and viewings join with
+ * US-10 (FR-PROP-008): the current renter and tenancy, this month's due date and amount, its agreement and
+ * condition photos; or the next tenancy; or "No tenancy" with a way to add one. Rent status and viewings join with
  * their sprints. Admin only (CR-006).
  */
 function NowCard({ unit }: { unit: Unit }) {
@@ -208,6 +211,7 @@ function NowCard({ unit }: { unit: Unit }) {
                 })}
               </p>
             )}
+            <TenancyPapers tenancyId={shown.id} />
             <div className="btns">
               <Link className="btn secondary small" to={`/tenancies/${shown.id}`}>
                 {t("openTenancy")}
@@ -243,5 +247,60 @@ function NowCard({ unit }: { unit: Unit }) {
         )}
       </div>
     </section>
+  );
+}
+
+/**
+ * US-10 (FR-PROP-008): the tenancy's current agreement (to download at once, audited) and how many condition
+ * photos each set has, without leaving the unit page. Admin only, like the card (FR-ACL-006, CR-004).
+ */
+function TenancyPapers({ tenancyId }: { tenancyId: string }) {
+  const { t } = useTranslation();
+  const agreements = useAgreements(tenancyId);
+  const sets = usePhotoSets(tenancyId);
+  const latest = agreements.data?.[0];
+  const count = (n: number) => (n > 0 ? String(n) : t("noneShort"));
+  return (
+    <dl className="kv now-papers">
+      <div>
+        <dt>{t("agreement")}</dt>
+        <dd>
+          {agreements.isPending ? (
+            t("loading")
+          ) : agreements.isError ? (
+            errorMessage(t, agreements.error)
+          ) : latest ? (
+            <>
+              {t("versionN", { n: latest.version })}
+              {latest.source === "scan" && ` · ${t("scanned")}`}
+              {" · "}
+              <a
+                className="text-link"
+                href={agreementFileUrl(latest.fileId)}
+                download
+                aria-label={t("openVersion", { n: latest.version })}
+              >
+                {t("open")}
+              </a>
+            </>
+          ) : (
+            t("noneYet")
+          )}
+        </dd>
+      </div>
+      <div>
+        <dt>{t("photos")}</dt>
+        <dd>
+          {sets.isPending
+            ? t("loading")
+            : sets.isError
+              ? errorMessage(t, sets.error)
+              : t("photoSetsSummary", {
+                  in: count(sets.data.moveIn.length),
+                  out: count(sets.data.moveOut.length),
+                })}
+        </dd>
+      </div>
+    </dl>
   );
 }
