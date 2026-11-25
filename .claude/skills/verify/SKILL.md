@@ -69,7 +69,8 @@ tree), then check the port is free. Leave the database running unless the user s
 ## 3. Sign in
 
 UnitKeeper has no sign-up; accounts need an invitation and an authenticator app (2FA), so **the user
-signs in, not Claude**.
+signs in to their own account, not Claude**. For the checks, Claude uses the development **check accounts**
+instead (below).
 
 - Open http://127.0.0.1:5173 in the browser pane. If it shows the sign-in page, ask the user to sign in
   there (bring the pane back with Ctrl+Shift+B if it's hidden). "Trust this device for 30 days" saves them
@@ -79,11 +80,13 @@ signs in, not Claude**.
   tool), so the session cookie is sent without you ever handling it. `GET /api/v1/me` returns `user` and
   `csrfToken`; send the token as the `x-csrf-token` header on every non-GET request (without it: 403).
   Unknown fields in a body get 400.
-- **Agent checks need an Agent account.** The development database may have only the user's Admin
-  (`select role, status, count(*) from users group by role, status;`). If so, the Agent rules are covered by
-  `apps/api/src/modules/properties/agent-scope.int.test.ts` and the `TC-ACL-*` tests; say the Agent UI wasn't
-  checked, or ask the user to invite an Agent (dev guide §6.6) and sign in as them. Signing in as the Agent
-  replaces the Admin's session in the pane.
+- **Check accounts (Admin and Agent).** `npm run check-accounts -w @unitkeeper/api` creates Check Admin and
+  Check Agent (or renews their password and 2FA secret) and writes them to `data/check-accounts.json`
+  (git-ignored). Sign in at **http://localhost:5173**, not 127.0.0.1: the browser keeps separate cookies per
+  host, so the user's own session stays signed in. Read the email and password from the file (never repeat them
+  in chat); get the current code with `npm run check-accounts -w @unitkeeper/api -- code agent`, type the six
+  digits, then press _Verify_ (the code isn't sent on its own). Development only: the script refuses to run in
+  production.
 - Without a signed-in user you can still check: signed-out pages, `GET /api/v1/health`, and that protected
   endpoints refuse (`GET /api/v1/me` and `GET /api/v1/units` → 401).
 - In Git Bash, pass URLs whole (`http://127.0.0.1:5173/api/v1/me`); a bare `/api/...` argument gets

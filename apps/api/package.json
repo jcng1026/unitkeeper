@@ -14,7 +14,8 @@
     "test": "vitest run",
     "db:migrate": "tsx src/db/migrate.ts",
     "db:generate": "drizzle-kit generate",
-    "create-admin": "tsx src/cli/create-admin.ts"
+    "create-admin": "tsx src/cli/create-admin.ts",
+    "check-accounts": "tsx src/db/check-accounts.ts"
   },
   "devDependencies": {
     "@types/nodemailer": "^8.0.2",
