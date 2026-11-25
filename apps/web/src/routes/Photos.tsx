@@ -10,7 +10,9 @@ import {
   photoSetsKey,
   photoUrl,
   photosApi,
+  unitPhotosKey,
   usePhotoSets,
+  useUnitPhotos,
 } from "../api/photos.ts";
 import { FormError } from "../components/AuthShell.tsx";
 import { Confirmable } from "../components/Confirmable.tsx";
@@ -29,9 +31,8 @@ function photoError(t: TFunction, err: unknown) {
 }
 
 interface Opened {
-  kind: PhotoSetKind;
+  title: string;
   photo: Photo;
-  n: number;
 }
 
 /**
@@ -48,7 +49,13 @@ export function Photos({ tenancyId }: { tenancyId: string }) {
   const both = !!data && data.moveIn.length > 0 && data.moveOut.length > 0;
   const photosOf = (kind: PhotoSetKind) => (kind === "move-in" ? data?.moveIn : data?.moveOut) ?? [];
   const open = (kind: PhotoSetKind) => (photo: Photo) =>
-    setOpened({ kind, photo, n: photosOf(kind).findIndex((p) => p.id === photo.id) + 1 });
+    setOpened({
+      photo,
+      title: t("photoN", {
+        set: setName(t, kind),
+        n: photosOf(kind).findIndex((p) => p.id === photo.id) + 1,
+      }),
+    });
   return (
     <section className="section">
       <div className="sechead">
@@ -72,12 +79,15 @@ export function Photos({ tenancyId }: { tenancyId: string }) {
         ) : (
           <div className="photo-sets">
             {KINDS.map((kind) => (
-              <PhotoSet
+              <PhotoGroup
                 key={kind}
-                tenancyId={tenancyId}
-                kind={kind}
+                title={setName(t, kind)}
+                addLabel={t("addPhotosTo", { set: setName(t, kind) })}
                 photos={photosOf(kind)}
                 max={data.max}
+                queryKey={photoSetsKey(tenancyId)}
+                add={(photo) => photosApi.add(tenancyId, kind, photo)}
+                labelFor={(i) => t("photoN", { set: setName(t, kind), n: i + 1 })}
                 onOpen={open(kind)}
               />
             ))}
@@ -85,7 +95,7 @@ export function Photos({ tenancyId }: { tenancyId: string }) {
         ))}
       {opened && (
         <PhotoViewer
-          tenancyId={tenancyId}
+          queryKey={photoSetsKey(tenancyId)}
           opened={opened}
           onClose={() => setOpened(null)}
           // The photo as saved, so the caption box shows what was kept (trimmed).
@@ -96,19 +106,28 @@ export function Photos({ tenancyId }: { tenancyId: string }) {
   );
 }
 
-function PhotoSet(props: {
-  tenancyId: string;
-  kind: PhotoSetKind;
+/**
+ * A group of photos (a condition set, or a unit's photos): count, thumbnails, and (unless read-only) adding
+ * several at once.
+ */
+function PhotoGroup(props: {
+  title: string;
+  addLabel: string;
   photos: Photo[];
   max: number;
+  queryKey: readonly unknown[];
+  /** Absent: read-only (an Agent looking at unit photos). */
+  add?: (photo: Blob) => Promise<unknown>;
+  labelFor: (index: number) => string;
   onOpen: (photo: Photo) => void;
+  emptyText?: string;
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const name = setName(t, props.kind);
   const full = props.photos.length >= props.max;
+  const addOne = props.add;
 
   // One photo after another: each is prepared (HEIC → JPEG, shrunk) and sent on its own, so one bad photo
   // doesn't lose the others, and the limit is checked photo by photo.
@@ -123,7 +142,7 @@ function PhotoSet(props: {
     setProgress({ done: 0, total: chosen.length });
     try {
       for (const [i, file] of chosen.entries()) {
-        await photosApi.add(props.tenancyId, props.kind, await preparePhoto(file));
+        await addOne!(await preparePhoto(file));
         setProgress({ done: i + 1, total: chosen.length });
       }
       if (files.length > chosen.length) {
@@ -133,7 +152,7 @@ function PhotoSet(props: {
       setError(photoError(t, err));
     } finally {
       setProgress(null);
-      await queryClient.invalidateQueries({ queryKey: photoSetsKey(props.tenancyId) });
+      await queryClient.invalidateQueries({ queryKey: props.queryKey });
     }
   };
 
@@ -141,15 +160,15 @@ function PhotoSet(props: {
     <div className="photo-set">
       <div className="photo-set-head">
         <span className="l1">
-          {name}
-          <span className="t3">{` · ${t("photoCount", { n: props.photos.length, max: props.max })}`}</span>
+          {props.title}
+          {addOne && (
+            <span className="t3">{` · ${t("photoCount", { n: props.photos.length, max: props.max })}`}</span>
+          )}
         </span>
-        {!full && (
+        {addOne && !full && (
           <label className={`text-link ${progress ? "busy" : ""}`}>
             <ImagePlus size={14} strokeWidth={1.5} aria-hidden="true" />
-            {progress
-              ? t("addingPhotos", { done: progress.done, total: progress.total })
-              : t("addPhotosTo", { set: name })}
+            {progress ? t("addingPhotos", { done: progress.done, total: progress.total }) : props.addLabel}
             <input
               type="file"
               multiple
@@ -167,16 +186,12 @@ function PhotoSet(props: {
       </div>
       {error && <FormError>{error}</FormError>}
       {props.photos.length === 0 ? (
-        <p className="help">{t("noPhotos")}</p>
+        <p className="help">{props.emptyText ?? t("noPhotos")}</p>
       ) : (
         <ul className="photo-grid">
           {props.photos.map((p, i) => (
             <li key={p.id}>
-              <Thumb
-                photo={p}
-                label={p.caption ?? t("photoN", { set: name, n: i + 1 })}
-                onOpen={props.onOpen}
-              />
+              <Thumb photo={p} label={p.caption ?? props.labelFor(i)} onOpen={props.onOpen} />
             </li>
           ))}
         </ul>
@@ -249,21 +264,22 @@ function CompareByCaption(props: {
   );
 }
 
-/** One photo, large, to caption or remove. Escape or Close returns to the sets. */
+/** One photo, large, to caption or remove (or only to look at, read-only). Escape or Close returns. */
 function PhotoViewer(props: {
-  tenancyId: string;
+  queryKey: readonly unknown[];
   opened: Opened;
+  readOnly?: boolean;
   onClose: () => void;
   onSaved: (photo: Photo) => void;
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const { photo, kind, n } = props.opened;
+  const { photo, title } = props.opened;
   const [caption, setCaption] = useState(photo.caption ?? "");
   const ref = useRef<HTMLDivElement>(null);
   const close = useRef(props.onClose);
   close.current = props.onClose;
-  const refresh = () => queryClient.invalidateQueries({ queryKey: photoSetsKey(props.tenancyId) });
+  const refresh = () => queryClient.invalidateQueries({ queryKey: props.queryKey });
   const save = useMutation({
     mutationFn: () => photosApi.caption(photo.id, caption.trim() || null),
     onSuccess: async ({ photo: saved }) => {
@@ -295,7 +311,6 @@ function PhotoViewer(props: {
     };
   }, []);
 
-  const title = t("photoN", { set: setName(t, kind), n });
   const changed = caption.trim() !== (photo.caption ?? "");
   return (
     <div className="modal-backdrop">
@@ -313,42 +328,95 @@ function PhotoViewer(props: {
           </button>
         </div>
         <img className="photo-full" src={photoUrl(photo.fileId)} alt={photo.caption ?? title} />
-        <form
-          className="photo-caption-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            save.mutate();
-          }}
-        >
-          <label className="field grow">
-            <span>
-              {t("caption")}
-              <span className="t3"> · {t("optional")}</span>
-            </span>
-            <input
-              value={caption}
-              maxLength={100}
-              placeholder={t("captionHint")}
-              onChange={(e) => setCaption(e.target.value)}
+        {props.readOnly ? (
+          photo.caption && <p className="l1">{photo.caption}</p>
+        ) : (
+          <>
+            <form
+              className="photo-caption-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                save.mutate();
+              }}
+            >
+              <label className="field grow">
+                <span>
+                  {t("caption")}
+                  <span className="t3"> · {t("optional")}</span>
+                </span>
+                <input
+                  value={caption}
+                  maxLength={100}
+                  placeholder={t("captionHint")}
+                  onChange={(e) => setCaption(e.target.value)}
+                />
+              </label>
+              <button type="submit" className="btn" disabled={!changed || save.isPending}>
+                {save.isPending && <span className="spin" aria-hidden="true" />}
+                {t("save")}
+              </button>
+            </form>
+            {save.error && <FormError>{errorMessage(t, save.error)}</FormError>}
+            {remove.error && <FormError>{errorMessage(t, remove.error)}</FormError>}
+            <Confirmable
+              icon={<Trash2 size={20} strokeWidth={1.5} aria-hidden="true" />}
+              label={t("removePhoto")}
+              help={t("removePhotoHelp")}
+              confirmLabel={t("removePhoto")}
+              danger
+              busy={remove.isPending}
+              onConfirm={() => remove.mutate()}
             />
-          </label>
-          <button type="submit" className="btn" disabled={!changed || save.isPending}>
-            {save.isPending && <span className="spin" aria-hidden="true" />}
-            {t("save")}
-          </button>
-        </form>
-        {save.error && <FormError>{errorMessage(t, save.error)}</FormError>}
-        {remove.error && <FormError>{errorMessage(t, remove.error)}</FormError>}
-        <Confirmable
-          icon={<Trash2 size={20} strokeWidth={1.5} aria-hidden="true" />}
-          label={t("removePhoto")}
-          help={t("removePhotoHelp")}
-          confirmLabel={t("removePhoto")}
-          danger
-          busy={remove.isPending}
-          onConfirm={() => remove.mutate()}
-        />
+          </>
+        )}
       </div>
     </div>
+  );
+}
+
+/**
+ * US-19 (FR-DOC-013): a unit's general photos, for viewings and listings (not the tenancy's condition photos).
+ * Admins add, caption and remove them; Agents see those of available units, read-only (FR-ACL-002, CR-006).
+ */
+export function UnitPhotos({ unitId, canEdit }: { unitId: string; canEdit: boolean }) {
+  const { t } = useTranslation();
+  const list = useUnitPhotos(unitId);
+  const [opened, setOpened] = useState<Opened | null>(null);
+  const photos = list.data?.photos ?? [];
+  const labelFor = (i: number) => t("unitPhotoN", { n: i + 1 });
+  // Agents only see the section when there is something to show.
+  if (!canEdit && photos.length === 0) return null;
+  return (
+    <section className="section">
+      <div className="sechead">
+        <h3>{t("unitPhotos")}</h3>
+      </div>
+      {list.isPending && <p className="help">{t("loading")}</p>}
+      {list.isError && <FormError>{errorMessage(t, list.error)}</FormError>}
+      {list.data && (
+        <PhotoGroup
+          title={t("unitPhotosForViewings")}
+          addLabel={t("addUnitPhotos")}
+          photos={photos}
+          max={list.data.max}
+          queryKey={unitPhotosKey(unitId)}
+          add={canEdit ? (photo) => photosApi.addToUnit(unitId, photo) : undefined}
+          labelFor={labelFor}
+          emptyText={t("noUnitPhotos")}
+          onOpen={(photo) =>
+            setOpened({ photo, title: labelFor(photos.findIndex((p) => p.id === photo.id)) })
+          }
+        />
+      )}
+      {opened && (
+        <PhotoViewer
+          queryKey={unitPhotosKey(unitId)}
+          opened={opened}
+          readOnly={!canEdit}
+          onClose={() => setOpened(null)}
+          onSaved={(photo) => setOpened((o) => (o ? { ...o, photo } : o))}
+        />
+      )}
+    </section>
   );
 }

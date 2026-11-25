@@ -491,6 +491,18 @@ photos* instead. On a tenancy page, under *Agreement*, *Scan agreement*:
 Known limit: leaving through the tab bar, the sidebar or Back drops scanned pages without asking (only *Cancel*
 asks). Blocking those needs react-router's data router, which the app doesn't use yet.
 
+### 6.24 Unit photos (US-19)
+
+On a unit page, under *Unit photos*:
+
+| # | Do | Expect |
+|---|---|---|
+| 170 | As an Admin, *Add photos*, choose a few (HEIC too) | "Adding 1 of N…", then thumbnails and "N of 60" |
+| 171 | Tap one, caption it "Living room", *Save*; then *Remove photo* on another | The caption shows on the thumbnail; the removed one is gone |
+| 172 | As an Agent, open the same unit while it is Vacant or Notice Given | The photos, read-only: no *Add*, no caption box, no *Remove* |
+| 173 | As an Admin, set the unit to Reserved; as the Agent, reload | "Not found"; the audit log has `access.denied` |
+| 174 | As an Agent, paste the `/api/v1/files/…` address of a condition photo or agreement | "Not found"; the audit log has `access.denied` |
+
 Not yet possible, by design: viewing requests and their approval, and what deactivating an Agent does to their
 viewings (viewings, Sprint 5, CR-006); archiving and purging renters (Sprint 6); on
 the unit page: the agreement and photo sets (Sprint 3), this month's rent *status* (payments, Sprint 4) and
