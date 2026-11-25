@@ -1830,3 +1830,97 @@ a.btn {
   padding-top: 8px;
   border-top: 1px solid var(--line);
 }
+
+/* ---------- US-20/21 payments and rent status ---------- */
+.rent-status {
+  font-weight: 500;
+}
+.rent-status.block {
+  display: block;
+  font-size: 12px;
+}
+.rent-status.st-paid {
+  color: var(--pos);
+}
+.rent-status.st-overdue {
+  color: var(--neg);
+}
+.rent-status.st-partial {
+  color: var(--warn);
+}
+.rent-status.st-due {
+  color: var(--accent-ink);
+}
+.rent-status.st-upcoming,
+.rent-status.st-cancelled {
+  color: var(--text-3);
+  font-weight: 400;
+}
+.rent-month + .rent-month {
+  border-top: 1px solid var(--line);
+}
+.rent-month > .row {
+  width: 100%;
+  text-align: left;
+}
+.rent-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0 16px 16px 40px;
+}
+.rent-panel .help {
+  margin: 0;
+}
+.payments {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.payments li {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--raised);
+}
+.payments li.voided .payment-line {
+  opacity: 0.6;
+  text-decoration: line-through;
+}
+.payment-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+/* The same two lines as a list row: what and when, then who and the reference. */
+.payment-line .grow {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.payment-line .l1 {
+  font-weight: 500;
+}
+.payment-line .l2.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--text-2);
+}
+.payment-line .end {
+  flex-shrink: 0;
+}
+.payment-actions {
+  gap: 16px;
+}
+.payment-form h4 {
+  margin: 0;
+}

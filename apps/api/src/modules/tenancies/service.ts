@@ -20,6 +20,7 @@ import { audit } from "../../audit/write.ts";
 import type { Db } from "../../db/client.ts";
 import {
   deposits,
+  payments,
   properties,
   rentAmendments,
   rentPeriods,
@@ -31,6 +32,7 @@ import {
 import type { Clock } from "../../lib/clock.ts";
 import { AppError, notFound } from "../../lib/errors.ts";
 import { newId } from "../../lib/security.ts";
+import { paidByPeriod, paymentsOf, withState } from "../payments/service.ts";
 import { occupyIfStarted, settleAfterDeletedTenancy, settleAfterMoveOut } from "./occupy.ts";
 
 // US-12 Create a tenancy (FR-TEN-001 to -005, FR-RENT-001/002, FR-PROP-004) and US-14 close, renew and amend
@@ -47,8 +49,23 @@ const closed = () => new AppError(409, "TENANCY_CLOSED", "errors.tenancies.close
 const alreadyRenewed = () => new AppError(409, "ALREADY_RENEWED", "errors.tenancies.alreadyRenewed");
 /** Ending a renewed tenancy early would leave its renewal starting after the renter left: end the renewal instead. */
 const renewedCantEndEarly = () => new AppError(409, "TENANCY_RENEWED", "errors.tenancies.renewed");
-/** FR-TEN-009: months already paid keep their amount (now: paid before UnitKeeper; payments arrive in US-20). */
+/** FR-TEN-009: months already paid keep their amount (paid before UnitKeeper, or with payments recorded). */
 const monthsPaid = () => new AppError(409, "MONTHS_PAID", "errors.tenancies.monthsPaid");
+/** FR-TEN-006: a move-out can't cancel months that have payments: void (or refund and void) them first. */
+const paidAfterMoveOut = () => new AppError(409, "PAID_AFTER_MOVE_OUT", "errors.tenancies.paidAfterMoveOut");
+/** CR-008, FR-RENT-006: payments are never deleted, so a tenancy with payments isn't either. */
+const hasPayments = () => new AppError(409, "TENANCY_HAS_PAYMENTS", "errors.tenancies.hasPayments");
+
+/** Whether any payment that isn't voided is recorded against these rent months. */
+async function anyPaid(db: Pick<Db, "select">, where: SQL | undefined) {
+  const [row] = await db
+    .select({ id: payments.id })
+    .from(payments)
+    .innerJoin(rentPeriods, eq(rentPeriods.id, payments.rentPeriodId))
+    .where(and(isNull(payments.voidedAt), where))
+    .limit(1);
+  return !!row;
+}
 const amendmentExists = () => new AppError(409, "AMENDMENT_EXISTS", "errors.tenancies.amendmentExists");
 const fieldRefused = (path: string, code: string) =>
   new AppError(400, "VALIDATION_FAILED", "errors.validation", { fields: [{ path, code }] });
@@ -152,7 +169,7 @@ export async function getTenancy(deps: TenancyDeps, id: string) {
     .innerJoin(users, eq(users.id, rentAmendments.createdBy))
     .where(eq(rentAmendments.tenancyId, id))
     .orderBy(asc(rentAmendments.effectivePeriodNo));
-  const periods = await deps.db
+  const rows = await deps.db
     .select({
       id: rentPeriods.id,
       periodNo: rentPeriods.periodNo,
@@ -164,6 +181,14 @@ export async function getTenancy(deps: TenancyDeps, id: string) {
     .from(rentPeriods)
     .where(eq(rentPeriods.tenancyId, id))
     .orderBy(asc(rentPeriods.periodNo));
+  // US-21 (FR-RENT-005/007): each month's status, paid, owed and days overdue; US-20: its payments.
+  const ids = rows.map((r) => r.id);
+  const [paid, recorded] = await Promise.all([paidByPeriod(deps.db, ids), paymentsOf(deps.db, ids)]);
+  const today = businessDate(deps.clock.now());
+  const periods = rows.map((r) => ({
+    ...withState(r, paid.get(r.id) ?? 0, today),
+    payments: recorded.filter((p) => p.rentPeriodId === r.id).map(({ rentPeriodId: _, ...p }) => p),
+  }));
   return {
     ...summary,
     ...extra,
@@ -307,6 +332,9 @@ export async function closeTenancy(
         .from(tenancies)
         .where(and(eq(tenancies.renewedFromId, id), isNull(tenancies.deletedAt)));
       if (renewal && t.endDate && input.moveOutDate < t.endDate) throw renewedCantEndEarly();
+      if (await anyPaid(tx, and(eq(rentPeriods.tenancyId, id), gt(rentPeriods.dueDate, input.moveOutDate)))) {
+        throw paidAfterMoveOut();
+      }
 
       await tx
         .update(tenancies)
@@ -382,7 +410,7 @@ export async function renewTenancy(
 /**
  * FR-TEN-009: a new monthly rent from one month onwards. Every open month is recalculated from all the
  * amendments, so changes entered in any order give each month the right amount. Months already paid can't be
- * changed: now the months paid before UnitKeeper; recorded payments join the rule in US-20.
+ * changed: the months paid before UnitKeeper, and months with payments recorded (US-20).
  */
 export async function amendRent(
   deps: TenancyDeps,
@@ -409,6 +437,15 @@ export async function amendRent(
         )
         .limit(1);
       if (paid) throw monthsPaid();
+      // US-20: so do months with payments recorded.
+      if (
+        await anyPaid(
+          tx,
+          and(eq(rentPeriods.tenancyId, id), gte(rentPeriods.periodNo, input.effectivePeriodNo)),
+        )
+      ) {
+        throw monthsPaid();
+      }
 
       await tx.insert(rentAmendments).values({
         id: newId(),
@@ -586,7 +623,8 @@ const hasRenewal = () => new AppError(409, "TENANCY_HAS_RENEWAL", "errors.tenanc
 /**
  * CR-008: hides a tenancy entered by mistake, with its rent months and deposits. If it was the tenancy lived in
  * today, the unit's status is worked out again. A tenancy that was renewed goes after its renewal (409). Deleting
- * a renewal frees its old tenancy to be renewed again. Payments (US-20) will block this: they are never deleted.
+ * a renewal frees its old tenancy to be renewed again. Payments block it (409 TENANCY_HAS_PAYMENTS): they are
+ * never deleted (FR-RENT-006); void them first if they were entered by mistake too.
  */
 export async function deleteTenancy(
   deps: TenancyDeps,
@@ -604,6 +642,7 @@ export async function deleteTenancy(
       .where(and(eq(tenancies.renewedFromId, id), isNull(tenancies.deletedAt)))
       .limit(1);
     if (renewal) throw hasRenewal();
+    if (await anyPaid(tx, eq(rentPeriods.tenancyId, id))) throw hasPayments();
     // renewed_from_id is unique among all rows, deleted ones too: cleared, so the old tenancy can be renewed again.
     await tx
       .update(tenancies)

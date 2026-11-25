@@ -507,6 +507,22 @@ On a unit page, under *Unit photos*:
 | 173 | As an Admin, set the unit to Reserved; as the Agent, reload | "Not found"; the audit log has `access.denied` |
 | 174 | As an Agent, paste the `/api/v1/files/…` address of a condition photo or agreement | "Not found"; the audit log has `access.denied` |
 
+### 6.25 Payments and rent status (US-20, US-21, Admin only)
+
+Needs `npm run db:migrate -w @unitkeeper/api` (new `payments` table). On a tenancy page, under *Rent schedule*:
+
+| # | Do | Expect |
+|---|---|---|
+| 175 | Look at a tenancy with a month past its due date and unpaid | That month first, "Overdue · N days" in red; paid months say "Paid"; later ones "Upcoming", or "Due" from 7 days before |
+| 176 | Tap the overdue month, *Record payment* | The amount still owed and today's date filled in; the date can't be after today |
+| 177 | Choose DuitNow QR, add a reference, *Save payment* | "After this: Paid" before saving; then the month says Paid and lists the payment with your name |
+| 178 | On another month, record RM 1,000 of RM 1,800 before its due date | "Partly paid", "RM 1,000.00 of RM 1,800.00 paid"; after the due date it turns Overdue, still showing what was paid |
+| 179 | Record RM 18,000 | "That's more than the RM … still owed. Record it anyway?"; *Record anyway* saves it |
+| 180 | *Void* a payment, reason "duplicate" | It stays listed, struck through, "Voided by …: duplicate"; the month's status goes back |
+| 181 | *Add receipt* with a photo | *Receipt* opens it |
+| 182 | Try a rent change from a paid month, or a move-out before a paid month, or deleting the tenancy | Each refused, saying why (void the payment first) |
+| 183 | Units list | An overdue unit shows "RM … overdue, N days" |
+
 Not yet possible, by design: viewing requests and their approval, and what deactivating an Agent does to their
 viewings (viewings, Sprint 5, CR-006); archiving and purging renters (Sprint 6); on
 the unit page: the agreement and photo sets (Sprint 3), this month's rent *status* (payments, Sprint 4) and

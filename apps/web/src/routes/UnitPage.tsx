@@ -12,6 +12,7 @@ import { FormError } from "../components/AuthShell.tsx";
 import { UnitStatusLabel } from "../components/UnitStatus.tsx";
 import { errorMessage } from "../lib/errors.ts";
 import { UnitPhotos } from "./Photos.tsx";
+import { RentStatus } from "./RentMonths.tsx";
 import { TenancyList, TenancyStatusLabel } from "./TenancyPage.tsx";
 import { UnitStatusSection } from "./UnitStatusSection.tsx";
 import { useUnitFacts } from "./Units.tsx";
@@ -208,7 +209,9 @@ function NowCard({ unit }: { unit: Unit }) {
                 {t("thisMonthRent", {
                   date: formatDate(thisMonth.dueDate),
                   amount: formatRM(thisMonth.amountSen),
-                })}
+                })}{" "}
+                {/* US-21: paid, due, overdue… at a glance. */}
+                <RentStatus month={thisMonth} />
               </p>
             )}
             <TenancyPapers tenancyId={shown.id} />

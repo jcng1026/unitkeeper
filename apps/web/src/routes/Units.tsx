@@ -289,7 +289,12 @@ function useUnitLine() {
       const rent = u.occupant.moveOutDate
         ? t("movingOut", { date: formatDate(u.occupant.moveOutDate) })
         : u.nextDue
-          ? t("rentDueOn", { amount: formatRM(u.nextDue.amountSen), date: formatDate(u.nextDue.dueDate) })
+          ? u.nextDue.status === "overdue"
+            ? t("rentOverdueLine", {
+                amount: formatRM(u.nextDue.amountSen - u.nextDue.paidSen),
+                count: u.nextDue.daysOverdue,
+              })
+            : t("rentDueOn", { amount: formatRM(u.nextDue.amountSen), date: formatDate(u.nextDue.dueDate) })
           : "";
       return [u.occupant.renterName ?? "", rent].filter(Boolean);
     }
@@ -394,7 +399,14 @@ function UnitTable({ units: list, isAdmin }: { units: Unit[]; isAdmin: boolean }
                           ? formatRM(u.askingRentSen)
                           : "—"}
                     </td>
-                    <td>{u.nextDue ? formatDate(u.nextDue.dueDate) : "—"}</td>
+                    <td>
+                      {u.nextDue ? formatDate(u.nextDue.dueDate) : "—"}
+                      {u.nextDue?.status === "overdue" && (
+                        <span className="rent-status st-overdue block">
+                          {t("daysOverdue", { count: u.nextDue.daysOverdue })}
+                        </span>
+                      )}
+                    </td>
                   </>
                 ) : (
                   <>

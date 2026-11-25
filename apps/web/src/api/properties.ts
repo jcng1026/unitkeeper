@@ -1,5 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import type { PropertyInput, UnitCreate, UnitStatus, UnitStatusChange, UnitUpdate } from "@unitkeeper/shared";
+import type {
+  RentStatus,
+  PropertyInput,
+  UnitCreate,
+  UnitStatus,
+  UnitStatusChange,
+  UnitUpdate,
+} from "@unitkeeper/shared";
 import { api } from "./client.ts";
 import type { RenterSummary } from "./renters.ts";
 
@@ -33,7 +40,14 @@ export interface Unit {
   statusOptions?: UnitStatus[];
   /** CR-009, Units list, Admins only: who lives here today (null when nobody), and the next rent month due. */
   occupant?: { tenancyId: string; renterName: string | null; moveOutDate: string | null } | null;
-  nextDue?: { dueDate: string; amountSen: number } | null;
+  /** US-21: the earliest month still owed, with its status (overdue months first). */
+  nextDue?: {
+    dueDate: string;
+    amountSen: number;
+    paidSen: number;
+    status: RentStatus;
+    daysOverdue: number;
+  } | null;
 }
 
 /** FR-PROP-005: one status change. `changedBy` is null when the system made it (a tenancy starting or ending). */

@@ -16,6 +16,8 @@ const MATRIX = {
   "unit:status": ["admin"],
   "renter:manage": ["admin"],
   "tenancy:manage": ["admin"],
+  /** FR-RENT-003 to -006: record and void payments, Admin only (CR-006). */
+  "payment:manage": ["admin"],
   /** SRS §3.2 "Soft-delete any record" (CR-008): properties, units, renters, tenancies. */
   "record:delete": ["admin"],
   search: ["admin", "agent"],

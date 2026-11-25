@@ -194,7 +194,14 @@ function RenewForm({ tenancy }: { tenancy: Tenancy }) {
 function AmendForm({ tenancy, done }: { tenancy: Tenancy; done: () => void }) {
   const { t } = useTranslation();
   const refresh = useRefresh();
-  const choices = tenancy.periods.filter((p) => !p.cancelledAt && !p.isMigrated);
+  // FR-TEN-009: only months after the last one paid (before UnitKeeper, or with a payment that isn't voided).
+  const lastPaid = Math.max(
+    0,
+    ...tenancy.periods
+      .filter((p) => p.isMigrated || (p.payments ?? []).some((x) => !x.voidedAt))
+      .map((p) => p.periodNo),
+  );
+  const choices = tenancy.periods.filter((p) => !p.cancelledAt && p.periodNo > lastPaid);
   const [from, setFrom] = useState("");
   const [rent, setRent] = useState("");
   const [reason, setReason] = useState("");
