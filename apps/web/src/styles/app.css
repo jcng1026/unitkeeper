@@ -1924,3 +1924,57 @@ a.btn {
 .payment-form h4 {
   margin: 0;
 }
+
+/* ---------- US-26 notification centre ---------- */
+.appbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.iconbtn.bell {
+  position: relative;
+}
+.iconbtn.bell .badge {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  font-size: 11px;
+  line-height: 18px;
+}
+.sidebar .nav .badge {
+  margin-left: auto;
+}
+.notif-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.notif-list li + li {
+  border-top: 1px solid var(--line);
+}
+.notif {
+  width: 100%;
+  text-align: left;
+}
+.notif .l1.wrap {
+  white-space: normal;
+  font-weight: 400;
+}
+.notif.unread .l1.wrap {
+  font-weight: 600;
+}
+.notif-dot {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  margin-top: 7px;
+  border-radius: 50%;
+  background: transparent;
+  align-self: flex-start;
+}
+.notif.unread .notif-dot {
+  background: var(--accent);
+}

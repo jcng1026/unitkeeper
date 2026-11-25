@@ -1,11 +1,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { can } from "@unitkeeper/shared";
-import { Building2, Contact, House, LogOut, Menu, Search, ShieldCheck } from "lucide-react";
+import { Bell, Building2, Contact, House, LogOut, Menu, Search, ShieldCheck } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import { type Me, authApi, meKey } from "../api/auth.ts";
 import { setCsrfToken } from "../api/client.ts";
+import { useUnreadCount } from "../api/notifications.ts";
 import { LanguageSwitch, useSaveLanguage } from "./LanguageSwitch.tsx";
 import { Logo } from "./Logo.tsx";
 
@@ -25,6 +26,16 @@ export function useSignOut() {
 }
 
 const navClass = ({ isActive }: { isActive: boolean }) => (isActive ? "nav on" : "nav");
+
+/** US-26: the unread count on the bell, or nothing at zero ("99+" past that). */
+function UnreadBadge({ count }: { count: number | undefined }) {
+  if (!count) return null;
+  return (
+    <span className="badge" aria-hidden="true">
+      {count > 99 ? "99+" : count}
+    </span>
+  );
+}
 const tabClass = ({ isActive }: { isActive: boolean }) => (isActive ? "tab on" : "tab");
 
 /**
@@ -37,6 +48,9 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
   const { pathname } = useLocation();
   const signOut = useSignOut();
   const saveLanguage = useSaveLanguage();
+  const unread = useUnreadCount().data;
+  // The bell's name says how many are unread, for screen readers ("Notifications, 3 unread").
+  const bellLabel = unread ? t("notificationsUnread", { count: unread }) : t("notifications");
   // CR-009: a tenancy is reached from its unit, so it belongs to the Units section (tab and title).
   const inPortfolio =
     pathname.startsWith("/units") || pathname.startsWith("/properties") || pathname.startsWith("/tenancies");
@@ -53,7 +67,9 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
               ? t("more")
               : pathname === "/search"
                 ? t("search")
-                : null;
+                : pathname === "/notifications"
+                  ? t("notifications")
+                  : null;
   // US-08: everyone has Units; an Agent's list holds only available units (the API decides, CR-006).
   const showUnits = can(me.role, "unit:view");
   // CR-009: renters are daily work for an Admin, so on a phone they get their own tab (Agents never see them).
@@ -85,6 +101,11 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
         <NavLink to="/search" className={navClass}>
           <Search size={18} strokeWidth={1.5} aria-hidden="true" />
           {t("search")}
+        </NavLink>
+        <NavLink to="/notifications" className={navClass} aria-label={bellLabel}>
+          <Bell size={18} strokeWidth={1.5} aria-hidden="true" />
+          {t("notifications")}
+          <UnreadBadge count={unread} />
         </NavLink>
         {me.role === "admin" && (
           <>
@@ -118,11 +139,20 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
             )}
           </div>
           {/* On a phone, search sits in the app bar (prototype); on a desktop it is in the sidebar. */}
-          {pathname !== "/search" && (
-            <Link to="/search" className="iconbtn" aria-label={t("search")}>
-              <Search size={20} strokeWidth={1.5} aria-hidden="true" />
-            </Link>
-          )}
+          <div className="appbar-actions">
+            {pathname !== "/search" && (
+              <Link to="/search" className="iconbtn" aria-label={t("search")}>
+                <Search size={20} strokeWidth={1.5} aria-hidden="true" />
+              </Link>
+            )}
+            {/* US-26: on a phone the bell sits in the app bar; on a desktop it is in the sidebar. */}
+            {pathname !== "/notifications" && (
+              <Link to="/notifications" className="iconbtn bell" aria-label={bellLabel}>
+                <Bell size={20} strokeWidth={1.5} aria-hidden="true" />
+                <UnreadBadge count={unread} />
+              </Link>
+            )}
+          </div>
         </header>
         <main className="content">{children}</main>
         <nav className="tabbar" aria-label={t("mainNav")}>
