@@ -16,6 +16,7 @@ import { DeleteRecord } from "../components/Confirmable.tsx";
 import { Agreement } from "./Agreement.tsx";
 import { Deposits } from "./Deposits.tsx";
 import { Photos } from "./Photos.tsx";
+import { RentMonthRow } from "./RentMonths.tsx";
 import { TenancyActions } from "./TenancyActions.tsx";
 
 /** Colour of the dot per tenancy status: active is calm, expired needs attention. */
@@ -188,16 +189,21 @@ export function TenancyPage() {
 const SHOWN_MONTHS = 3;
 
 /**
- * The months that matter now, from the first one due today or later (or the last ones, once all are past),
- * leaving out months cancelled by a move-out; the whole schedule, cancelled months included, one tap away
- * (CR-009). A long tenancy's 24 or 60 months would
- * otherwise push deposits and the rest of the page far down.
+ * The months that matter now, from the first one still owed (US-21: an overdue month first), or the last ones
+ * once all are paid; months cancelled by a move-out are left out, and the whole schedule is one tap away
+ * (CR-009). A long tenancy's 24 or 60 months would otherwise push deposits and the rest of the page far down.
+ * A month without a status (not yet known) counts as owed from its due date.
  */
-export function windowOfMonths(periods: RentPeriod[], today: string, size = SHOWN_MONTHS) {
+export function windowOfMonths<T extends Pick<RentPeriod, "dueDate" | "cancelledAt"> & { status?: string }>(
+  periods: T[],
+  today: string,
+  size = SHOWN_MONTHS,
+) {
   const due = periods.filter((p) => !p.cancelledAt);
   // Months after a move-out are cancelled: the window shows real rent, and "Show all" has the rest.
   const months = due.length > 0 ? due : periods;
-  const next = months.findIndex((p) => p.dueDate >= today);
+  const owed = (p: T) => (p.status === undefined ? p.dueDate >= today : p.status !== "paid");
+  const next = months.findIndex(owed);
   const start = next === -1 ? Math.max(0, months.length - size) : next;
   return months.slice(start, start + size);
 }
@@ -205,6 +211,7 @@ export function windowOfMonths(periods: RentPeriod[], today: string, size = SHOW
 function RentSchedule({ periods }: { periods: RentPeriod[] }) {
   const { t } = useTranslation();
   const [all, setAll] = useState(false);
+  const [openMonth, setOpenMonth] = useState<string | null>(null);
   const shown = all ? periods : windowOfMonths(periods, businessDate(new Date()));
   const more = periods.length > SHOWN_MONTHS;
   return (
@@ -223,18 +230,14 @@ function RentSchedule({ periods }: { periods: RentPeriod[] }) {
         )}
       </div>
       <div className="card list">
+        {/* US-20/21: each month's status; tap one to see, record or void its payments. */}
         {shown.map((p) => (
-          <div key={p.id} className={`row ${p.cancelledAt ? "cancelled" : ""}`}>
-            <span className="grow">
-              <span className="l1">{formatDate(p.dueDate)}</span>
-              <span className="l2">
-                {t("periodN", { n: p.periodNo })}
-                {p.isMigrated && ` · ${t("paidBefore")}`}
-                {p.cancelledAt && ` · ${t("periodCancelled")}`}
-              </span>
-            </span>
-            <span className="end mono">{formatRM(p.amountSen)}</span>
-          </div>
+          <RentMonthRow
+            key={p.id}
+            month={p}
+            open={openMonth === p.id}
+            onToggle={() => setOpenMonth((id) => (id === p.id ? null : p.id))}
+          />
         ))}
       </div>
     </section>

@@ -295,6 +295,7 @@ CREATE TABLE payments (
   voided_at        timestamptz,                  -- FR-RENT-006: never deleted
   voided_by        uuid           REFERENCES users(id),
   void_reason      text,
+  idempotency_key  text UNIQUE,                  -- api.md §1: a retried submit returns the first payment
   CHECK (method <> 'other' OR method_note IS NOT NULL),
   CHECK ((voided_at IS NULL) = (void_reason IS NULL))
 );

@@ -5,5 +5,6 @@ export * from "./schemas/auth.ts";
 export * from "./schemas/properties.ts";
 export * from "./schemas/renters.ts";
 export * from "./schemas/tenancies.ts";
+export * from "./schemas/payments.ts";
 export * from "./rules/permissions.ts";
 export * from "./rules/unit-status.ts";

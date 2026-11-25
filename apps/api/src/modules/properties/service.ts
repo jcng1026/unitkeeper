@@ -5,6 +5,7 @@ import {
   type Role,
   type UnitCreate,
   type UnitStatus,
+  type RentMonthState,
   type UnitUpdate,
   businessDate,
   manualStatusOptions,
@@ -24,6 +25,7 @@ import {
 import type { Clock } from "../../lib/clock.ts";
 import { AppError, notFound } from "../../lib/errors.ts";
 import { newId } from "../../lib/security.ts";
+import { paidByPeriod, withState } from "../payments/service.ts";
 import { impliedStatus, livedIn } from "./status.ts";
 
 export interface PropertyDeps {
@@ -228,9 +230,18 @@ export async function listUnits(deps: PropertyDeps, viewer: Viewer, filters: Uni
   return shown.map((u) => ({ ...u, ...(now.get(u.id) ?? { occupant: null, nextDue: null }) }));
 }
 
+/** What the Units list shows of a month still owed (US-21). */
+const nextDueOf = (m: { dueDate: string; amountSen: number } & RentMonthState) => ({
+  dueDate: m.dueDate,
+  amountSen: m.amountSen,
+  paidSen: m.paidSen,
+  status: m.status,
+  daysOverdue: m.daysOverdue,
+});
+
 /**
- * CR-009, the Units list for Admins: who lives in each unit today and the next rent month due (today or later,
- * not paid before UnitKeeper, not cancelled). Paid / overdue join with payments (US-20).
+ * CR-009, the Units list for Admins: who lives in each unit today and the earliest rent month still owed, with
+ * its status (US-21): an overdue month shows before the next one due.
  */
 async function livingNow(deps: PropertyDeps, unitIds: string[]) {
   const today = businessDate(deps.clock.now());
@@ -244,14 +255,18 @@ async function livingNow(deps: PropertyDeps, unitIds: string[]) {
     .from(tenancies)
     .innerJoin(renters, eq(renters.id, tenancies.renterId))
     .where(and(inArray(tenancies.unitId, unitIds), livedIn(today)));
-  const due =
+  // US-21: the earliest month still owed, overdue ones included (not paid, cancelled or paid before UnitKeeper).
+  const months =
     living.length === 0
       ? []
       : await deps.db
           .select({
+            id: rentPeriods.id,
             tenancyId: rentPeriods.tenancyId,
             dueDate: rentPeriods.dueDate,
             amountSen: rentPeriods.amountSen,
+            isMigrated: rentPeriods.isMigrated,
+            cancelledAt: rentPeriods.cancelledAt,
           })
           .from(rentPeriods)
           .where(
@@ -260,15 +275,20 @@ async function livingNow(deps: PropertyDeps, unitIds: string[]) {
                 rentPeriods.tenancyId,
                 living.map((l) => l.tenancyId),
               ),
-              gte(rentPeriods.dueDate, today),
               isNull(rentPeriods.cancelledAt),
               eq(rentPeriods.isMigrated, false),
             ),
           )
           .orderBy(asc(rentPeriods.dueDate));
-  const firstDue = new Map<string, { dueDate: string; amountSen: number }>();
-  for (const { tenancyId, dueDate, amountSen } of due) {
-    if (!firstDue.has(tenancyId)) firstDue.set(tenancyId, { dueDate, amountSen });
+  const paid = await paidByPeriod(
+    deps.db,
+    months.map((m) => m.id),
+  );
+  const firstDue = new Map<string, ReturnType<typeof nextDueOf>>();
+  for (const m of months) {
+    if (firstDue.has(m.tenancyId)) continue;
+    const view = withState(m, paid.get(m.id) ?? 0, today);
+    if (view.status !== "paid") firstDue.set(m.tenancyId, nextDueOf(view));
   }
   return new Map(
     living.map((l) => [

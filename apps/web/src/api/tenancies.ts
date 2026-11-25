@@ -2,7 +2,9 @@ import { useQuery } from "@tanstack/react-query";
 import type {
   DepositInput,
   DepositType,
+  PaymentMethod,
   RentAmendmentInput,
+  RentMonthState,
   TenancyClose,
   TenancyInput,
   TenancyRenew,
@@ -27,7 +29,7 @@ export interface TenancySummary {
   status: TenancyStatus;
 }
 
-export interface RentPeriod {
+export interface RentPeriod extends RentMonthState {
   id: string;
   periodNo: number;
   dueDate: string;
@@ -35,6 +37,24 @@ export interface RentPeriod {
   /** FR-TEN-005: paid before UnitKeeper (an existing tenant); no payment records. */
   isMigrated: boolean;
   cancelledAt: string | null;
+  /** US-20: every payment for the month, oldest first, voided ones included (marked). */
+  payments: Payment[];
+}
+
+/** US-20 (FR-RENT-003/006): a payment as the API shows it. */
+export interface Payment {
+  id: string;
+  amountSen: number;
+  paidOn: string;
+  method: PaymentMethod;
+  methodNote: string | null;
+  reference: string | null;
+  receiptFileId: string | null;
+  recordedBy: string;
+  createdAt: string;
+  voidedAt: string | null;
+  voidedBy: string | null;
+  voidReason: string | null;
 }
 
 export interface Tenancy extends TenancySummary {

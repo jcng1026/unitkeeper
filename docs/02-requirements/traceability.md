@@ -83,11 +83,11 @@ O5 traceable viewings · O6 accountability · O7 on-time, reliable delivery.
 | FR-DOC-014 | M | US-20 | O1 | T | TC-DOC-014 |
 | FR-RENT-001 | M | US-12 | O1 | T | TC-RENT-001 |
 | FR-RENT-002 | M | US-12 | O1 | T | TC-RENT-002, TC-RENT-002.1 to .8 |
-| FR-RENT-003 | M | US-20 | O1 | T | TC-RENT-003 |
-| FR-RENT-004 | M | US-20 | O1 | T | TC-RENT-004 |
-| FR-RENT-005 | M | US-20, US-21 | O1 | T | TC-RENT-005 |
-| FR-RENT-006 | M | US-20 | O1, O6 | T | TC-RENT-006 |
-| FR-RENT-007 | M | US-20, US-21 | O1 | T | TC-RENT-007 |
+| FR-RENT-003 | M | US-20 | O1 | T | TC-RENT-003, TC-RENT-003.1 to .5 |
+| FR-RENT-004 | M | US-20 | O1 | T | TC-RENT-004, TC-RENT-004.2, TC-RENT-004.3 |
+| FR-RENT-005 | M | US-20, US-21 | O1 | T | TC-RENT-005, TC-RENT-005.1 to .5 (property tests), TC-LAY-001 |
+| FR-RENT-006 | M | US-20 | O1, O6 | T | TC-RENT-006, TC-RENT-006.2, TC-TEN-009.8, TC-TEN-006.3, TC-TEN-011.4 |
+| FR-RENT-007 | M | US-20, US-21 | O1 | T | TC-RENT-005.2, TC-RENT-005.5 |
 | FR-NOT-001 | M | US-22 | O1 | T | TC-NOT-001 |
 | FR-NOT-002 | M | US-22 | O1 | T | TC-NOT-002 |
 | FR-NOT-003 | M | US-13, US-22 | O1 | T | TC-NOT-003 |

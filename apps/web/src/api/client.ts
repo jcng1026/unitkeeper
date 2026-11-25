@@ -26,10 +26,12 @@ export async function api<T>(
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
   path: string,
   body?: unknown,
+  /** Extra headers, e.g. `Idempotency-Key` on a payment (api.md §1). */
+  extraHeaders: Record<string, string> = {},
 ): Promise<T> {
   // A file goes as it is, with its own type (US-16: `application/pdf`); anything else as JSON.
   const raw = body instanceof Blob;
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = { ...extraHeaders };
   if (body !== undefined) headers["content-type"] = raw ? body.type : "application/json";
   if (method !== "GET" && csrfToken) headers["x-csrf-token"] = csrfToken;
 

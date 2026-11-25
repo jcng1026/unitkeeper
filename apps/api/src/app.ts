@@ -14,6 +14,7 @@ import { propertyRoutes } from "./modules/properties/routes.ts";
 import { defaultFilesDir, fileStore } from "./files/store.ts";
 import { agreementRoutes } from "./modules/agreements/routes.ts";
 import { fileRoutes } from "./modules/files/routes.ts";
+import { paymentRoutes } from "./modules/payments/routes.ts";
 import { photoRoutes } from "./modules/photos/routes.ts";
 import { renterRoutes } from "./modules/renters/routes.ts";
 import { tenancyRoutes } from "./modules/tenancies/routes.ts";
@@ -158,6 +159,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
       const files = fileStore(options.filesDir ?? defaultFilesDir());
       agreementRoutes(api, { db, clock, files, requirePermission });
       photoRoutes(api, { db, clock, files, requirePermission });
+      paymentRoutes(api, { db, clock, files, requirePermission });
       fileRoutes(api, { db, clock, files, requirePermission });
     });
   }

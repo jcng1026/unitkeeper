@@ -33,7 +33,7 @@ describe.skipIf(!url)("CR-009 units list: renter and next rent due", () => {
         monthlyRentSen: 180000,
         ...extra,
       })
-    ).json().tenancy as { id: string };
+    ).json().tenancy as { id: string; periods: { id: string; dueDate: string }[] };
   type Row = {
     id: string;
     unitNumber: string;
@@ -69,8 +69,8 @@ describe.skipIf(!url)("CR-009 units list: renter and next rent due", () => {
     await pool.end();
   });
 
-  test("TC-LAY-001 an Admin's row: the renter living there today and the next month due, skipping months paid before", async () => {
-    // Moved in 15/01/2027, Jan and Feb paid before UnitKeeper: March (15/03) is past, so April is next.
+  test("TC-LAY-001 US-21 an Admin's row: the renter living there today and the earliest month still owed", async () => {
+    // Moved in 15/01/2027, Jan and Feb paid before UnitKeeper: March (15/03) is unpaid, so it shows, 1 day late.
     const lived = await unit("L-1");
     const t = await tenancy(lived, { startDate: "2027-01-15", paidUpTo: "2027-02" });
     // Starts today: month 1 is due today, and today counts as "next".
@@ -84,9 +84,26 @@ describe.skipIf(!url)("CR-009 units list: renter and next rent due", () => {
     const rows = await listed(admin);
     expect(rows.get("L-1")).toMatchObject({
       occupant: { tenancyId: t.id, renterName: "Ali bin Abu", moveOutDate: null },
-      nextDue: { dueDate: "2027-04-15", amountSen: 180000 },
+      nextDue: { dueDate: "2027-03-15", amountSen: 180000, paidSen: 0, status: "overdue", daysOverdue: 1 },
     });
-    expect(rows.get("L-2")?.nextDue).toEqual({ dueDate: "2027-03-16", amountSen: 180000 });
+    expect(rows.get("L-2")?.nextDue).toEqual({
+      dueDate: "2027-03-16",
+      amountSen: 180000,
+      paidSen: 0,
+      status: "due",
+      daysOverdue: 0,
+    });
+    // Once March is paid, April is the one still owed.
+    const march = t.periods.find((m) => m.dueDate === "2027-03-15")!;
+    await call("POST", `/rent-periods/${march.id}/payments`, admin, {
+      amountSen: 180000,
+      paidOn: "2027-03-16",
+      method: "cash",
+    });
+    expect((await listed(admin)).get("L-1")?.nextDue).toMatchObject({
+      dueDate: "2027-04-15",
+      status: "upcoming",
+    });
     expect(rows.get("L-3")).toMatchObject({ occupant: null, nextDue: null });
     expect(rows.get("L-4")).toMatchObject({ occupant: null, nextDue: null });
     expect(rows.get("L-4")?.id).toBe(empty);
@@ -98,8 +115,15 @@ describe.skipIf(!url)("CR-009 units list: renter and next rent due", () => {
     await call("POST", `/tenancies/${t.id}/close`, admin, { moveOutDate: "2027-04-30" });
     const row = (await listed(admin)).get("L-5");
     expect(row?.occupant).toMatchObject({ tenancyId: t.id, moveOutDate: "2027-04-30" });
-    // April (15/04) is before the move-out; May onwards were cancelled.
-    expect(row?.nextDue?.dueDate).toBe("2027-04-15");
+    // March is owed first; once it's paid, April (15/04, before the move-out). May onwards were cancelled.
+    expect(row?.nextDue?.dueDate).toBe("2027-03-15");
+    const march = t.periods.find((m) => m.dueDate === "2027-03-15")!;
+    await call("POST", `/rent-periods/${march.id}/payments`, admin, {
+      amountSen: 180000,
+      paidOn: "2027-03-16",
+      method: "cash",
+    });
+    expect((await listed(admin)).get("L-5")?.nextDue?.dueDate).toBe("2027-04-15");
   });
 
   test("TC-LAY-003 CR-006 an Agent's rows never carry a renter or rent due, not even as null", async () => {

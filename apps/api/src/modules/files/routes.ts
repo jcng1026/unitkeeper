@@ -6,6 +6,7 @@ import { files } from "../../db/schema/index.ts";
 import { denyAccess } from "../../auth/session.ts";
 import { notFound } from "../../lib/errors.ts";
 import { type AgreementDeps, openAgreementFile } from "../agreements/service.ts";
+import { openReceiptFile } from "../payments/service.ts";
 import { openPhotoFile, openUnitPhotoFile, unitPhotoAccess } from "../photos/service.ts";
 
 interface RouteDeps extends AgreementDeps {
@@ -37,7 +38,8 @@ export function fileRoutes(app: FastifyInstance, deps: RouteDeps) {
         return notFound();
       };
 
-      const adminOnly = file?.kind === "agreement" || file?.kind === "condition_photo";
+      const adminOnly =
+        file?.kind === "agreement" || file?.kind === "condition_photo" || file?.kind === "receipt";
       if (!file || (adminOnly && !can(viewer.role, "tenancy:manage"))) throw await refuse();
 
       if (file.kind === "agreement") {
@@ -49,7 +51,7 @@ export function fileRoutes(app: FastifyInstance, deps: RouteDeps) {
           .header("Content-Disposition", `attachment; filename="${pdf.filename}"`)
           .send(pdf.stream);
       }
-      if (file.kind === "condition_photo" || file.kind === "unit_photo") {
+      if (file.kind === "condition_photo" || file.kind === "unit_photo" || file.kind === "receipt") {
         const thumb = size === "thumb";
         if (file.kind === "unit_photo") {
           const access = await unitPhotoAccess(deps, viewer, id);
@@ -60,7 +62,9 @@ export function fileRoutes(app: FastifyInstance, deps: RouteDeps) {
         const photo =
           file.kind === "condition_photo"
             ? await openPhotoFile(deps, id, thumb)
-            : await openUnitPhotoFile(deps, viewer, id, thumb);
+            : file.kind === "receipt"
+              ? await openReceiptFile(deps, id, thumb) // FR-DOC-014, Admin only (checked above)
+              : await openUnitPhotoFile(deps, viewer, id, thumb);
         return (
           reply
             .header("Content-Type", "image/jpeg")
@@ -72,7 +76,7 @@ export function fileRoutes(app: FastifyInstance, deps: RouteDeps) {
             .send(photo.stream)
         );
       }
-      // A kind with no reader yet (receipts arrive with payments, US-20).
+      // A kind with no reader (none today): refused like an unknown id.
       throw await refuse();
     },
   );
