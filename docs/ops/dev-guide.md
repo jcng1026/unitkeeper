@@ -344,7 +344,7 @@ This story adds the `tenancies` and `rent_periods` tables: run `npm run db:migra
 | 97 | Nightly job: in psql (§7) move a future tenancy to today, `update tenancies set start_date = (now() at time zone 'Asia/Kuala_Lumpur')::date where id = '<id>';` then start the worker (`npm run dev:worker`) | It prints "1 unit(s) now Occupied"; the unit shows *Occupied* (history: *Automatic*). Start it again: "0 unit(s)" |
 | 98 | As an Agent | No *Tenancies* on the unit page; `/units/<id>/tenancies/new` sends them Home |
 
-### 6.14 The unit page (US-10, first part)
+### 6.14 The unit page (US-10)
 
 Use the units from §6.13: one with a tenancy starting today, one with only a future tenancy, one with none.
 
@@ -353,7 +353,11 @@ Use the units from §6.13: one with a tenancy starting today, one with only a fu
 | 99 | On a phone (or a narrow window): *Home* → *Units* → the unit with today's tenancy | Two taps. At the top, under the unit number: "Lives here now", the renter (tap → their page), the dates and rent, and "This month's rent: RM …, due …" |
 | 100 | The unit with only a future tenancy | "Next tenancy" with the renter and dates; no "This month" line |
 | 101 | A unit with no tenancy | "No tenancy: nobody lives here…" and *New tenancy* |
-| 102 | As an Agent, an available unit | No card: the unit's details and asking rent only (CR-006) |
+| 102 | As an Agent, an available unit | No card: the unit's details, asking rent and unit photos only (CR-006) |
+| 102a | The unit with today's tenancy, after uploading or scanning its agreement and adding photos (§6.21–6.23) | In the card: "Agreement: Version N · Scanned · Download" (downloads at once) and "Condition photos: Move-in N · Move-out none" |
+| 102b | A tenancy with neither | "Agreement: None yet" and "Move-in none · Move-out none"; nothing asks for them |
+
+Rent status for the month joins with payments (US-20, Sprint 4), upcoming viewings with Sprint 5.
 
 ### 6.15 Existing tenants (US-13)
 
