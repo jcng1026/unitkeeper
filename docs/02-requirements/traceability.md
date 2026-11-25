@@ -77,8 +77,8 @@ O5 traceable viewings · O6 accountability · O7 on-time, reliable delivery.
 | FR-DOC-008 | S | US-17 | O2 | T | TC-DOC-008 |
 | FR-DOC-009 | S | US-17 | O2 | T | TC-DOC-009 |
 | FR-DOC-010 | S | US-17 | O2 | T | TC-DOC-010 |
-| FR-DOC-011 | S | US-18 | O2 | T | TC-DOC-011 |
-| FR-DOC-012 | S | US-18 | O2 | T | TC-DOC-012 |
+| FR-DOC-011 | S | US-18 | O2 | T | TC-DOC-011, TC-DOC-011.2 to .8 |
+| FR-DOC-012 | S | US-18 | O2 | T | TC-DOC-012, TC-DOC-012.2 |
 | FR-DOC-013 | S | US-19 | O2, O5 | T | TC-DOC-013 |
 | FR-DOC-014 | M | US-20 | O1 | T | TC-DOC-014 |
 | FR-RENT-001 | M | US-12 | O1 | T | TC-RENT-001 |
@@ -188,7 +188,7 @@ O5 traceable viewings · O6 accountability · O7 on-time, reliable delivery.
 | NFR-OPS-003 | M | — | O7 | I | TC-OPS-003 |
 | NFR-OPS-004 | M | — | O7 | I | TC-OPS-004 |
 | NFR-CMP-001 | M | — | O2 | D | TC-CMP-001 |
-| NFR-CMP-002 | S | US-18 | O2 | T | TC-CMP-002 |
+| NFR-CMP-002 | S | US-18 | O2 | T | TC-CMP-002, TC-CMP-002.2 |
 
 ## Coverage summary
 

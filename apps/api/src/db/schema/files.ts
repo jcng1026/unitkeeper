@@ -12,16 +12,18 @@ import {
   unique,
   uuid,
 } from "drizzle-orm/pg-core";
+import { units } from "./properties.ts";
 import { tenancies } from "./tenancies.ts";
 import { users } from "./users.ts";
 
-// Mirrors docs/03-design/schema.sql (files, agreement_versions). Photo sets and photos arrive with US-18/19.
+// Mirrors docs/03-design/schema.sql (files, agreement_versions, photo_sets, photos). Unit photos join with US-19.
 
 const tsz = (name: string) => timestamp(name, { withTimezone: true });
 const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
 
 export const fileKind = pgEnum("file_kind", ["agreement", "condition_photo", "unit_photo", "receipt"]);
 export const agreementSource = pgEnum("agreement_source", ["upload", "scan"]);
+export const photoSetKind = pgEnum("photo_set_kind", ["move_in", "move_out"]);
 
 /**
  * FR-DOC-001 to -003: a stored file's facts. The bytes live on disk under FILES_DIR, outside any web-served
@@ -76,5 +78,45 @@ export const agreementVersions = pgTable(
     check("agreement_versions_version_positive", sql`${t.version} >= 1`),
     unique("agreement_versions_tenancy_version").on(t.tenancyId, t.version),
     index("agreement_versions_file").on(t.fileId),
+  ],
+);
+
+/** FR-DOC-011: a tenancy's optional move-in or move-out photo set (BR-10), one of each at most. */
+export const photoSets = pgTable(
+  "photo_sets",
+  {
+    id: uuid("id").primaryKey(),
+    tenancyId: uuid("tenancy_id")
+      .notNull()
+      .references(() => tenancies.id),
+    kind: photoSetKind("kind").notNull(),
+    createdAt: tsz("created_at").notNull().defaultNow(),
+  },
+  (t) => [unique("photo_sets_tenancy_kind").on(t.tenancyId, t.kind)],
+);
+
+/**
+ * FR-DOC-011/013: one photo, in a tenancy's photo set or (US-19) among a unit's photos, never both. The 60-photo
+ * limits are checked by the API inside the insert transaction, with the set locked.
+ */
+export const photos = pgTable(
+  "photos",
+  {
+    id: uuid("id").primaryKey(),
+    photoSetId: uuid("photo_set_id").references(() => photoSets.id),
+    unitId: uuid("unit_id").references(() => units.id),
+    fileId: uuid("file_id")
+      .notNull()
+      .references(() => files.id),
+    caption: text("caption"),
+    sortOrder: smallint("sort_order").notNull().default(0),
+    createdAt: tsz("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    check("photos_one_owner", sql`(${t.photoSetId} IS NULL) <> (${t.unitId} IS NULL)`),
+    check("photos_caption_length", sql`char_length(${t.caption}) <= 100`),
+    index("photos_set").on(t.photoSetId, t.sortOrder),
+    index("photos_unit").on(t.unitId, t.sortOrder),
+    index("photos_file").on(t.fileId),
   ],
 );

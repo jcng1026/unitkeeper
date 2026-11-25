@@ -13,6 +13,8 @@ import { type RateLimit, authRoutes } from "./modules/auth/routes.ts";
 import { propertyRoutes } from "./modules/properties/routes.ts";
 import { defaultFilesDir, fileStore } from "./files/store.ts";
 import { agreementRoutes } from "./modules/agreements/routes.ts";
+import { fileRoutes } from "./modules/files/routes.ts";
+import { photoRoutes } from "./modules/photos/routes.ts";
 import { renterRoutes } from "./modules/renters/routes.ts";
 import { tenancyRoutes } from "./modules/tenancies/routes.ts";
 import { userRoutes } from "./modules/users/routes.ts";
@@ -152,12 +154,10 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
       propertyRoutes(api, { db, clock, requirePermission });
       renterRoutes(api, { db, clock, requirePermission });
       tenancyRoutes(api, { db, clock, requirePermission });
-      agreementRoutes(api, {
-        db,
-        clock,
-        files: fileStore(options.filesDir ?? defaultFilesDir()),
-        requirePermission,
-      });
+      const files = fileStore(options.filesDir ?? defaultFilesDir());
+      agreementRoutes(api, { db, clock, files, requirePermission });
+      photoRoutes(api, { db, clock, files, requirePermission });
+      fileRoutes(api, { db, clock, files, requirePermission });
     });
   }
 
