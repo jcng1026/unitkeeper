@@ -523,6 +523,21 @@ Needs `npm run db:migrate -w @unitkeeper/api` (new `payments` table). On a tenan
 | 182 | Try a rent change from a paid month, or a move-out before a paid month, or deleting the tenancy | Each refused, saying why (void the payment first) |
 | 183 | Units list | An overdue unit shows "RM … overdue, N days" |
 
+### 6.26 Notification centre (US-26)
+
+Needs `npm run db:migrate -w @unitkeeper/api` (new `notifications` table). Reminders create notifications from
+US-22 on; until then the list is empty unless you add one by hand in psql (dev only), e.g. for Check Admin:
+`insert into notifications (id, user_id, kind, for_date, params, link) select gen_random_uuid(), id, 'rent_overdue', current_date, '{"unitNumber":"VERIFY-4","propertyName":"VERIFY","amountSen":180000,"daysOverdue":2}', '/units' from users where email = 'check-admin@unitkeeper.test';`
+
+| # | Do | Expect |
+|---|---|---|
+| 184 | With no notifications, open the bell (app bar on a phone, sidebar on a desktop) | "No notifications yet…"; no badge |
+| 185 | With 3 unread | The bell shows "3"; the list has them newest first, unread ones bold with a dot |
+| 186 | Tap one | It opens what it is about; the badge goes to 2 |
+| 187 | *Mark all read* | The badge goes away; the button too |
+| 188 | Press 中文 | The texts are in Chinese |
+| 189 | As an Agent | Only the Agent's own notifications |
+
 Not yet possible, by design: viewing requests and their approval, and what deactivating an Agent does to their
 viewings (viewings, Sprint 5, CR-006); archiving and purging renters (Sprint 6); on
 the unit page: the agreement and photo sets (Sprint 3), this month's rent *status* (payments, Sprint 4) and

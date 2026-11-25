@@ -22,6 +22,7 @@ import { SearchPage } from "./routes/Search.tsx";
 import { TenancyForm } from "./routes/TenancyForm.tsx";
 import { TenancyPage } from "./routes/TenancyPage.tsx";
 import { UnitForm } from "./routes/UnitForm.tsx";
+import { Notifications } from "./routes/Notifications.tsx";
 import { Scanner } from "./routes/Scanner.tsx";
 import { UnitPage } from "./routes/UnitPage.tsx";
 import { Units } from "./routes/Units.tsx";
@@ -88,6 +89,8 @@ export function AppRoutes() {
         <Route path="units" element={<Units />} />
         <Route path="units/:id" element={<UnitPage />} />
         <Route path="search" element={<SearchPage />} />
+        {/* US-26: everyone's own notifications. */}
+        <Route path="notifications" element={<Notifications />} />
         <Route element={<AdminOnly />}>
           <Route path="users" element={<Users />} />
           <Route path="users/:id" element={<UserDetail />} />

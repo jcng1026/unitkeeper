@@ -127,6 +127,13 @@
       "when": 1795617261073,
       "tag": "0017_payments",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1795618903711,
+      "tag": "0018_notifications",
+      "breakpoints": true
     }
   ]
 }
