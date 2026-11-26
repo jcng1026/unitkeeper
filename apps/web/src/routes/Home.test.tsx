@@ -28,6 +28,7 @@ const adminHome = (extra: object = {}) => ({
     today: "2027-12-12",
     viewingRequests: [],
     viewingsToday: [],
+    viewingsToReassign: [],
     rent: {
       total: 3,
       items: [

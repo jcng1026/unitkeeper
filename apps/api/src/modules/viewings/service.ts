@@ -52,6 +52,16 @@ const slotBusy = () => new AppError(409, "SLOT_BUSY", "errors.viewings.slotBusy"
 const notRequested = () => new AppError(409, "NOT_A_REQUEST", "errors.viewings.notRequested");
 const notActive = () => new AppError(409, "VIEWING_CLOSED", "errors.viewings.closed");
 const alreadyStarted = () => new AppError(409, "VIEWING_STARTED", "errors.viewings.started");
+const notStarted = () => new AppError(409, "VIEWING_NOT_STARTED", "errors.viewings.notStarted");
+/** FR-VIEW-015: one change request at a time per viewing. */
+const changePending = () => new AppError(409, "CHANGE_PENDING", "errors.viewings.changePending");
+const notAssigned = () => new AppError(403, "NOT_ASSIGNED", "errors.viewings.notAssigned");
+/** FR-VIEW-015: what a viewing's status reason says once an approved move or handover replaced it. */
+export const REPLACED = "replaced";
+/** FR-AUTH-011: what an Agent's requests say once the Agent was deactivated. */
+export const DEACTIVATED = "deactivated";
+/** FR-VIEW-015: what an open move or handover request says once the viewing it would change was cancelled. */
+export const ORIGINAL_CANCELLED = "original_cancelled";
 /** FR-VIEW-008/009: valid, but asks to be confirmed first. */
 const needsConfirm = (warnings: Warning[]) =>
   new AppError(422, "VIEWING_WARNINGS", "errors.viewings.warnings", { warnings });
@@ -83,6 +93,10 @@ const columns = {
   notes: viewings.notes,
   createdBy: viewings.createdBy,
   createdAt: viewings.createdAt,
+  replacesId: viewings.replacesId,
+  duplicatedFromId: viewings.duplicatedFromId,
+  unitUnavailable: viewings.unitUnavailable,
+  needsReassignment: viewings.needsReassignment,
   prospectName: prospects.name,
   prospectPhone: prospects.phone,
   preferredMoveIn: prospects.preferredMoveIn,
@@ -123,6 +137,12 @@ function view(row: Row) {
     decidedAt: row.decidedAt?.toISOString() ?? null,
     notes: row.notes,
     createdBy: row.createdBy,
+    replacesId: row.replacesId,
+    duplicatedFromId: row.duplicatedFromId,
+    // FR-VIEW-017: the unit stopped being available after this was booked.
+    unitUnavailable: row.unitUnavailable,
+    // FR-AUTH-011: someone on it was deactivated; an Admin chooses who takes it.
+    needsReassignment: row.needsReassignment,
     prospect: {
       name: row.prospectName,
       phone: row.prospectPhone,
@@ -372,44 +392,51 @@ async function declineOverlapping(
   return losing.length;
 }
 
-/**
- * US-27 (FR-VIEW-001 to -004, -008, -009, -012, -014): books a viewing with a new prospect. An Agent's booking is
- * a request for an available unit, theirs to attend; a time with an approved viewing of the unit is refused. An
- * Admin's is approved at once, assigned and attended by whoever they choose (themselves by default), and declines
- * the unit's requests that overlap it. Overlaps and an unavailable unit are warnings: refused once (422 with the
- * warnings), saved when sent again with `confirm`.
- */
-export async function createViewing(
-  deps: ViewingDeps,
-  viewer: Viewer,
-  input: z.output<typeof ViewingCreate>,
-  request?: FastifyRequest,
-) {
-  const now = deps.clock.now();
-  const startsAt = viewingStart(input.date, input.startTime);
-  if (startsAt <= now) throw fieldRefused("startTime", "past");
-  const isAdmin = viewer.role === "admin";
-  if (!isAdmin && (input.assignedUserId ?? viewer.id) !== viewer.id)
-    throw fieldRefused("assignedUserId", "agent");
-  if (!isAdmin && (input.attendingUserId ?? viewer.id) !== viewer.id)
-    throw fieldRefused("attendingUserId", "agent");
-  const assignedId = input.assignedUserId ?? viewer.id;
-  const attendingId = input.attendingUserId ?? viewer.id;
-  const slot = { startsAt, durationMin: input.durationMin };
-  const id = newId();
+/** What a new viewing (or a request to change one) is: where, when, who, and which prospect. */
+interface Booking {
+  unitId: string;
+  startsAt: Date;
+  durationMin: number;
+  assignedId: string;
+  attendingId: string;
+  /** An existing prospect (a move, handover or duplicate), or a new one. */
+  prospect: { id: string } | z.output<typeof ViewingCreate>["prospect"];
+  notes: string | null;
+  confirm: boolean;
+  /** FR-VIEW-015: the viewing this request would replace once approved; its own time doesn't count as taken. */
+  replacesId?: string;
+  /** FR-VIEW-010: the viewing it was duplicated from. */
+  duplicatedFromId?: string;
+  /** What the Admins are told about an Agent's request. */
+  kind: "new" | "move" | "handover" | "duplicate";
+}
 
+/**
+ * The one way a viewing is booked (US-27, FR-VIEW-001 to -004, -008 to -010, -012 to -015). An Admin's is approved
+ * at once and declines the unit's overlapping requests; an Agent's is a request for an available unit, and a time
+ * with an approved viewing of the unit is refused. Overlaps and an unavailable unit are warnings: refused once
+ * (422 with the warnings), saved when sent again with `confirm`. Returns the new viewing's id.
+ */
+async function book(deps: ViewingDeps, viewer: Viewer, b: Booking, request?: FastifyRequest) {
+  const now = deps.clock.now();
+  if (b.startsAt <= now) throw fieldRefused("startTime", "past");
+  const isAdmin = viewer.role === "admin";
+  const slot = { startsAt: b.startsAt, durationMin: b.durationMin };
+  const id = newId();
   await deps.db.transaction(async (tx) => {
-    const unit = await bookableUnit(tx, viewer, input.unitId);
+    const unit = await bookableUnit(tx, viewer, b.unitId);
     // One booking of a unit at a time, so two requests can't both pass the "busy" check together.
     await tx.select({ id: units.id }).from(units).where(eq(units.id, unit.id)).for("update");
-    await activeUser(tx, assignedId, "assignedUserId");
-    await activeUser(tx, attendingId, "attendingUserId");
-    const sameDay = await unitDay(tx, unit.id, input.date);
+    await activeUser(tx, b.assignedId, "assignedUserId");
+    await activeUser(tx, b.attendingId, "attendingUserId");
+    const sameDay = (await unitDay(tx, unit.id, businessDate(b.startsAt))).filter(
+      (r) => r.id !== b.replacesId,
+    );
     const approvedClash = sameDay.filter((r) => r.status === "scheduled" && overlaps(r, slot));
     if (!isAdmin && approvedClash.length > 0) throw slotBusy();
 
     const warnings: Warning[] = [];
-    for (const c of await attendingClashes(tx, attendingId, slot)) {
+    for (const c of await attendingClashes(tx, b.attendingId, slot, b.replacesId)) {
       warnings.push({
         code: "ATTENDING_OVERLAP",
         startsAt: c.startsAt.toISOString(),
@@ -423,33 +450,40 @@ export async function createViewing(
     if (isAdmin && !(AVAILABLE_STATUSES as readonly string[]).includes(unit.status)) {
       warnings.push({ code: "UNIT_NOT_AVAILABLE", status: unit.status });
     }
-    if (warnings.length > 0 && !input.confirm) throw needsConfirm(warnings);
+    if (warnings.length > 0 && !b.confirm) throw needsConfirm(warnings);
 
-    const prospectId = newId();
-    await tx.insert(prospects).values({
-      id: prospectId,
-      name: input.prospect.name,
-      phone: input.prospect.phone,
-      preferredMoveIn: input.prospect.preferredMoveIn ?? null,
-      budgetSen: input.prospect.budgetSen ?? null,
-      occupants: input.prospect.occupants ?? null,
-      notes: input.prospect.notes ?? null,
-      createdBy: viewer.id,
-      createdAt: now,
-      updatedAt: now,
-    });
+    let prospectId: string;
+    if ("id" in b.prospect) {
+      prospectId = b.prospect.id;
+    } else {
+      prospectId = newId();
+      await tx.insert(prospects).values({
+        id: prospectId,
+        name: b.prospect.name,
+        phone: b.prospect.phone,
+        preferredMoveIn: b.prospect.preferredMoveIn ?? null,
+        budgetSen: b.prospect.budgetSen ?? null,
+        occupants: b.prospect.occupants ?? null,
+        notes: b.prospect.notes ?? null,
+        createdBy: viewer.id,
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
     await tx.insert(viewings).values({
       id,
       unitId: unit.id,
       prospectId,
-      startsAt,
-      durationMin: input.durationMin,
-      assignedUserId: assignedId,
-      attendingUserId: attendingId,
+      startsAt: b.startsAt,
+      durationMin: b.durationMin,
+      assignedUserId: b.assignedId,
+      attendingUserId: b.attendingId,
       status: isAdmin ? "scheduled" : "requested",
       decidedBy: isAdmin ? viewer.id : null,
       decidedAt: isAdmin ? now : null,
-      notes: input.notes ?? null,
+      notes: b.notes,
+      replacesId: b.replacesId ?? null,
+      duplicatedFromId: b.duplicatedFromId ?? null,
       createdBy: viewer.id,
       createdAt: now,
       updatedAt: now,
@@ -463,10 +497,13 @@ export async function createViewing(
       details: {
         unitId: unit.id,
         prospectId,
-        startsAt: startsAt.toISOString(),
-        durationMin: input.durationMin,
-        assignedUserId: assignedId,
-        attendingUserId: attendingId,
+        kind: b.kind,
+        replacesId: b.replacesId ?? null,
+        duplicatedFromId: b.duplicatedFromId ?? null,
+        startsAt: b.startsAt.toISOString(),
+        durationMin: b.durationMin,
+        assignedUserId: b.assignedId,
+        attendingUserId: b.attendingId,
         warnings: warnings.map((w) => w.code),
       },
       request,
@@ -478,17 +515,54 @@ export async function createViewing(
       // FR-NOT-007: the people it was booked for, if not the Admin themselves.
       await tell(
         tx,
-        [assignedId, attendingId].filter((u) => u !== viewer.id),
+        [b.assignedId, b.attendingId].filter((u) => u !== viewer.id),
         "viewing_scheduled",
         v,
         today,
       );
     } else {
       const [me] = await tx.select({ name: users.displayName }).from(users).where(eq(users.id, viewer.id));
-      await tell(tx, await activeAdmins(tx), "viewing_requested", v, today, { byName: me?.name ?? null });
+      const kinds = {
+        new: "viewing_requested",
+        duplicate: "viewing_requested",
+        move: "viewing_move_requested",
+        handover: "viewing_handover_requested",
+      } as const;
+      await tell(tx, await activeAdmins(tx), kinds[b.kind], v, today, { byName: me?.name ?? null });
     }
   });
   sendNow(deps);
+  return id;
+}
+
+/** US-27: books a viewing with a new prospect (see `book`). Only an Admin chooses who is assigned and attends. */
+export async function createViewing(
+  deps: ViewingDeps,
+  viewer: Viewer,
+  input: z.output<typeof ViewingCreate>,
+  request?: FastifyRequest,
+) {
+  const isAdmin = viewer.role === "admin";
+  if (!isAdmin && (input.assignedUserId ?? viewer.id) !== viewer.id)
+    throw fieldRefused("assignedUserId", "agent");
+  if (!isAdmin && (input.attendingUserId ?? viewer.id) !== viewer.id)
+    throw fieldRefused("attendingUserId", "agent");
+  const id = await book(
+    deps,
+    viewer,
+    {
+      unitId: input.unitId,
+      startsAt: viewingStart(input.date, input.startTime),
+      durationMin: input.durationMin,
+      assignedId: input.assignedUserId ?? viewer.id,
+      attendingId: input.attendingUserId ?? viewer.id,
+      prospect: input.prospect,
+      notes: input.notes ?? null,
+      confirm: !!input.confirm,
+      kind: "new",
+    },
+    request,
+  );
   return getViewing(deps, viewer, id);
 }
 
@@ -505,6 +579,9 @@ async function lockedViewing(tx: Tx, id: string) {
       status: viewings.status,
       assignedUserId: viewings.assignedUserId,
       attendingUserId: viewings.attendingUserId,
+      prospectId: viewings.prospectId,
+      replacesId: viewings.replacesId,
+      notes: viewings.notes,
     })
     .from(viewings)
     .innerJoin(units, eq(units.id, viewings.unitId))
@@ -532,7 +609,10 @@ export async function approveViewing(
     if (v.status !== "requested") throw notRequested();
     if (v.startsAt <= now) throw alreadyStarted();
     await tx.select({ id: units.id }).from(units).where(eq(units.id, v.unitId)).for("update");
-    const sameDay = await unitDay(tx, v.unitId, businessDate(v.startsAt));
+    // FR-VIEW-015: the viewing a move or handover request replaces doesn't count as taking its own old time.
+    const sameDay = (await unitDay(tx, v.unitId, businessDate(v.startsAt))).filter(
+      (r) => r.id !== v.replacesId,
+    );
     if (sameDay.some((r) => r.id !== v.id && r.status === "scheduled" && overlaps(r, v))) throw slotBusy();
     await tx
       .update(viewings)
@@ -543,9 +623,31 @@ export async function approveViewing(
       userId: adminId,
       entityType: "viewing",
       entityId: id,
+      details: { replaces: v.replacesId },
       request,
     });
-    await tell(tx, [v.assignedUserId, v.attendingUserId], "viewing_approved", v, businessDate(now));
+    const told = [v.assignedUserId, v.attendingUserId];
+    if (v.replacesId) {
+      // The original gives way to its approved replacement (a new time, or a new attending person).
+      const [old] = await tx
+        .update(viewings)
+        .set({ status: "cancelled", decisionReason: REPLACED, updatedAt: now })
+        .where(and(eq(viewings.id, v.replacesId), inArray(viewings.status, [...ACTIVE])))
+        .returning({ attendingUserId: viewings.attendingUserId });
+      if (old) {
+        await audit(tx, {
+          action: "viewing.replaced",
+          userId: adminId,
+          entityType: "viewing",
+          entityId: v.replacesId,
+          details: { by: id },
+          request,
+        });
+        // A handover: the person who was going is told too.
+        told.push(old.attendingUserId);
+      }
+    }
+    await tell(tx, told, "viewing_approved", v, businessDate(now));
     declined = await declineOverlapping(tx, deps, adminId, v, sameDay, request);
   });
   sendNow(deps);
@@ -618,6 +720,22 @@ export async function cancelViewing(
       details: { reason, was: v.status },
       request,
     });
+    // FR-VIEW-015: a move or handover waiting for it has nothing left to change.
+    const withdrawn = await tx
+      .update(viewings)
+      .set({ status: "cancelled", decisionReason: ORIGINAL_CANCELLED, updatedAt: now })
+      .where(and(eq(viewings.replacesId, id), eq(viewings.status, "requested")))
+      .returning({ id: viewings.id, assignedUserId: viewings.assignedUserId });
+    for (const w of withdrawn) {
+      await audit(tx, {
+        action: "viewing.cancelled",
+        userId: viewer.id,
+        entityType: "viewing",
+        entityId: w.id,
+        details: { reason: ORIGINAL_CANCELLED, original: id },
+        request,
+      });
+    }
     const told = isAdmin
       ? [v.assignedUserId, v.attendingUserId].filter((u) => u !== viewer.id)
       : (await activeAdmins(tx)).concat(v.attendingUserId !== viewer.id ? [v.attendingUserId] : []);
@@ -730,4 +848,417 @@ export async function viewingsNeedingAttention(db: Pick<Db, "select">, now: Date
     requests: rows.filter((r) => r.status === "requested").map(view),
     today: rows.filter((r) => r.status === "scheduled").map(view),
   };
+}
+
+/** A move or handover request waiting for this viewing, if any (FR-VIEW-015: one at a time). */
+export async function pendingChange(db: Pick<Db, "select">, id: string) {
+  const [row] = await db
+    .select({ id: viewings.id })
+    .from(viewings)
+    .where(and(eq(viewings.replacesId, id), eq(viewings.status, "requested")));
+  return row?.id ?? null;
+}
+
+/** An approved viewing still to come that this viewer may change, locked; or the right refusal. */
+async function changeable(tx: Tx, viewer: Viewer, id: string, now: Date) {
+  const v = await lockedViewing(tx, id);
+  if (viewer.role !== "admin") {
+    if (v.assignedUserId !== viewer.id && v.attendingUserId !== viewer.id) throw notFound();
+    if (v.assignedUserId !== viewer.id) throw notAssigned();
+  }
+  if (v.status !== "scheduled" && !(viewer.role === "admin" && v.status === "requested")) throw notActive();
+  if (v.startsAt <= now) throw alreadyStarted();
+  if (viewer.role !== "admin" && (await pendingChange(tx, id))) throw changePending();
+  return v;
+}
+
+/**
+ * FR-VIEW-001/015: a new time or length (and notes). An Admin changes the viewing itself (its people are told); the
+ * Agent it is assigned to asks for it: a new request linked to the original, which stays until an Admin approves
+ * the new one. Warnings as when booking.
+ */
+export async function changeViewing(
+  deps: ViewingDeps,
+  viewer: Viewer,
+  id: string,
+  input: {
+    date?: string;
+    startTime?: string;
+    durationMin?: number;
+    notes?: string | null;
+    confirm?: boolean;
+  },
+  request?: FastifyRequest,
+) {
+  const now = deps.clock.now();
+  const current = await deps.db.transaction((tx) => changeable(tx, viewer, id, now));
+  const date = input.date ?? businessDate(current.startsAt);
+  const time =
+    input.startTime ??
+    new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Kuala_Lumpur",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    }).format(current.startsAt);
+  const startsAt = viewingStart(date, time);
+  const durationMin = input.durationMin ?? current.durationMin;
+  if (viewer.role !== "admin") {
+    const newId_ = await book(
+      deps,
+      viewer,
+      {
+        unitId: current.unitId,
+        startsAt,
+        durationMin,
+        assignedId: current.assignedUserId,
+        attendingId: current.attendingUserId,
+        prospect: { id: current.prospectId },
+        notes: input.notes === undefined ? current.notes : input.notes,
+        confirm: !!input.confirm,
+        replacesId: current.id,
+        kind: "move",
+      },
+      request,
+    );
+    return getViewing(deps, viewer, newId_);
+  }
+  if (startsAt <= now) throw fieldRefused("startTime", "past");
+  const slot = { startsAt, durationMin };
+  await deps.db.transaction(async (tx) => {
+    const v = await lockedViewing(tx, id);
+    await tx.select({ id: units.id }).from(units).where(eq(units.id, v.unitId)).for("update");
+    const sameDay = (await unitDay(tx, v.unitId, date)).filter((r) => r.id !== id);
+    const warnings: Warning[] = [];
+    for (const c of await attendingClashes(tx, v.attendingUserId, slot, id)) {
+      warnings.push({
+        code: "ATTENDING_OVERLAP",
+        startsAt: c.startsAt.toISOString(),
+        durationMin: c.durationMin,
+      });
+    }
+    for (const c of sameDay.filter((r) => r.status === "scheduled" && overlaps(r, slot))) {
+      warnings.push({ code: "UNIT_OVERLAP", startsAt: c.startsAt.toISOString(), durationMin: c.durationMin });
+    }
+    if (warnings.length > 0 && !input.confirm) throw needsConfirm(warnings);
+    const moved = startsAt.getTime() !== v.startsAt.getTime() || durationMin !== v.durationMin;
+    await tx
+      .update(viewings)
+      .set({
+        startsAt,
+        durationMin,
+        notes: input.notes === undefined ? v.notes : input.notes,
+        updatedAt: now,
+      })
+      .where(eq(viewings.id, id));
+    await audit(tx, {
+      action: "viewing.changed",
+      userId: viewer.id,
+      entityType: "viewing",
+      entityId: id,
+      details: {
+        changes: {
+          startsAt: { from: v.startsAt.toISOString(), to: startsAt.toISOString() },
+          durationMin: { from: v.durationMin, to: durationMin },
+        },
+      },
+      request,
+    });
+    if (moved) {
+      const after = { ...v, ...slot };
+      if (v.status === "scheduled") await declineOverlapping(tx, deps, viewer.id, after, sameDay, request);
+      await tell(
+        tx,
+        [v.assignedUserId, v.attendingUserId].filter((u) => u !== viewer.id),
+        "viewing_moved",
+        after,
+        businessDate(now),
+      );
+    }
+  });
+  sendNow(deps);
+  return getViewing(deps, viewer, id);
+}
+
+/**
+ * US-29 (FR-VIEW-006/015): someone else attends. An Admin hands it over at once, to any active user, and may also
+ * change who is assigned (to reassign a deactivated Agent's viewing, FR-AUTH-011); everyone involved is told. The
+ * Agent it is assigned to asks instead: a request linked to the original, which stays theirs until an Admin
+ * approves. Nobody else may.
+ */
+export async function handOver(
+  deps: ViewingDeps,
+  viewer: Viewer,
+  id: string,
+  input: { attendingUserId: string; assignedUserId?: string; confirm?: boolean },
+  request?: FastifyRequest,
+) {
+  const now = deps.clock.now();
+  const current = await deps.db.transaction((tx) => changeable(tx, viewer, id, now));
+  if (viewer.role !== "admin") {
+    if (input.assignedUserId && input.assignedUserId !== viewer.id)
+      throw fieldRefused("assignedUserId", "agent");
+    const newId_ = await book(
+      deps,
+      viewer,
+      {
+        unitId: current.unitId,
+        startsAt: current.startsAt,
+        durationMin: current.durationMin,
+        assignedId: current.assignedUserId,
+        attendingId: input.attendingUserId,
+        prospect: { id: current.prospectId },
+        notes: current.notes,
+        confirm: !!input.confirm,
+        replacesId: current.id,
+        kind: "handover",
+      },
+      request,
+    );
+    return getViewing(deps, viewer, newId_);
+  }
+  const assignedId = input.assignedUserId ?? current.assignedUserId;
+  await deps.db.transaction(async (tx) => {
+    const v = await lockedViewing(tx, id);
+    await activeUser(tx, input.attendingUserId, "attendingUserId");
+    await activeUser(tx, assignedId, "assignedUserId");
+    const warnings: Warning[] = [];
+    for (const c of await attendingClashes(tx, input.attendingUserId, v, id)) {
+      warnings.push({
+        code: "ATTENDING_OVERLAP",
+        startsAt: c.startsAt.toISOString(),
+        durationMin: c.durationMin,
+      });
+    }
+    if (warnings.length > 0 && !input.confirm) throw needsConfirm(warnings);
+    await tx
+      .update(viewings)
+      .set({
+        attendingUserId: input.attendingUserId,
+        assignedUserId: assignedId,
+        // Both people are active again: nothing left to reassign.
+        needsReassignment: false,
+        updatedAt: now,
+      })
+      .where(eq(viewings.id, id));
+    await audit(tx, {
+      action: "viewing.handed_over",
+      userId: viewer.id,
+      entityType: "viewing",
+      entityId: id,
+      details: {
+        attending: { from: v.attendingUserId, to: input.attendingUserId },
+        assigned: { from: v.assignedUserId, to: assignedId },
+      },
+      request,
+    });
+    await tell(
+      tx,
+      [v.assignedUserId, v.attendingUserId, input.attendingUserId, assignedId].filter((u) => u !== viewer.id),
+      "viewing_handed_over",
+      v,
+      businessDate(now),
+    );
+  });
+  sendNow(deps);
+  return getViewing(deps, viewer, id);
+}
+
+/** FR-VIEW-005: what a viewing came to, recorded by whoever attended (or an Admin) once it has started. */
+export const OUTCOMES = [
+  "completed_interested",
+  "completed_not_interested",
+  "no_show",
+  "cancelled",
+  "converted",
+] as const;
+
+/**
+ * US-30 (FR-VIEW-005): records how the viewing went. Only after it has started, by its attending person or an
+ * Admin; it can be corrected later. `converted` (the prospect wants to rent) tells every Admin, in the app and by
+ * email, without the prospect's details; an Admin then sets the unit to Reserved.
+ */
+export async function recordOutcome(
+  deps: ViewingDeps,
+  viewer: Viewer,
+  id: string,
+  outcome: (typeof OUTCOMES)[number],
+  request?: FastifyRequest,
+) {
+  const now = deps.clock.now();
+  await deps.db.transaction(async (tx) => {
+    const v = await lockedViewing(tx, id);
+    if (viewer.role !== "admin") {
+      if (v.assignedUserId !== viewer.id && v.attendingUserId !== viewer.id) throw notFound();
+      if (v.attendingUserId !== viewer.id)
+        throw new AppError(403, "NOT_ATTENDING", "errors.viewings.notAttending");
+    }
+    const done = (OUTCOMES as readonly string[]).includes(v.status) && v.status !== "cancelled";
+    if (v.status !== "scheduled" && !done) throw notActive();
+    if (v.startsAt > now) throw notStarted();
+    await tx.update(viewings).set({ status: outcome, updatedAt: now }).where(eq(viewings.id, id));
+    await audit(tx, {
+      action: "viewing.outcome",
+      userId: viewer.id,
+      entityType: "viewing",
+      entityId: id,
+      details: { from: v.status, to: outcome },
+      request,
+    });
+    if (outcome === "converted" && v.status !== "converted") {
+      const [attendee] = await tx
+        .select({ name: users.displayName })
+        .from(users)
+        .where(eq(users.id, v.attendingUserId));
+      await tell(tx, await activeAdmins(tx), "viewing_converted", v, businessDate(now), {
+        byName: attendee?.name ?? null,
+      });
+    }
+  });
+  sendNow(deps);
+  return getViewing(deps, viewer, id);
+}
+
+/**
+ * FR-VIEW-010: the same prospect wants to see another unit: a new viewing of that unit, starting when this one
+ * ends, with the same length and people. Like any booking: an Agent's is a request for an available unit.
+ */
+export async function duplicateViewing(
+  deps: ViewingDeps,
+  viewer: Viewer,
+  id: string,
+  input: { unitId: string; confirm?: boolean },
+  request?: FastifyRequest,
+) {
+  const original = await getViewing(deps, viewer, id);
+  const ends = new Date(new Date(original.startsAt).getTime() + original.durationMin * 60_000);
+  const [row] = await deps.db
+    .select({ prospectId: viewings.prospectId })
+    .from(viewings)
+    .where(eq(viewings.id, id));
+  const newId_ = await book(
+    deps,
+    viewer,
+    {
+      unitId: input.unitId,
+      startsAt: ends,
+      durationMin: original.durationMin,
+      assignedId: viewer.role === "admin" ? original.assigned.id : viewer.id,
+      attendingId: viewer.role === "admin" ? original.attending.id : viewer.id,
+      prospect: { id: row!.prospectId },
+      notes: null,
+      confirm: !!input.confirm,
+      duplicatedFromId: id,
+      kind: "duplicate",
+    },
+    request,
+  );
+  return getViewing(deps, viewer, newId_);
+}
+
+/**
+ * FR-VIEW-017: a unit's requests and approved viewings still to come, for an Admin about to change the unit away
+ * from Vacant or Notice Given.
+ */
+export async function upcomingForUnit(db: Pick<Db, "select">, unitId: string, now: Date) {
+  const rows = await base(db)
+    .where(
+      and(
+        eq(viewings.unitId, unitId),
+        inArray(viewings.status, [...ACTIVE]),
+        sql`${viewings.startsAt} + make_interval(mins => ${viewings.durationMin}::int) > ${now.toISOString()}::timestamptz`,
+      ),
+    )
+    .orderBy(asc(viewings.startsAt));
+  return rows.map(view);
+}
+
+/**
+ * FR-VIEW-017: once confirmed, the unit's viewings to come are flagged "unit no longer available" (not cancelled),
+ * and the Agents on them are told; they see a pop-up the next time they open the app, and keep read-only access to
+ * the unit until their viewing ends. Runs inside the status change's transaction.
+ */
+export async function flagUnitUnavailable(tx: Tx, unitId: string, now: Date) {
+  const upcoming = await upcomingForUnit(tx, unitId, now);
+  if (upcoming.length === 0) return 0;
+  await tx
+    .update(viewings)
+    .set({ unitUnavailable: true, updatedAt: now })
+    .where(
+      inArray(
+        viewings.id,
+        upcoming.map((v) => v.id),
+      ),
+    );
+  for (const v of upcoming) {
+    const agents = [v.assigned, v.attending].filter((p) => p.role === "agent").map((p) => p.id);
+    await tell(
+      tx,
+      agents,
+      "viewing_unit_unavailable",
+      { ...v, startsAt: new Date(v.startsAt) },
+      businessDate(now),
+    );
+  }
+  return upcoming.length;
+}
+
+/**
+ * FR-AUTH-011 (CR-006): when an Agent is deactivated, their requests are cancelled and their approved viewings to
+ * come are flagged for an Admin to reassign. Runs inside the deactivation's transaction.
+ */
+export async function onAgentDeactivated(tx: Tx, userId: string, now: Date) {
+  const theirs = or(eq(viewings.assignedUserId, userId), eq(viewings.attendingUserId, userId));
+  const cancelled = await tx
+    .update(viewings)
+    .set({ status: "cancelled", decisionReason: DEACTIVATED, updatedAt: now })
+    .where(and(theirs, eq(viewings.status, "requested")))
+    .returning({ id: viewings.id });
+  const flagged = await tx
+    .update(viewings)
+    .set({ needsReassignment: true, updatedAt: now })
+    .where(and(theirs, eq(viewings.status, "scheduled"), gt(viewings.startsAt, now)))
+    .returning({ id: viewings.id });
+  return { cancelled: cancelled.length, flagged: flagged.length };
+}
+
+/** FR-AUTH-011: approved viewings to come that an Admin must reassign, for Home. */
+export async function needingReassignment(db: Pick<Db, "select">, now: Date) {
+  const rows = await base(db)
+    .where(
+      and(
+        isNull(units.deletedAt),
+        eq(viewings.needsReassignment, true),
+        eq(viewings.status, "scheduled"),
+        gt(viewings.startsAt, now),
+      ),
+    )
+    .orderBy(asc(viewings.startsAt));
+  return rows.map(view);
+}
+
+/**
+ * US-29: who a viewing can be handed to: active users, names and roles only (an Agent needs this list too, and
+ * gets nothing else about users).
+ */
+export async function people(db: Pick<Db, "select">) {
+  return db
+    .select({ id: users.id, name: users.displayName, role: users.role })
+    .from(users)
+    .where(eq(users.status, "active"))
+    .orderBy(asc(users.displayName));
+}
+
+/** FR-VIEW-017: the unit is available again, so its viewings to come lose the "unit no longer available" flag. */
+export async function clearUnitUnavailable(tx: Tx, unitId: string, now: Date) {
+  await tx
+    .update(viewings)
+    .set({ unitUnavailable: false, updatedAt: now })
+    .where(
+      and(
+        eq(viewings.unitId, unitId),
+        eq(viewings.unitUnavailable, true),
+        inArray(viewings.status, [...ACTIVE]),
+      ),
+    );
 }

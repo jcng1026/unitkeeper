@@ -184,6 +184,8 @@ function ViewingRequests({ requests }: { requests: Viewing[] }) {
                 <Link key={v.id} to={`/viewings/${v.id}`} className="row link">
                   <span className="grow">
                     <span className="l2 wrap">
+                      {/* FR-VIEW-015: a move or handover of an approved viewing, not a new one. */}
+                      {v.replacesId && <span className="tag">{t("changeRequest")}</span>}
                       {/* A request on its own has its time in the card's first line already. */}
                       {!single && `${time.span(v)} · `}
                       <ViewingPeople v={v} compact />
@@ -227,7 +229,17 @@ function AdminDashboard({ home }: { home: AdminHome }) {
     home.rent.total === 0 &&
     home.ended.total === 0 &&
     home.deliveryProblems === 0 &&
-    home.viewingRequests.length === 0;
+    home.viewingRequests.length === 0 &&
+    home.viewingsToReassign.length === 0;
+  const reassign = home.viewingsToReassign.length > 0 && (
+    <Section title={t("toReassign", { count: home.viewingsToReassign.length })}>
+      <div className="card list">
+        {home.viewingsToReassign.map((v) => (
+          <ViewingRow key={v.id} v={v} />
+        ))}
+      </div>
+    </Section>
+  );
   const requests = home.viewingRequests.length > 0 && <ViewingRequests requests={home.viewingRequests} />;
   const todays = home.viewingsToday.length > 0 && (
     <Section title={t("todaysViewings")}>
@@ -284,13 +296,14 @@ function AdminDashboard({ home }: { home: AdminHome }) {
 
   // Board 7: on a phone one column in FR-DASH-002's order; on a desktop, decisions on the left, rent and units
   // on the right (one column when there is nothing to decide, rather than an empty half).
-  return wide && (requests || ended || todays) ? (
+  return wide && (requests || reassign || ended || todays) ? (
     <>
       {problem}
       {allClear}
       <div className="home-cols">
         <div className="home-col">
           {requests}
+          {reassign}
           {ended}
           {todays}
         </div>
@@ -306,6 +319,7 @@ function AdminDashboard({ home }: { home: AdminHome }) {
       {problem}
       {allClear}
       {requests}
+      {reassign}
       {rent}
       {ended}
       {todays}
@@ -386,7 +400,11 @@ export function Home() {
   const data = home.data;
   const needs =
     data?.role === "admin"
-      ? data.viewingRequests.length + data.rent.total + data.ended.total + (data.deliveryProblems > 0 ? 1 : 0)
+      ? data.viewingRequests.length +
+        data.viewingsToReassign.length +
+        data.rent.total +
+        data.ended.total +
+        (data.deliveryProblems > 0 ? 1 : 0)
       : null;
 
   return (

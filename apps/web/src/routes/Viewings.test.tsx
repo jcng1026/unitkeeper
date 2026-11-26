@@ -199,6 +199,7 @@ test("TC-DASH-002.7 US-38 on Home: requests first; two for the same time as one 
           }),
         ],
         viewingsToday: [],
+        viewingsToReassign: [],
         rent: { total: 0, items: [] },
         ended: { total: 0, items: [] },
         units: { occupied: 0, vacant: 1, notice_given: 0, reserved: 0, unavailable: 0 },

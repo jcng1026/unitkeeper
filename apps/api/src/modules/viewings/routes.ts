@@ -1,4 +1,14 @@
-import { type Action, IdParams, ViewingCancel, ViewingCreate, ViewingDecline } from "@unitkeeper/shared";
+import {
+  type Action,
+  IdParams,
+  ViewingCancel,
+  ViewingChange,
+  ViewingCreate,
+  ViewingDecline,
+  ViewingDuplicate,
+  ViewingHandover,
+  ViewingOutcome,
+} from "@unitkeeper/shared";
 import type { FastifyInstance, FastifyRequest, preHandlerAsyncHookHandler } from "fastify";
 import { z } from "zod";
 import { denyAccess } from "../../auth/session.ts";
@@ -7,10 +17,16 @@ import {
   type ViewingDeps,
   approveViewing,
   cancelViewing,
+  changeViewing,
   createViewing,
   declineViewing,
+  duplicateViewing,
   getViewing,
+  handOver,
   listViewings,
+  pendingChange,
+  people,
+  recordOutcome,
   slots,
 } from "./service.ts";
 
@@ -87,11 +103,60 @@ export function viewingRoutes(app: FastifyInstance, deps: RouteDeps) {
     return { viewing };
   });
 
+  // US-29: who a viewing can be handed to (active users: name and role only).
+  app.get("/api/v1/viewings/people", book, async () => ({ people: await people(deps.db) }));
+
+  // { viewing, pendingChangeId }: a move or handover request waiting for it, if any (FR-VIEW-015).
   app.get("/api/v1/viewings/:id", book, async (request) => {
     const { id } = IdParams.parse(request.params);
+    const viewing = await guarded(request, { type: "viewing", id }, () =>
+      getViewing(deps, viewerOf(request), id),
+    );
+    return { viewing, pendingChangeId: await pendingChange(deps.db, id) };
+  });
+
+  // FR-VIEW-001/015: { viewing }: the changed viewing (Admin), or the new request that would replace it (Agent).
+  app.patch("/api/v1/viewings/:id", book, async (request) => {
+    const { id } = IdParams.parse(request.params);
+    const input = ViewingChange.parse(request.body);
     return {
-      viewing: await guarded(request, { type: "viewing", id }, () => getViewing(deps, viewerOf(request), id)),
+      viewing: await guarded(request, { type: "viewing", id }, () =>
+        changeViewing(deps, viewerOf(request), id, input, request),
+      ),
     };
+  });
+
+  // US-29 (FR-VIEW-006/015): as for PATCH: done (Admin) or asked for (the assigned Agent).
+  app.post("/api/v1/viewings/:id/handover", book, async (request) => {
+    const { id } = IdParams.parse(request.params);
+    const input = ViewingHandover.parse(request.body);
+    return {
+      viewing: await guarded(request, { type: "viewing", id }, () =>
+        handOver(deps, viewerOf(request), id, input, request),
+      ),
+    };
+  });
+
+  // US-30 (FR-VIEW-005): { status } once it has started, by the attending person or an Admin.
+  app.post("/api/v1/viewings/:id/outcome", book, async (request) => {
+    const { id } = IdParams.parse(request.params);
+    const { status } = ViewingOutcome.parse(request.body);
+    return {
+      viewing: await guarded(request, { type: "viewing", id }, () =>
+        recordOutcome(deps, viewerOf(request), id, status, request),
+      ),
+    };
+  });
+
+  // FR-VIEW-010: 201 { viewing }: the same prospect at another unit, starting when this one ends.
+  app.post("/api/v1/viewings/:id/duplicate", book, async (request, reply) => {
+    const { id } = IdParams.parse(request.params);
+    const input = ViewingDuplicate.parse(request.body);
+    const viewing = await guarded(request, { type: "viewing", id }, () =>
+      duplicateViewing(deps, viewerOf(request), id, input, request),
+    );
+    reply.code(201);
+    return { viewing };
   });
 
   // FR-VIEW-012/013: { viewing, declined } (how many overlapping requests were declined with it).

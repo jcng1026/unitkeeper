@@ -9,9 +9,10 @@ import { runNames } from "./helpers.ts";
  */
 test.describe.configure({ mode: "serial" });
 
-let names: { property: string; unit: string; prospect: string; phone: string; time: string };
+let names: { property: string; unit: string; prospect: string; phone: string; time: string; later: string };
 let unitUrl = "";
 let viewingUrl = "";
+let moveUrl = "";
 /** Tomorrow in Malaysia, as the date box takes it. */
 const tomorrow = () =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kuala_Lumpur" }).format(
@@ -27,6 +28,7 @@ test.beforeAll(() => {
     phone: run.phone(0),
     // Phone and desktop share one Agent: at the same time, the second request would be warned of an overlap.
     time: test.info().project.name === "phone" ? "10:00" : "15:00",
+    later: test.info().project.name === "phone" ? "11:00" : "16:30",
   };
 });
 
@@ -94,5 +96,43 @@ test.describe("as the Agent, again", () => {
     await expect(mine.getByText("Approved")).toBeVisible();
     await mine.click();
     await expect(page.getByText(names.phone)).toBeVisible();
+  });
+});
+
+test.describe("as the Agent, moving it", () => {
+  test.use({ storageState: authFile("agent") });
+
+  test("TC-E2E-007 US-38 the Agent asks to move the approved viewing; it stays until approved", async ({
+    page,
+  }) => {
+    expect(viewingUrl, "Run the whole file").not.toBe("");
+    await page.goto(viewingUrl);
+    await page.getByRole("button", { name: "Ask to move" }).click();
+    await page.getByLabel(/^Start time/).fill(names.later);
+    await page.getByRole("button", { name: "Send request" }).click();
+    await expect(
+      page.getByText("Request sent. The viewing stays as it is until an Admin approves the change."),
+    ).toBeVisible();
+    moveUrl = new URL(page.url()).pathname;
+    await page.goto(viewingUrl);
+    await expect(page.getByText("A change to this viewing is waiting for an Admin.")).toBeVisible();
+    await expect(page.getByText("Approved", { exact: true })).toBeVisible();
+  });
+});
+
+test.describe("as the Admin, approving the move", () => {
+  test.use({ storageState: authFile("admin") });
+
+  test("TC-E2E-008 the Admin approves the new time from Home; the old one gives way", async ({ page }) => {
+    expect(moveUrl, "Run the whole file").not.toBe("");
+    await page.goto("/");
+    const card = page.locator(".request-group").filter({ hasText: names.unit });
+    await expect(card.getByText("Change")).toBeVisible();
+    await card.getByRole("button", { name: "Approve" }).click();
+    await expect(card).toHaveCount(0);
+    await page.goto(moveUrl);
+    await expect(page.getByText("Approved", { exact: true })).toBeVisible();
+    await page.goto(viewingUrl);
+    await expect(page.getByText("Cancelled", { exact: true })).toBeVisible();
   });
 });

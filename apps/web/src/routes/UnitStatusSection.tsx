@@ -6,12 +6,23 @@ import { type Unit, portfolioApi, portfolioKey, useStatusHistory } from "../api/
 import { FormError } from "../components/AuthShell.tsx";
 import { UnitStatusLabel } from "../components/UnitStatus.tsx";
 import { errorMessage } from "../lib/errors.ts";
+import { ApiError } from "../api/client.ts";
+import { viewingsKey } from "../api/viewings.ts";
+import { useViewingTime } from "../components/Viewing.tsx";
 
 /**
  * US-09 (FR-PROP-005): set Reserved, Notice Given or Unavailable by hand, or return from them, with an optional
  * reason; and the history of every change with who, when and why. The server says which moves are possible
  * (`statusOptions`), so this only offers those.
  */
+/** FR-VIEW-017: a viewing the status change would affect, as the API lists it (no prospect). */
+interface Upcoming {
+  id: string;
+  startsAt: string;
+  status: "requested" | "scheduled";
+  attending: string;
+}
+
 export function UnitStatusSection({ unit }: { unit: Unit }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -24,15 +35,34 @@ export function UnitStatusSection({ unit }: { unit: Unit }) {
 
   // Refresh the unit, its history and every list either way: after a 409 someone else changed it first.
   const refresh = () => queryClient.invalidateQueries({ queryKey: portfolioKey });
+  // FR-VIEW-017: viewings to come that the change would leave without an available unit, shown before confirming.
+  const [upcoming, setUpcoming] = useState<Upcoming[] | null>(null);
   const change = useMutation({
-    mutationFn: () => portfolioApi.setStatus(unit.id, { status: to as UnitStatus, reason }),
+    mutationFn: (confirmViewings: boolean) =>
+      portfolioApi.setStatus(unit.id, {
+        status: to as UnitStatus,
+        reason,
+        ...(confirmViewings ? { confirmViewings: true } : {}),
+      }),
     onSuccess: async () => {
       setTo("");
       setReason("");
+      setUpcoming(null);
+      await refresh();
+      await queryClient.invalidateQueries({ queryKey: viewingsKey });
+    },
+    onError: async (err) => {
+      if (err instanceof ApiError && err.code === "UNIT_HAS_UPCOMING_VIEWINGS") {
+        setUpcoming((err.details?.viewings ?? []) as Upcoming[]);
+      }
       await refresh();
     },
-    onError: refresh,
   });
+  const time = useViewingTime();
+  const shownError =
+    change.error && !(change.error instanceof ApiError && change.error.code === "UNIT_HAS_UPCOMING_VIEWINGS")
+      ? change.error
+      : null;
 
   return (
     <>
@@ -45,10 +75,31 @@ export function UnitStatusSection({ unit }: { unit: Unit }) {
             className="card pad stack"
             onSubmit={(e) => {
               e.preventDefault();
-              if (to) change.mutate();
+              setUpcoming(null);
+              if (to) change.mutate(false);
             }}
           >
-            {change.isError && <FormError>{errorMessage(t, change.error)}</FormError>}
+            {shownError && <FormError>{errorMessage(t, shownError)}</FormError>}
+            {upcoming && (
+              <div className="notice warn" role="alert">
+                <p>{t("upcomingViewingsWarn", { count: upcoming.length })}</p>
+                <ul>
+                  {upcoming.map((v) => (
+                    <li key={v.id}>
+                      {time.day(v.startsAt)} {time.time(v.startsAt)} · {v.attending} · {t(`vst_${v.status}`)}
+                    </li>
+                  ))}
+                </ul>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => change.mutate(true)}
+                  disabled={change.isPending}
+                >
+                  {t("changeStatusAnyway")}
+                </button>
+              </div>
+            )}
             <div className="grid2">
               <label className="field">
                 {t("newStatus")}

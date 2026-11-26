@@ -4,7 +4,7 @@ import type { Db } from "../../db/client.ts";
 import { units } from "../../db/schema/index.ts";
 import type { Clock } from "../../lib/clock.ts";
 import { type ReminderScope, deliveryProblems, owedRent, unsettledTenancies } from "../reminders/run.ts";
-import { listViewings, viewingsNeedingAttention } from "../viewings/service.ts";
+import { listViewings, needingReassignment, viewingsNeedingAttention } from "../viewings/service.ts";
 
 // US-33 Home (FR-DASH-001/002, FR-TEN-007): what needs the user today. Admins: rent owed or due soon, tenancies
 // that ended without being closed, units by status and email delivery problems. Agents (CR-006): how many units
@@ -43,18 +43,21 @@ async function unitCounts(db: Db, statuses?: readonly UnitStatus[]) {
  */
 export async function adminHome(deps: HomeDeps, scope: ReminderScope = {}) {
   const today = businessDate(deps.clock.now());
-  const [owed, ended, counts, problems, visits] = await Promise.all([
+  const [owed, ended, counts, problems, visits, reassign] = await Promise.all([
     owedRent(deps.db, today, scope),
     unsettledTenancies(deps.db, "1900-01-01", addDays(today, -1), scope),
     unitCounts(deps.db),
     deliveryProblems(deps.db),
     // US-38: requests waiting for a decision come first on Home; then today's approved viewings.
     viewingsNeedingAttention(deps.db, deps.clock.now()),
+    // FR-AUTH-011: approved viewings whose Agent was deactivated, for an Admin to hand to someone else.
+    needingReassignment(deps.db, deps.clock.now()),
   ]);
   return {
     today,
     viewingRequests: visits.requests,
     viewingsToday: visits.today,
+    viewingsToReassign: reassign,
     rent: {
       total: owed.length,
       items: owed.slice(0, HOME_LIST_LIMIT).map((m) => ({

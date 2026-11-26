@@ -30,6 +30,8 @@ export type HomeData =
       /** US-38: requests waiting for a decision, soonest first; then today's approved viewings. */
       viewingRequests: Viewing[];
       viewingsToday: Viewing[];
+      /** FR-AUTH-011: approved viewings whose Agent was deactivated, to hand to someone else. */
+      viewingsToReassign: Viewing[];
       rent: { total: number; items: HomeRent[] };
       ended: { total: number; items: HomeEnded[] };
       units: Record<UnitStatus, number>;

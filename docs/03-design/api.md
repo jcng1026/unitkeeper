@@ -106,7 +106,7 @@ Roles: **A** = Admin · **G** = Agent, limited to available units and their own 
 | DELETE | `/properties/{id}` | A | Soft delete → 204. 409 `PROPERTY_HAS_UNITS` | FR-ACL-007 |
 | GET | `/units` | A, G (available units only) | List with filters `propertyId`, `status`, `minBedrooms`, `minBathrooms`, `minRentSen`, `maxRentSen` (a unit without that value doesn't match its filter). For Admins each unit also has `occupant` (`{ tenancyId, renterName, moveOutDate }` of the tenancy lived in today, or `null`) and `nextDue` (`{ dueDate, amountSen }` of the next month due today or later, not paid before UnitKeeper or cancelled, or `null`); Agents' rows have neither key (CR-006, CR-009) | FR-PROP-009 |
 | POST | `/units` | A | Create | FR-PROP-002 |
-| GET | `/units/{id}` | A, G (available units, or read-only for their upcoming viewing, FR-VIEW-017) | Unit page bundle: details, status, current tenancy summary, agreement link, photo sets, this month's rent, upcoming viewings (Agents: details, asking rent, status, unit photos only; `statusOptions` empty) | FR-PROP-008, FR-ACL-002 |
+| GET | `/units/{id}` | A, G (available units, or read-only for one of their own requests or approved viewings until it ends, FR-VIEW-017) | Unit page bundle: details, status, current tenancy summary, agreement link, photo sets, this month's rent, upcoming viewings (Agents: details, asking rent, status, unit photos only; `statusOptions` empty) | FR-PROP-008, FR-ACL-002 |
 | PATCH | `/units/{id}` | A | Edit details | FR-PROP-002 |
 | DELETE | `/units/{id}` | A | Soft delete → 204. 409 `UNIT_HAS_TENANCIES` | FR-ACL-007 |
 | POST | `/units/{id}/status` | A | Manual status change `{ status, reason? }` (reason ≤ 200). Only the moves in use-cases §3.1; the unit's `statusOptions` lists them. Otherwise 409 `STATUS_NOT_ALLOWED` with `{ from, to }` | FR-PROP-005 |
@@ -165,11 +165,12 @@ Roles: **A** = Admin · **G** = Agent, limited to available units and their own 
 | GET | `/viewings/slots?unitId=&date=` | A, G | `{ slots: [{ startsAt, durationMin, state: busy \| pending, mine }] }`: no names or prospects | FR-VIEW-014 |
 | POST | `/viewings/{id}/approve` · `/decline` | A | Approve → `{ viewing, declined }` (overlapping requests declined with reason `overlap`; 409 `SLOT_BUSY`, `NOT_A_REQUEST`, `VIEWING_STARTED`) / decline `{ reason? }` | FR-VIEW-012/013 |
 | POST | `/viewings/{id}/cancel` | A (any), G (the assigned Agent) | `{ reason? }` before it starts; 409 `VIEWING_CLOSED`, `VIEWING_STARTED` | FR-VIEW-012 |
-| GET | `/viewings/{id}` | A, G (assigned or attending) | Detail incl. prospect contact | FR-ACL-003 |
-| PATCH | `/viewings/{id}` | A, G | Reschedule, duration, notes (G: a new linked request) | FR-VIEW-001/015 |
-| POST | `/viewings/{id}/handover` | A, assigned person (as a request) | `{ attendingUserId }` | FR-VIEW-006/015 |
-| POST | `/viewings/{id}/outcome` | A, G (attending) | `{ status }`; `converted` notifies every Admin | FR-VIEW-005 |
-| POST | `/viewings/{id}/duplicate` | A, G | `{ unitId }` → follows the original | FR-VIEW-010 |
+| GET | `/viewings/{id}` | A, G (assigned or attending) | `{ viewing, pendingChangeId }`: detail incl. prospect contact, `replacesId`, `unitUnavailable`, `needsReassignment`; the move or handover request waiting for it, if any | FR-ACL-003, FR-VIEW-015 |
+| GET | `/viewings/people` | A, G | `{ people: [{ id, name, role }] }`: active users, for a handover | FR-VIEW-006 |
+| PATCH | `/viewings/{id}` | A, G (assigned) | `{ date?, startTime?, durationMin?, notes?, confirm? }`. Admin: changes it at once (its people told, overlapping requests declined). Agent: a new request with `replacesId` (same prospect and people); the original stays until it is approved, then is `cancelled` with reason `replaced`. 409 `CHANGE_PENDING` (one at a time), `VIEWING_STARTED`; 422 warnings as when booking | FR-VIEW-001/015 |
+| POST | `/viewings/{id}/handover` | A (at once; may also set `assignedUserId`, clearing `needsReassignment`), G (the assigned Agent, as a request) | `{ attendingUserId, assignedUserId?, confirm? }`; 403 `NOT_ASSIGNED` for the attending Agent | FR-VIEW-006/015, FR-AUTH-011 |
+| POST | `/viewings/{id}/outcome` | A, G (attending) | `{ status: completed_interested \| completed_not_interested \| no_show \| cancelled \| converted }` once it has started (409 `VIEWING_NOT_STARTED`), correctable; `converted` notifies every Admin | FR-VIEW-005 |
+| POST | `/viewings/{id}/duplicate` | A, G (involved) | `{ unitId, confirm? }` → 201: the same prospect and length, starting when the original ends (an Agent's is a request) | FR-VIEW-010 |
 | GET | `/calendar?from=&to=&types=&agentId=&propertyId=` | A (all), G (own viewings and requests only) | Events: rent due/overdue, renewal, viewing (with assigned/attending names + role labels) | FR-CAL-001–006 |
 
 ### 2.8 Search, dashboard, notifications, settings, audit, health

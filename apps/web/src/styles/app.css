@@ -2163,3 +2163,20 @@ a.btn {
 .viewing-row .l2 .status {
   margin-right: 8px;
 }
+
+/* ---------- PR 4: viewing changes ---------- */
+.tag {
+  display: inline-block;
+  margin-right: 8px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-2);
+}
+.outcome-btns {
+  flex-wrap: wrap;
+  gap: 8px;
+}

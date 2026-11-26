@@ -8,7 +8,7 @@ import type { FileStore } from "../../files/store.ts";
 import type { Clock } from "../../lib/clock.ts";
 import { AppError, notFound } from "../../lib/errors.ts";
 import { newId } from "../../lib/security.ts";
-import { type Viewer, unitScope } from "../properties/service.ts";
+import { type Viewer, unitScopeWithViewings } from "../properties/service.ts";
 
 // Photos: US-18 condition photos of a tenancy (FR-DOC-011/012, NFR-PRIV-003, NFR-CMP-002; Admin only, CR-004)
 // and US-19 unit photos (FR-DOC-013; Agents see those of available units, FR-ACL-002). The routes check the
@@ -397,7 +397,7 @@ export async function unitPhotoAccess(deps: PhotoDeps, viewer: Viewer, fileId: s
   const [inScope] = await deps.db
     .select({ id: units.id })
     .from(units)
-    .where(and(eq(units.id, row.visible), unitScope(viewer)));
+    .where(and(eq(units.id, row.visible), unitScopeWithViewings(viewer)));
   return inScope ? ("ok" as const) : ("refused" as const);
 }
 
@@ -418,7 +418,7 @@ export async function openUnitPhotoFile(deps: PhotoDeps, viewer: Viewer, fileId:
         eq(files.kind, "unit_photo"),
         isNull(units.deletedAt),
         isNull(properties.deletedAt),
-        unitScope(viewer),
+        unitScopeWithViewings(viewer),
       ),
     );
   return openStored(deps, row, thumb);

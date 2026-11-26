@@ -5,6 +5,7 @@ import { IDLE_TIMEOUT_MS } from "../../auth/session.ts";
 import type { Db } from "../../db/client.ts";
 import { recoveryCodes, sessions, trustedDevices, users } from "../../db/schema/index.ts";
 import type { Clock } from "../../lib/clock.ts";
+import { onAgentDeactivated } from "../viewings/service.ts";
 import { AppError, notFound } from "../../lib/errors.ts";
 
 /** A transaction: the guards and the changes they protect must happen together. */
@@ -138,13 +139,15 @@ export async function deactivateUser(
       .where(eq(users.id, userId))
       .returning();
     const sessionsEnded = await signOutEverywhere(tx, userId, now);
-    // FR-AUTH-011 (CR-006): cancelling their viewing requests and flagging their viewings arrives with viewings.
+    // FR-AUTH-011 (CR-006): their viewing requests are cancelled; their approved viewings to come are flagged for
+    // an Admin to reassign (Home lists them).
+    const viewings = await onAgentDeactivated(tx, userId, now);
     await audit(tx, {
       action: "user.deactivated",
       userId: actorId,
       entityType: "user",
       entityId: userId,
-      details: { previousStatus: user.status, sessionsEnded },
+      details: { previousStatus: user.status, sessionsEnded, viewings },
       request,
     });
     return updated ?? user;

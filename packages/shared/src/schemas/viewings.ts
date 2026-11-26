@@ -78,3 +78,48 @@ export const overlaps = (
   const end = (v: typeof a) => start(v) + v.durationMin * 60_000;
   return start(a) < end(b) && start(b) < end(a);
 };
+
+const duration = z
+  .number()
+  .int()
+  .min(15)
+  .max(240)
+  .refine((m) => m % 15 === 0);
+
+/**
+ * FR-VIEW-001/015: a new time or length (and notes). An Admin changes the viewing; the Agent it is assigned to asks
+ * for it as a new request. Warnings as when booking (`confirm`).
+ */
+export const ViewingChange = z.strictObject({
+  date: z.iso.date().optional(),
+  startTime: z
+    .string()
+    .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+    .optional(),
+  durationMin: duration.optional(),
+  notes: optionalText(500),
+  confirm: z.boolean().optional(),
+});
+export type ViewingChange = z.input<typeof ViewingChange>;
+
+/** US-29 (FR-VIEW-006/015): who attends instead; an Admin may also change who is assigned (FR-AUTH-011). */
+export const ViewingHandover = z.strictObject({
+  attendingUserId: z.uuid(),
+  assignedUserId: z.uuid().optional(),
+  confirm: z.boolean().optional(),
+});
+export type ViewingHandover = z.input<typeof ViewingHandover>;
+
+/** US-30 (FR-VIEW-005): what a viewing came to, once it has started. */
+export const VIEWING_OUTCOMES = [
+  "completed_interested",
+  "completed_not_interested",
+  "no_show",
+  "cancelled",
+  "converted",
+] as const;
+export const ViewingOutcome = z.strictObject({ status: z.enum(VIEWING_OUTCOMES) });
+
+/** FR-VIEW-010: the same prospect, another unit, starting when this viewing ends. */
+export const ViewingDuplicate = z.strictObject({ unitId: z.uuid(), confirm: z.boolean().optional() });
+export type ViewingDuplicate = z.input<typeof ViewingDuplicate>;
