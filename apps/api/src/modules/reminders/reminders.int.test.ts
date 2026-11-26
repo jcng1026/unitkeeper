@@ -6,16 +6,27 @@ import { dailyRuns, notificationDeliveries, notifications, users } from "../../d
 import { newId } from "../../lib/security.ts";
 import { type Mail, memoryMailer } from "../../mail/mailer.ts";
 import { TEST_OPTIONS, fakeClock, seedUser, sessionFor } from "../../test/helpers.ts";
-import { dailyRun, deliveryProblems, pastRunTime, sendPendingEmails, sendRentReminders } from "./run.ts";
+import {
+  dailyRun,
+  deliveryProblems,
+  digestFor,
+  pastRunTime,
+  runIfDue,
+  sendDigests,
+  sendPendingEmails,
+  sendRenewalReminders,
+  sendRentReminders,
+} from "./run.ts";
 
-// US-22 Rent reminders (FR-NOT-001 to -004, -008, -009, -012, -013; BR-02/03) against a real PostgreSQL, with
-// the mail kept in memory. Runs are narrowed to this file's tenancies and Admins (ReminderScope): other test
+// The daily run against a real PostgreSQL, with the mail kept in memory: US-22 rent reminders (FR-NOT-001 to
+// -004, -008, -009, -012, -013; BR-02/03), US-24 renewal reminders (FR-NOT-006), US-23 the digest (FR-NOT-005,
+// CR-010) and US-34 settings for them (FR-SET-001/002). Runs are narrowed to this file's tenancies and Admins (ReminderScope): other test
 // files share the database at the same time.
 const url = process.env.DATABASE_URL;
 
 type Month = { id: string; dueDate: string };
 
-describe.skipIf(!url)("US-22 rent reminders", () => {
+describe.skipIf(!url)("US-22/23/24 the daily run", () => {
   const pool = createPool(url ?? "");
   const db = createDb(pool);
   const clock = fakeClock(new Date("2027-03-08T01:00:00Z")); // 08/03/2027 09:00 in Malaysia
@@ -31,7 +42,7 @@ describe.skipIf(!url)("US-22 rent reminders", () => {
   const admins = () => ({ adminIds: [adminA, adminB] });
   const scope = (tenancyIds: string[]) => ({ tenancyIds, ...admins() });
 
-  const call = (method: "GET" | "POST", path: string, headers: object, payload?: object) =>
+  const call = (method: "GET" | "POST" | "PATCH", path: string, headers: object, payload?: object) =>
     app.inject({ method, url: `/api/v1${path}`, headers: headers as Record<string, string>, payload });
   /** Moves the clock to a Malaysian wall-clock time and signs in again (long jumps end sessions). */
   const at = async (myt: string) => {
@@ -128,17 +139,27 @@ describe.skipIf(!url)("US-22 rent reminders", () => {
     expect(kinds.map((k) => k.userId).sort()).toEqual([adminA, adminB].sort());
   });
 
-  test("TC-NOT-013 run again the same day (a restart): no second notification, no second email", async () => {
+  test("TC-NOT-013 run again the same day (a restart): no second notification", async () => {
     await at("2027-03-08T09:00");
     const t = await tenancy();
     const first = await sendRentReminders(deps, "2027-03-16", scope([t.id]));
-    await sendPendingEmails(deps, admins());
-    const mails = (await mailsTo(adminA)).length;
     const again = await sendRentReminders(deps, "2027-03-16", scope([t.id]));
-    await sendPendingEmails(deps, admins());
     expect(first.notified).toBe(2);
     expect(again.notified).toBe(0);
-    expect((await mailsTo(adminA)).length).toBe(mails);
+  });
+
+  test("TC-NOT-008 CR-010 a rent reminder is in the app only: its email is the digest", async () => {
+    await at("2027-03-08T09:00");
+    const t = await tenancy();
+    const march = t.periods.find((m) => m.dueDate === "2027-03-15")!;
+    await sendRentReminders(deps, "2027-03-15", scope([t.id]));
+    const deliveries = await db
+      .select({ id: notificationDeliveries.id })
+      .from(notificationDeliveries)
+      .innerJoin(notifications, eq(notifications.id, notificationDeliveries.notificationId))
+      .where(eq(notifications.subjectId, march.id));
+    expect(await kindsFor(march.id, [adminA, adminB])).toHaveLength(2);
+    expect(deliveries).toEqual([]);
   });
 
   test("TC-NOT-013.2 the daily run completes once a day: started again at 12:00 it does nothing", async () => {
@@ -155,20 +176,22 @@ describe.skipIf(!url)("US-22 rent reminders", () => {
     await at("2027-03-08T09:00");
   });
 
-  test("TC-NOT-009 the email: property, unit, amount, due date and a link, in the Admin's language; no renter", async () => {
+  test("TC-NOT-009 the digest email: property, unit, amount, dates and a link, in the Admin's language; no renter", async () => {
     await at("2027-03-08T09:00");
     await db.update(users).set({ language: "zh-CN" }).where(eq(users.id, adminB));
     const t = await tenancy();
-    await sendRentReminders(deps, "2027-03-17", scope([t.id]));
+    const unitNumber = (await call("GET", `/tenancies/${t.id}`, admin)).json().tenancy.unitNumber as string;
+    await sendDigests(deps, "2027-03-17", scope([t.id]));
     await sendPendingEmails(deps, admins());
-    const isThis = (m: Mail) => m.text.includes(`/tenancies/${t.id}`);
+    const isThis = (m: Mail) => m.text.includes(unitNumber);
     const [en] = (await mailsTo(adminA)).filter(isThis);
-    expect(en!.subject).toMatch(/^Rent overdue 2 days: R-\d+-\w+, Reminder Court/);
-    expect(en!.text).toContain("Amount: RM 1,800.00");
-    expect(en!.text).toContain("Due: 15/03/2027");
-    expect(en!.text).toContain(`https://uk.test/tenancies/${t.id}`);
+    expect(en!.subject).toBe("UnitKeeper today · Rent overdue: 1");
+    expect(en!.text).toContain(`Rent overdue (1)\n- ${unitNumber}, Reminder Court`);
+    expect(en!.text).toContain("· RM 1,800.00 · 2 days overdue");
+    expect(en!.text).toContain("Open UnitKeeper: https://uk.test/");
     const [zh] = (await mailsTo(adminB)).filter(isThis);
-    expect(zh!.subject).toMatch(/^租金逾期 2 天：/);
+    expect(zh!.subject).toBe("UnitKeeper 今日提醒 · 逾期租金：1");
+    expect(zh!.text).toContain("· RM 1,800.00 · 逾期 2 天");
     for (const mail of [en!, zh!]) {
       expect(mail.text).not.toContain("Ali");
       expect(mail.subject).not.toContain("Ali");
@@ -177,11 +200,12 @@ describe.skipIf(!url)("US-22 rent reminders", () => {
     await db.update(users).set({ language: "en" }).where(eq(users.id, adminB));
   });
 
-  test("TC-NOT-012 email fails 3 times: the in-app reminder is there; Admins see a delivery problem", async () => {
+  test("TC-NOT-012 the digest email fails 3 times: the reminders are in the app; Admins see a delivery problem", async () => {
     await at("2027-03-08T09:00");
     const t = await tenancy();
     const march = t.periods.find((m) => m.dueDate === "2027-03-15")!;
-    await sendRentReminders(deps, "2027-03-15", scope([t.id]));
+    await sendRentReminders(deps, "2027-03-18", scope([t.id]));
+    await sendDigests(deps, "2027-03-18", scope([t.id]));
     const before = await deliveryProblems(db);
     const broken = { ...deps, mailer: { send: () => Promise.reject(new Error("SMTP down")) } };
     for (let i = 0; i < 3; i++) await sendPendingEmails(broken, admins());
@@ -189,14 +213,20 @@ describe.skipIf(!url)("US-22 rent reminders", () => {
       .select({ status: notificationDeliveries.status, attempts: notificationDeliveries.attempts })
       .from(notificationDeliveries)
       .innerJoin(notifications, eq(notifications.id, notificationDeliveries.notificationId))
-      .where(eq(notifications.subjectId, march.id));
+      .where(
+        and(
+          eq(notifications.kind, "digest"),
+          eq(notifications.forDate, "2027-03-18"),
+          inArray(notifications.userId, [adminA, adminB]),
+        ),
+      );
     expect(deliveries).toEqual([
       { status: "failed", attempts: 3 },
       { status: "failed", attempts: 3 },
     ]);
     // A 4th try never happens.
     await sendPendingEmails(broken, admins());
-    expect((await kindsFor(march.id, [adminA])).map((k) => k.kind)).toEqual(["rent_due"]);
+    expect((await kindsFor(march.id, [adminA])).map((k) => k.kind)).toEqual(["rent_overdue"]);
     expect(await deliveryProblems(db)).toBeGreaterThanOrEqual(before + 2);
     const res = await call("GET", "/notifications/delivery-problems", admin);
     expect(res.json().count).toBeGreaterThanOrEqual(2);
@@ -269,5 +299,135 @@ describe.skipIf(!url)("US-22 rent reminders", () => {
     expect(pastRunTime(new Date("2027-03-16T00:59:00Z"))).toBe(false); // 08:59 MYT
     expect(pastRunTime(new Date("2027-03-16T01:00:00Z"))).toBe(true); // 09:00 MYT
     expect(pastRunTime(new Date("2027-03-16T03:30:00Z"))).toBe(true); // 11:30 MYT
+  });
+
+  test("TC-NOT-011 US-34 run time changed to 08:30: the run starts at 08:30, once", async () => {
+    // A day no other test runs on; cleared first so the test can run again.
+    const day = "2299-07-01";
+    await db.delete(dailyRuns).where(eq(dailyRuns.runDate, day));
+    await at("2027-03-08T09:00");
+    const saved = await call("PATCH", "/settings", admin, { runTime: "08:30" });
+    expect(saved.json().settings.runTime).toBe("08:30");
+    try {
+      clock.advance(new Date(`${day}T08:29:00+08:00`).getTime() - clock.now().getTime());
+      expect(await runIfDue(deps)).toBeNull();
+      clock.advance(60_000);
+      expect((await runIfDue(deps))?.skipped).toBe(false);
+      clock.advance(60_000);
+      expect((await runIfDue(deps))?.skipped).toBe(true);
+    } finally {
+      await at("2027-03-08T09:00");
+      await call("PATCH", "/settings", admin, { runTime: "09:00" });
+    }
+    expect(pastRunTime(new Date("2027-03-16T00:29:00Z"), "08:30")).toBe(false); // 08:29 MYT
+    expect(pastRunTime(new Date("2027-03-16T00:30:00Z"), "08:30")).toBe(true);
+  });
+
+  test("TC-NOT-002.6 US-34 rent lead time 10 days: the early reminder comes 10 days before", async () => {
+    await at("2027-03-08T09:00");
+    await call("PATCH", "/settings", admin, { rentLeadDays: 10 });
+    try {
+      const t = await tenancy();
+      const march = t.periods.find((m) => m.dueDate === "2027-03-15")!;
+      for (const day of ["2027-03-04", "2027-03-05", "2027-03-08"]) {
+        await sendRentReminders(deps, day, scope([t.id]));
+      }
+      expect((await kindsFor(march.id, [adminA])).map((k) => [k.forDate, k.kind])).toEqual([
+        ["2027-03-05", "rent_d7"],
+      ]);
+    } finally {
+      await call("PATCH", "/settings", admin, { rentLeadDays: 7 });
+    }
+  });
+
+  test("TC-NOT-006 US-24 renewal: ends 14/01/2028, one reminder on 15/11/2027 to each Admin; none if renewed or closed", async () => {
+    await at("2027-03-08T09:00");
+    const from = { startDate: "2027-01-15", paidUpTo: "2027-02" };
+    const ending = await tenancy(from);
+    const renewed = await tenancy(from);
+    const closed = await tenancy(from);
+    const renew = await call("POST", `/tenancies/${renewed.id}/renew`, admin, {
+      durationMonths: 12,
+      monthlyRentSen: 180000,
+    });
+    expect(renew.statusCode).toBe(201);
+    await call("POST", `/tenancies/${closed.id}/close`, admin, { moveOutDate: "2027-12-31" });
+    const ids = [ending.id, renewed.id, closed.id];
+    for (const day of ["2027-11-14", "2027-11-15", "2027-11-16", "2028-01-14"]) {
+      await sendRenewalReminders(deps, day, scope(ids));
+    }
+    const got = await db
+      .select({
+        subjectId: notifications.subjectId,
+        forDate: notifications.forDate,
+        userId: notifications.userId,
+        params: notifications.params,
+      })
+      .from(notifications)
+      .where(and(eq(notifications.kind, "renewal"), inArray(notifications.subjectId, ids)));
+    expect(got.map((n) => [n.subjectId, n.forDate])).toEqual([
+      [ending.id, "2027-11-15"],
+      [ending.id, "2027-11-15"],
+    ]);
+    expect(got.map((n) => n.userId).sort()).toEqual([adminA, adminB].sort());
+    expect(got[0]!.params).toMatchObject({ endDate: "2028-01-14" });
+    expect(JSON.stringify(got[0]!.params)).not.toContain("Ali");
+  });
+
+  test("TC-NOT-006.2 US-34 renewal lead time 90 days; a tenancy entered later gets its reminder on the next run", async () => {
+    await at("2027-03-08T09:00");
+    await call("PATCH", "/settings", admin, { renewalLeadDays: 90 });
+    try {
+      const t = await tenancy({ startDate: "2027-01-15", paidUpTo: "2027-02" });
+      // Ends 14/01/2028: 91 days before is 15/10 (nothing yet); 01/12 is past the mark, as if entered late.
+      for (const day of ["2027-10-15", "2027-12-01", "2027-12-02"]) {
+        await sendRenewalReminders(deps, day, scope([t.id]));
+      }
+      expect((await kindsFor(t.id, [adminA])).map((k) => [k.forDate, k.kind])).toEqual([
+        ["2027-12-01", "renewal"],
+      ]);
+    } finally {
+      await call("PATCH", "/settings", admin, { renewalLeadDays: 60 });
+    }
+  });
+
+  test("TC-NOT-005 US-23 the digest: rent due soon, overdue, ending soon, ended not closed; once a day per Admin", async () => {
+    await at("2027-03-08T09:00");
+    const owing = await tenancy(); // March (15/03) unpaid; April due 15/04
+    const ending = await tenancy({ startDate: "2026-05-15", paidUpTo: "2027-04" }); // ends 14/05/2027
+    const ended = await tenancy({ startDate: "2026-03-10", paidUpTo: "2027-02" }); // ended 09/03/2027
+    const ids = [owing.id, ending.id, ended.id];
+    const digest = await digestFor(db, "2027-04-10", scope(ids));
+    expect(digest.counts).toEqual({ due: 1, overdue: 1, renewals: 1, ended: 1 });
+    expect(digest.due[0]).toMatchObject({ date: "2027-04-15", amountSen: 180000 });
+    expect(digest.overdue[0]).toMatchObject({ date: "2027-03-15", amountSen: 180000, days: 26 });
+    expect(digest.renewals[0]).toMatchObject({ date: "2027-05-14" });
+    expect(digest.ended[0]).toMatchObject({ date: "2027-03-09" });
+    // Rent due today is "due soon", not yet overdue.
+    const dueToday = await digestFor(db, "2027-04-15", scope([owing.id]));
+    expect(dueToday.due.map((i) => i.date)).toEqual(["2027-04-15"]);
+    expect(dueToday.overdue.map((i) => i.date)).toEqual(["2027-03-15"]);
+
+    const first = await sendDigests(deps, "2027-04-10", scope(ids));
+    const again = await sendDigests(deps, "2027-04-10", scope(ids));
+    expect([first.digests, again.digests]).toEqual([2, 0]);
+    const rows = await db
+      .select({ userId: notifications.userId, link: notifications.link })
+      .from(notifications)
+      .where(
+        and(
+          eq(notifications.kind, "digest"),
+          eq(notifications.forDate, "2027-04-10"),
+          inArray(notifications.userId, [adminA, adminB, tanId]),
+        ),
+      );
+    expect(rows.map((r) => r.userId).sort()).toEqual([adminA, adminB].sort());
+    expect(rows[0]!.link).toBe("/");
+  });
+
+  test("TC-NOT-010 US-23 nothing needs attention: no digest", async () => {
+    await at("2027-03-08T09:00");
+    const paidAhead = await tenancy({ paidUpTo: "2027-12" });
+    expect((await sendDigests(deps, "2027-03-20", scope([paidAhead.id]))).digests).toBe(0);
   });
 });

@@ -18,6 +18,7 @@ import { notificationRoutes } from "./modules/notifications/routes.ts";
 import { paymentRoutes } from "./modules/payments/routes.ts";
 import { photoRoutes } from "./modules/photos/routes.ts";
 import { renterRoutes } from "./modules/renters/routes.ts";
+import { settingsRoutes } from "./modules/settings/routes.ts";
 import { tenancyRoutes } from "./modules/tenancies/routes.ts";
 import { userRoutes } from "./modules/users/routes.ts";
 
@@ -168,6 +169,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
       photoRoutes(api, { db, clock, files, requirePermission });
       paymentRoutes(api, { db, clock, files, requirePermission });
       notificationRoutes(api, { db, clock, requireUser, requireAdmin });
+      settingsRoutes(api, { db, clock, requireAdmin });
       fileRoutes(api, { db, clock, files, requirePermission });
     });
   }

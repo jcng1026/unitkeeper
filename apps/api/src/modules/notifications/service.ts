@@ -24,7 +24,7 @@ export interface NewNotification {
   /** The day it is for (Malaysia): with kind, subject and user, what makes it unique (FR-NOT-013). */
   forDate: string;
   /** The message's values: property, unit, amount, dates. Never renter personal data (FR-NOT-009). */
-  params: Record<string, string | number | null>;
+  params: Record<string, unknown>;
   link: string | null;
 }
 

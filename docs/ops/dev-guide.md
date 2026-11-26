@@ -542,22 +542,49 @@ US-22 on; until then the list is empty unless you add one by hand in psql (dev o
 ### 6.27 Rent reminders (US-22)
 
 Needs `npm run db:migrate -w @unitkeeper/api` (new `notification_deliveries` and `daily_runs` tables) and the
-worker (`npm run dev:worker`), which sends reminders at 09:00 Malaysia time and catches up when started after
-09:00 if today's run hasn't finished. Emails land in Mailpit (http://127.0.0.1:8025).
+worker (`npm run dev:worker`). From the run time in Settings (09:00 Malaysia time unless changed, §6.29) it makes
+today's reminders, and catches up when started later if today's run hasn't finished. Each reminder is in the app;
+by email each Admin gets one digest a morning (§6.28, CR-010). Emails land in Mailpit (http://127.0.0.1:8025).
 
 | # | Do | Expect |
 |---|---|---|
-| 190 | Have a tenancy with a month due in 7 days, one due today and one overdue (unpaid); start the worker after 09:00 | It prints `daily-reminders (start-up catch-up) for <date>: N reminder(s) to Admins, N email(s) sent…` |
-| 191 | Open the bell as an Admin | "Rent due on …", "Rent due today: …", "Rent overdue N days: …" for those months |
-| 192 | Mailpit | One email per reminder per Admin, in each Admin's language: unit, property, amount, due date and a link; no renter name, phone or ID |
-| 193 | Stop and start the worker again | `already done today`; no new notifications or emails |
+| 190 | Have a tenancy with a month due in 7 days, one due today and one overdue (unpaid); start the worker after the run time | It prints `daily-reminders (start-up catch-up) for <date>: N rent and N renewal reminder(s) to Admins, N digest(s), N email(s) sent…` |
+| 191 | Open the bell as an Admin | "Rent due on …", "Rent due today: …", "Rent overdue N days: …" for those months, and "Today: …" (the digest) |
+| 192 | Mailpit | One email per Admin, the digest (§6.28), in each Admin's language; no email per reminder |
+| 193 | Stop and start the worker again | Nothing printed for the reminders; no new notifications or emails |
 | 194 | Record the overdue month's payment; tomorrow's run | No reminder for it |
-| 195 | Enter an existing tenant whose month is due in 3 days | Its "Rent due on …" shows in the bell at once; the email follows within 15 minutes (with the worker running) |
-| 196 | Stop Mailpit (`docker compose -f compose.dev.yaml stop mail`), let reminders be made, wait 45 minutes with the worker running | Home shows "Delivery problem: … couldn't be sent after 3 tries"; the reminders are still in the bell. Start Mailpit again after |
-| 197 | As an Agent | No rent reminders, no delivery notice |
+| 195 | Enter an existing tenant whose month is due in 3 days | Its "Rent due on …" shows in the bell at once; by email it is in the next morning's digest |
+| 196 | Stop Mailpit (`docker compose -f compose.dev.yaml stop mail`), let a digest be made, wait 45 minutes with the worker running | Home shows "Delivery problem: … couldn't be sent after 3 tries"; the reminders are still in the bell. Start Mailpit again after |
+| 197 | As an Agent | No rent reminders, no digest, no delivery notice |
 
 To run today's reminders again in development: in psql, `delete from daily_runs where run_date = (now() at time zone 'Asia/Kuala_Lumpur')::date;`
-then restart the worker (reminders already sent today stay sent: they are once per day).
+and wait a minute with the worker running (reminders and digests already made today stay: they are once per day).
+
+### 6.28 Renewal reminders and the daily digest (US-24, US-23, CR-010)
+
+The same run as §6.27. Renewal reminders come once per tenancy, from 60 days (Settings) before its end date;
+the digest lists what needs attention today.
+
+| # | Do | Expect |
+|---|---|---|
+| 198 | A tenancy ending within 60 days, not renewed or closed; let today's run happen | The bell: "Tenancy ends on …: <unit>, <property>. Time to talk about renewing." once; not again tomorrow |
+| 199 | Renew it (or record a move-out) before the reminder | No renewal reminder |
+| 200 | Mailpit, the digest | Subject "UnitKeeper today · …"; sections *Rent due soon*, *Rent overdue*, *Tenancies ending soon*, *Tenancies ended but not closed*, only those with something in them; each line unit, property, amount or date; no renter name, phone or ID; a link to UnitKeeper |
+| 201 | An Admin whose language is 中文 | Their digest is in Chinese |
+| 202 | A day with nothing owed, ending or ended | No digest, and no "Today: …" in the bell |
+
+### 6.29 Settings (US-34, Admin only)
+
+More → *Settings* on a phone, *Settings* in the sidebar on a desktop.
+
+| # | Do | Expect |
+|---|---|---|
+| 203 | Open Settings | Daily reminder time 09:00, rent reminder 7 days, renewal reminder 60 days, retention prompt 7 years |
+| 204 | Set the time to 08:30 and *Save* | "Settings saved. They apply from the next daily run."; the audit log has `settings.changed` with 09:00 → 08:30 |
+| 205 | Tomorrow (or: clear today's `daily_runs` row before 08:30, §6.27) | The run starts at 08:30 |
+| 206 | Rent reminder 0 or 30, renewal 10, retention 25, or "2.5" | Each field says the range allowed; nothing is saved |
+| 207 | As an Agent, open `/settings` | Sent Home; no Settings in More or the sidebar |
+| 208 | Press 中文 | Every label, hint and message in Chinese |
 
 Not yet possible, by design: viewing requests and their approval, and what deactivating an Agent does to their
 viewings (viewings, Sprint 5, CR-006); archiving and purging renters (Sprint 6); on

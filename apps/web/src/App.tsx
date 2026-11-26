@@ -19,6 +19,7 @@ import { RenterForm } from "./routes/RenterForm.tsx";
 import { RenterPage } from "./routes/RenterPage.tsx";
 import { Renters } from "./routes/Renters.tsx";
 import { SearchPage } from "./routes/Search.tsx";
+import { SettingsPage } from "./routes/Settings.tsx";
 import { TenancyForm } from "./routes/TenancyForm.tsx";
 import { TenancyPage } from "./routes/TenancyPage.tsx";
 import { UnitForm } from "./routes/UnitForm.tsx";
@@ -94,6 +95,7 @@ export function AppRoutes() {
         <Route element={<AdminOnly />}>
           <Route path="users" element={<Users />} />
           <Route path="users/:id" element={<UserDetail />} />
+          <Route path="settings" element={<SettingsPage />} />
           {/* Adding and editing units and managing properties stay with Admins (permission matrix, CR-006). */}
           <Route path="units/new" element={<UnitForm />} />
           <Route path="units/:id/edit" element={<UnitForm />} />

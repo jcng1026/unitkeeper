@@ -12,3 +12,6 @@ test-results/
 
 # Uploaded files in development (FILES_DIR defaults here): agreements and photos never go into git.
 data/
+
+# End-to-end test sessions (apps/web/e2e/auth.setup.ts).
+.auth/

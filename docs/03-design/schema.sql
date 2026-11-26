@@ -464,8 +464,8 @@ CREATE TABLE settings (                         -- FR-SET-001
   updated_by  uuid        REFERENCES users(id),
   updated_at  timestamptz NOT NULL DEFAULT now()
 );
-INSERT INTO settings (key, value) VALUES
-  ('run_time', '"09:00"'), ('rent_lead_days', '7'), ('renewal_lead_days', '60'), ('retention_years', '7');
+-- No rows at first: a setting without a row has its default (DEFAULT_SETTINGS in packages/shared:
+-- run_time 09:00, rent_lead_days 7, renewal_lead_days 60, retention_years 7). Saving one adds or updates its row.
 
 CREATE TABLE backup_runs (                      -- written by the backup container (NFR-BAK-002)
   id           uuid PRIMARY KEY,

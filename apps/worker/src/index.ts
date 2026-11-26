@@ -1,10 +1,9 @@
 import {
   createDb,
   createPool,
-  dailyRun,
   loadEnv,
   mailerFromEnv,
-  pastRunTime,
+  runIfDue,
   sendPendingEmails,
   systemClock,
   updateOccupancy,
@@ -19,12 +18,12 @@ import { PgBoss } from "pg-boss";
  * - `unit-status-nightly` at 00:00 Malaysia time (FR-PROP-004): units whose renter has moved out become Vacant (or
  *   Occupied, if someone else already lives there); units whose tenancy has started become Occupied.
  *   It also runs once at start-up, so a night the server was off is caught up. Running it twice is harmless.
- * - `daily-reminders` at 09:00 Malaysia time (US-22, FR-NOT-001 to -013): today's rent reminders, in the app for every
- *   Admin and by email. On start-up, if 09:00 has passed and today's run hasn't finished, it runs then (a morning
- *   the server was off); it completes once a day, so restarts never send twice.
+ * - `daily-reminders` every minute (US-22/23/24, FR-NOT-001 to -013): from the run time in Settings (US-34, 09:00
+ *   Malaysia time unless changed), today's run: rent and renewal reminders in the app for every Admin, then each
+ *   Admin's digest by email. It completes once a day, so restarts never send twice; it also runs at start-up, so a
+ *   morning the server was off is caught up, and a changed run time applies from the next day's run.
  * - `email-retry` every 15 minutes: emails still to go (a failed try, or a reminder made when a tenancy was entered),
  *   up to 3 tries each (FR-NOT-012).
- * The digest joins with US-23.
  */
 loadEnv();
 const appUrl = process.env.DATABASE_URL;
@@ -62,14 +61,13 @@ async function runNightly(why: string) {
 }
 
 async function runReminders(why: string) {
-  const result = await dailyRun(mailDeps);
-  if (result.skipped) {
-    console.log(`${REMINDERS} (${why}) for ${result.today}: already done today.`);
-    return;
-  }
+  const result = await runIfDue(mailDeps);
+  // Before the run time, or already done today: nothing to say (this runs every minute).
+  if (!result || result.skipped) return;
   console.log(
-    `${REMINDERS} (${why}) for ${result.today}: ${result.notified} reminder(s) to Admins, ` +
-      `${result.sent} email(s) sent, ${result.failed} gave up after 3 tries.`,
+    `${REMINDERS} (${why}) for ${result.today}: ${result.notified} rent and ${result.renewals} renewal ` +
+      `reminder(s) to Admins, ${result.digests} digest(s), ${result.sent} email(s) sent, ` +
+      `${result.failed} gave up after 3 tries.`,
   );
 }
 
@@ -80,7 +78,7 @@ await boss.work(NIGHTLY, async () => {
   await runNightly("scheduled");
 });
 await boss.createQueue(REMINDERS);
-await boss.schedule(REMINDERS, "0 9 * * *", null, { tz: "Asia/Kuala_Lumpur" });
+await boss.schedule(REMINDERS, "* * * * *", null, { tz: "Asia/Kuala_Lumpur" });
 await boss.work(REMINDERS, async () => {
   await runReminders("scheduled");
 });
@@ -94,14 +92,12 @@ await boss.work(RETRY, async () => {
 await runNightly("start-up catch-up").catch((err: unknown) =>
   console.error(`${NIGHTLY} start-up catch-up:`, err),
 );
-// FR-NOT-013: the server was off at 09:00 and starts later the same day: today's reminders go now, once.
-if (pastRunTime(new Date())) {
-  await runReminders("start-up catch-up").catch((err: unknown) =>
-    console.error(`${REMINDERS} start-up catch-up:`, err),
-  );
-}
+// FR-NOT-013: the server was off at the run time and starts later the same day: today's run goes now, once.
+await runReminders("start-up catch-up").catch((err: unknown) =>
+  console.error(`${REMINDERS} start-up catch-up:`, err),
+);
 console.log(
-  "UnitKeeper worker running. Next runs: 00:00 (unit status) and 09:00 (reminders), Malaysia time.",
+  "UnitKeeper worker running. Unit status at 00:00; reminders and digest at the run time in Settings.",
 );
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {

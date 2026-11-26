@@ -34,7 +34,7 @@ export const notifications = pgTable(
     // The rent month, tenancy or viewing it is about.
     subjectId: uuid("subject_id"),
     forDate: date("for_date", { mode: "string" }).notNull(),
-    params: jsonb("params").$type<Record<string, string | number | null>>().notNull(),
+    params: jsonb("params").$type<Record<string, unknown>>().notNull(),
     // Where it opens in the app, e.g. /tenancies/<id>.
     link: text("link"),
     createdAt: tsz("created_at").notNull().defaultNow(),

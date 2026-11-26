@@ -31,6 +31,14 @@ export function notificationText(t: TFunction, n: Pick<AppNotification, "kind" |
       return t("notif_rent_overdue", { place, amount, count: Number(p.daysOverdue ?? 0) });
     case "renewal":
       return t("notif_renewal", { place, date: date("endDate") });
+    case "digest": {
+      // US-23: "Today: 2 rent due soon, 1 overdue, …", only the parts with something in them.
+      const counts = (p.counts ?? {}) as Record<string, number>;
+      const parts = ["due", "overdue", "renewals", "ended"]
+        .filter((k) => (counts[k] ?? 0) > 0)
+        .map((k) => t(`digest_${k}`, { count: counts[k] }));
+      return t("notif_digest", { list: parts.join(t("listSep")) });
+    }
     default:
       return t("notif_other");
   }
