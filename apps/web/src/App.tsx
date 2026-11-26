@@ -7,6 +7,7 @@ import { ApiError } from "./api/client.ts";
 import { AppShell } from "./components/AppShell.tsx";
 import { applyLanguage } from "./components/LanguageSwitch.tsx";
 import { AcceptInvite } from "./routes/AcceptInvite.tsx";
+import { Calendar } from "./routes/Calendar.tsx";
 import { Home } from "./routes/Home.tsx";
 import { Login } from "./routes/Login.tsx";
 import { LoginCode } from "./routes/LoginCode.tsx";
@@ -95,6 +96,7 @@ export function AppRoutes() {
         <Route path="search" element={<SearchPage />} />
         {/* US-26: everyone's own notifications. */}
         <Route path="notifications" element={<Notifications />} />
+        <Route path="calendar" element={<Calendar />} />
         <Route path="viewings" element={<Viewings />} />
         <Route path="viewings/new" element={<ViewingForm />} />
         <Route path="viewings/:id" element={<ViewingPage />} />

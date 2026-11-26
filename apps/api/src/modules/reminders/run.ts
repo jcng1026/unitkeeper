@@ -163,6 +163,8 @@ export async function unsettledTenancies(db: Db, from: string, to: string, scope
       unitNumber: units.unitNumber,
       propertyName: properties.name,
       renterName: renters.fullName,
+      unitId: units.id,
+      propertyId: units.propertyId,
     })
     .from(tenancies)
     .innerJoin(units, eq(units.id, tenancies.unitId))

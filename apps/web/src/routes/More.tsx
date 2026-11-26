@@ -1,4 +1,4 @@
-import { ChevronRight, LogOut, Settings, ShieldCheck } from "lucide-react";
+import { CalendarClock, ChevronRight, LogOut, Settings, ShieldCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link, useOutletContext } from "react-router";
 import type { Me } from "../api/auth.ts";
@@ -37,6 +37,14 @@ export function More() {
           </div>
         </section>
       )}
+      {/* The phone's tab bar has the calendar; the list of viewings is here (and on the calendar). */}
+      <div className="card list">
+        <Link to="/viewings" className="row link">
+          <CalendarClock size={20} strokeWidth={1.5} aria-hidden="true" className="t3" />
+          <span className="grow">{t("viewings")}</span>
+          <ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" className="chev" />
+        </Link>
+      </div>
       <section className="section">
         <div className="sechead">
           <h3>{t("language")}</h3>

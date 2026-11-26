@@ -4,6 +4,7 @@ import {
   Bell,
   Building2,
   CalendarClock,
+  CalendarDays,
   Contact,
   House,
   LogOut,
@@ -75,17 +76,19 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
           ? t("settings")
           : pathname.startsWith("/viewings")
             ? t("viewings")
-            : inPortfolio
-              ? t(pathname.startsWith("/properties") ? "properties" : "units")
-              : pathname.startsWith("/renters")
-                ? t("renters")
-                : pathname === "/more"
-                  ? t("more")
-                  : pathname === "/search"
-                    ? t("search")
-                    : pathname === "/notifications"
-                      ? t("notifications")
-                      : null;
+            : pathname === "/calendar"
+              ? t("calendar")
+              : inPortfolio
+                ? t(pathname.startsWith("/properties") ? "properties" : "units")
+                : pathname.startsWith("/renters")
+                  ? t("renters")
+                  : pathname === "/more"
+                    ? t("more")
+                    : pathname === "/search"
+                      ? t("search")
+                      : pathname === "/notifications"
+                        ? t("notifications")
+                        : null;
   // US-08: everyone has Units; an Agent's list holds only available units (the API decides, CR-006).
   const showUnits = can(me.role, "unit:view");
   // CR-009: renters are daily work for an Admin, so on a phone they get their own tab (Agents never see them).
@@ -114,6 +117,10 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
             {t("renters")}
           </NavLink>
         )}
+        <NavLink to="/calendar" className={navClass}>
+          <CalendarDays size={18} strokeWidth={1.5} aria-hidden="true" />
+          {t("calendar")}
+        </NavLink>
         <NavLink to="/viewings" className={navClass}>
           <CalendarClock size={18} strokeWidth={1.5} aria-hidden="true" />
           {t("viewings")}
@@ -198,9 +205,13 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
               <span>{t("renters")}</span>
             </NavLink>
           )}
-          <NavLink to="/viewings" className={tabClass}>
-            <CalendarClock size={22} strokeWidth={1.5} aria-hidden="true" />
-            <span>{t("viewings")}</span>
+          {/* Viewings are reached from the calendar and Home on a phone; the tab is the calendar's. */}
+          <NavLink
+            to="/calendar"
+            className={({ isActive }) => tabClass({ isActive: isActive || pathname.startsWith("/viewings") })}
+          >
+            <CalendarDays size={22} strokeWidth={1.5} aria-hidden="true" />
+            <span>{t("calendar")}</span>
           </NavLink>
           <NavLink
             to="/more"

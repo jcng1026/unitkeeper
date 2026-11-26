@@ -12,6 +12,7 @@ import type { FastifyInstance, FastifyRequest, preHandlerAsyncHookHandler } from
 import { z } from "zod";
 import { denyAccess } from "../../auth/session.ts";
 import { listRenters } from "../renters/service.ts";
+import { searchProspects } from "../viewings/service.ts";
 import { changeUnitStatus, statusHistory } from "./status.ts";
 import {
   type PropertyDeps,
@@ -150,7 +151,9 @@ export function propertyRoutes(app: FastifyInstance, deps: RouteDeps) {
     const { q } = SearchQuery.parse(request.query);
     const viewer = viewerOf(request);
     const units = await searchUnits(deps, viewer, q);
-    if (!can(viewer.role, "renter:manage")) return { units };
-    return { units, renters: await listRenters(deps, q, 20) };
+    // US-32: prospects too: an Admin's, everyone's; an Agent's, only those of their own viewings (CR-006).
+    const prospects = await searchProspects(deps.db, viewer, q);
+    if (!can(viewer.role, "renter:manage")) return { units, prospects };
+    return { units, renters: await listRenters(deps, q, 20), prospects };
   });
 }

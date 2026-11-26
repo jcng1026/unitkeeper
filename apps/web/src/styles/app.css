@@ -2180,3 +2180,162 @@ a.btn {
   flex-wrap: wrap;
   gap: 8px;
 }
+
+/* ---------- US-31 calendar ---------- */
+/* FR-CAL-004: each event type its own colour, always with an icon and a label too. */
+.ev-rent_due {
+  --ev: var(--warn);
+}
+.ev-rent_overdue {
+  --ev: var(--neg);
+}
+.ev-renewal {
+  --ev: var(--accent);
+}
+.ev-viewing {
+  --ev: var(--attending);
+}
+.ev-slot {
+  --ev: var(--text-3);
+}
+.cal-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+.cal-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.cal-title {
+  min-width: 0;
+  font-weight: 500;
+  text-align: center;
+}
+.cal-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 8px 12px;
+  align-items: end;
+}
+.cal-types {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.cal-types legend {
+  font-size: 13px;
+  color: var(--text-2);
+  margin-bottom: 4px;
+}
+.cal-month {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+  padding: 6px;
+}
+.cal-h {
+  padding: 4px 0;
+  font-size: 12px;
+  text-align: center;
+  color: var(--text-2);
+}
+.cal-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-height: 48px;
+  padding: 6px 2px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.cal-day.out {
+  color: var(--text-3);
+}
+.cal-day.today .n {
+  font-weight: 600;
+  color: var(--accent);
+}
+.cal-day.sel {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.cal-day .dots {
+  display: flex;
+  gap: 3px;
+  min-height: 6px;
+}
+.dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ev);
+}
+.cal-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.cal-legend .dot {
+  margin-right: 6px;
+}
+.cal-event .ev-icon {
+  flex: none;
+  color: var(--ev);
+}
+.cal-event .ev-label {
+  color: var(--ev);
+}
+.cal-hour {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  min-height: 44px;
+  padding: 4px 8px;
+}
+.cal-hour + .cal-hour,
+.cal-hours > div + .cal-hour {
+  border-top: 1px solid var(--line);
+}
+.cal-hour-label {
+  flex: none;
+  width: 44px;
+  padding-top: 10px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.cal-hour .row {
+  padding-left: 4px;
+}
+.cal-free {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  padding-left: 4px;
+  color: var(--text-3);
+}
+@media (hover: hover) and (pointer: fine) {
+  .cal-day:hover {
+    border-color: var(--line);
+  }
+  .cal-free:hover {
+    color: var(--accent);
+  }
+}
+.cal-week {
+  display: contents;
+}

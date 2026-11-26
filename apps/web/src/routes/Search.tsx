@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router";
 import { useSearch } from "../api/properties.ts";
+import { useViewingTime } from "../components/Viewing.tsx";
 import { FormError } from "../components/AuthShell.tsx";
 import { UnitStatusLabel } from "../components/UnitStatus.tsx";
 import { errorMessage } from "../lib/errors.ts";
@@ -19,6 +20,7 @@ export function SearchPage() {
   const [text, setText] = useState(params.get("q") ?? "");
   const query = useDebounced(text);
   const results = useSearch(query);
+  const time = useViewingTime();
 
   useEffect(() => {
     setParams(query.trim() ? { q: query.trim() } : {}, { replace: true });
@@ -45,11 +47,13 @@ export function SearchPage() {
 
       {!query.trim() && <p className="help">{t("searchHint")}</p>}
       {results.isError && <FormError>{errorMessage(t, results.error)}</FormError>}
-      {query.trim() && results.data && results.data.units.length + results.data.renters.length === 0 && (
-        <div className="card empty-state">
-          <p>{t("searchNone", { q: query.trim() })}</p>
-        </div>
-      )}
+      {query.trim() &&
+        results.data &&
+        results.data.units.length + results.data.renters.length + results.data.prospects.length === 0 && (
+          <div className="card empty-state">
+            <p>{t("searchNone", { q: query.trim() })}</p>
+          </div>
+        )}
       {query.trim() && results.data && results.data.units.length > 0 && (
         <section className="section">
           <div className="sechead">
@@ -89,6 +93,28 @@ export function SearchPage() {
                         <span className="mono">{r.idMasked}</span>
                       </>
                     )}
+                  </span>
+                </span>
+                <ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" className="chev" />
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+      {/* US-32: prospects, each opening their latest viewing. */}
+      {query.trim() && results.data && results.data.prospects.length > 0 && (
+        <section className="section">
+          <div className="sechead">
+            <h3>{t("prospects")}</h3>
+          </div>
+          <div className="card list">
+            {results.data.prospects.map((p) => (
+              <Link key={p.viewingId} to={`/viewings/${p.viewingId}`} className="row link">
+                <span className="grow">
+                  <span className="l1">{p.name}</span>
+                  <span className="l2">
+                    {p.phone} · {p.unitNumber}, {p.propertyName} · {time.day(p.startsAt)}{" "}
+                    {time.time(p.startsAt)}
                   </span>
                 </span>
                 <ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" className="chev" />

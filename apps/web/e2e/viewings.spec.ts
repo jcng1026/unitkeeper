@@ -136,3 +136,20 @@ test.describe("as the Admin, approving the move", () => {
     await expect(page.getByText("Cancelled", { exact: true })).toBeVisible();
   });
 });
+
+test.describe("the calendar", () => {
+  test.use({ storageState: authFile("admin") });
+
+  test("TC-E2E-009 US-31 the Admin finds tomorrow's viewing on the calendar's day view, and it opens", async ({
+    page,
+  }) => {
+    expect(moveUrl, "Run the whole file").not.toBe("");
+    await page.goto("/calendar");
+    await page.getByRole("button", { name: "Day", exact: true }).click();
+    await page.getByRole("button", { name: "Next" }).click();
+    const event = page.getByRole("link", { name: new RegExp(`Viewing ${names.later}.*${names.unit}`) });
+    await expect(event).toBeVisible();
+    await event.click();
+    await expect(page).toHaveURL(new RegExp(`${moveUrl}$`));
+  });
+});
