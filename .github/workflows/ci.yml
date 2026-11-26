@@ -55,6 +55,21 @@ jobs:
     name: End-to-end (phone + desktop)
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    services:
+      # Throwaway database for this run only, named like the local one (apps/web/e2e/env.ts).
+      db:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: unitkeeper_e2e
+          POSTGRES_USER: uk_owner
+          POSTGRES_PASSWORD: ci-owner
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U uk_owner -d unitkeeper_e2e"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      DATABASE_URL_OWNER: postgres://uk_owner:ci-owner@127.0.0.1:5432/unitkeeper_e2e
+      DATABASE_URL: postgres://uk_app:ci-app@127.0.0.1:5432/unitkeeper_e2e
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -64,6 +79,13 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
         working-directory: apps/web
+      # The app role, and keys for this run only. The setup project migrates the database and adds the accounts.
+      - name: Create the app role and keys
+        run: |
+          PGPASSWORD=ci-owner psql -h 127.0.0.1 -U uk_owner -d unitkeeper_e2e -v ON_ERROR_STOP=1 \
+            -c "CREATE ROLE uk_app LOGIN PASSWORD 'ci-app'"
+          echo "TOTP_KEY=$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+          echo "SESSION_SECRET=$(openssl rand -base64 32)" >> "$GITHUB_ENV"
       - run: npm run e2e
       - uses: actions/upload-artifact@v4
         if: failure()

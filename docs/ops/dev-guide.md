@@ -139,7 +139,7 @@ created only when the volume is new.
 | Command | What it runs | Needs |
 |---|---|---|
 | `npm run check` | Lint, formatting check, type check, then all unit and database tests (shared, API, web) | Docker running (the API tests use the real PostgreSQL, in `unitkeeper_test`) |
-| `npm run e2e` | Playwright in Chromium, phone (Pixel 7) and desktop sizes | Starts the web app by itself if it isn't running |
+| `npm run e2e` | Playwright in Chromium, phone (Pixel 7) and desktop sizes: the sign-in page, then the main workflow signed in as an Admin and as an Agent | Docker running; starts its own API (port 3100) and web app (5174) |
 | `npm run build` | Production build of all workspaces | — |
 | `npm audit --audit-level=high` | Known vulnerabilities in dependencies; CI fails on high or critical | — |
 | `npm run format` | Fixes formatting (Prettier) when `check` complains about code style | — |
@@ -159,6 +159,35 @@ when the first one ends. Each run starts by emptying `unitkeeper_test`'s tables 
 
 GitHub Actions runs `check`, the audit, the build and `e2e` on every pull request, with its own throwaway
 database.
+
+### 5.1 End-to-end tests
+
+`npm run e2e` (or with the Playwright window: `npm run e2e -w @unitkeeper/web -- --ui`) runs against its own
+database, `unitkeeper_e2e`, and its own servers, so your development data and the servers on 3000 and 5173 are never
+touched. Its **setup** project runs first:
+
+1. `npm run e2e:setup -w @unitkeeper/api` creates `unitkeeper_e2e` if your volume predates it, migrates it and
+   empties it, then adds two accounts with 2FA set up: E2E Admin and E2E Agent. Their passwords and 2FA secrets go to
+   `data/e2e-accounts.json` (git-ignored).
+2. It signs each one in through the real sign-in page (password, then the 6-digit code) and saves the session to
+   `apps/web/e2e/.auth/` (git-ignored); the other tests reuse those sessions.
+
+Then, each on a phone and a desktop size (they run side by side, each with its own names):
+
+| File | What it goes through |
+|---|---|
+| `login.spec.ts` | The sign-in page: checks, language, the guide panel or hint card |
+| `properties-units.spec.ts` | Add and edit a property (required fields, postcode); units (whole numbers, RM with cents, one number per property, number order); status by hand and its history; every filter, reload and *Clear filters*; unit photos (add, caption, remove); deleting a unit and a property; search. As the Agent: available units only, read-only, Admin pages and a Reserved unit out of reach |
+| `renters.spec.ts` | Add a renter (required fields, the NRIC's 12 digits, masked ID), *Show*/*Hide*, the duplicate warning and *Save anyway*, edit (ID kept, passport), a renter without an ID, the renter search and *Search*, adding one from a new tenancy, deleting one. As the Agent: no renters anywhere |
+| `workflow.spec.ts` | Renter → property → units → tenancy → first month's payment; a unit and a renter with a tenancy can't be deleted. As the Agent: the Vacant unit only |
+
+The Agent tests check what the Admin tests in the same file added, so run a whole file, not one Agent test alone. Run one e2e run at a time: each run's setup empties `unitkeeper_e2e`, so a second run (a terminal while the
+`--ui` window is running) wipes the first one's data.
+
+In the `--ui` window, the list shows one project at first (*phone*): tick *desktop* too under *Filter* → *Projects*
+to see both sizes. Running a test runs *setup* before it; if a test still says the `.auth` file is missing, run
+`auth.setup.ts` once. Sign-in is limited to 10 tries a minute per address, so running setup over and over within a
+minute can be refused for a while.
 
 ## 6. Testing by hand
 

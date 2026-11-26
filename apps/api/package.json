@@ -15,7 +15,8 @@
     "db:migrate": "tsx src/db/migrate.ts",
     "db:generate": "drizzle-kit generate",
     "create-admin": "tsx src/cli/create-admin.ts",
-    "check-accounts": "tsx src/db/check-accounts.ts"
+    "check-accounts": "tsx src/db/check-accounts.ts",
+    "e2e:setup": "tsx src/db/e2e-setup.ts"
   },
   "devDependencies": {
     "@types/nodemailer": "^8.0.2",
