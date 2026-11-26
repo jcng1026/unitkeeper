@@ -7,7 +7,7 @@ export interface AppNotification {
   kind: string;
   subjectId: string | null;
   forDate: string;
-  params: Record<string, string | number | null>;
+  params: Record<string, unknown>;
   link: string | null;
   createdAt: string;
   readAt: string | null;

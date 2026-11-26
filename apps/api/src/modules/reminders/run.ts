@@ -1,11 +1,12 @@
 import {
-  type RentReminderKind,
+  DEFAULT_SETTINGS,
   addDays,
   businessDate,
   remindersStopFrom,
   rentReminderKind,
 } from "@unitkeeper/shared";
-import { and, asc, eq, inArray, isNull, lte, sql } from "drizzle-orm";
+import { and, asc, between, eq, inArray, isNull, lte, notExists, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import type { Db } from "../../db/client.ts";
 import {
   dailyRuns,
@@ -20,13 +21,15 @@ import {
 import type { Clock } from "../../lib/clock.ts";
 import { newId } from "../../lib/security.ts";
 import type { Mailer } from "../../mail/mailer.ts";
-import { rentReminderMail } from "../../mail/templates.ts";
+import { type DigestParams, digestMail } from "../../mail/templates.ts";
 import { activeAdmins, notify } from "../notifications/service.ts";
-import { LEAD_DAYS, paidByPeriod, withState } from "../payments/service.ts";
+import { paidByPeriod, withState } from "../payments/service.ts";
+import { getSettings } from "../settings/service.ts";
 
-// US-22 Rent reminders (FR-NOT-001 to -004, -008, -009, -012, -013; BR-02/03). The worker runs dailyRun() at
-// 09:00 Malaysia time, and on start-up if that has passed and today's run hasn't finished; sendPendingEmails()
-// every 15 minutes picks up retries.
+// The daily run: US-22 rent reminders (FR-NOT-001 to -004, -008, -009, -012, -013; BR-02/03), US-24 renewal
+// reminders (FR-NOT-006) and US-23 the Admins' digest (FR-NOT-005), at the run time in Settings (US-34). Each
+// reminder is one in-app notification per Admin; email goes once a morning, as the digest (CR-010). The worker
+// calls runIfDue() every minute; sendPendingEmails() every 15 minutes picks up retries.
 
 /** FR-NOT-012: an email is tried this many times, then marked failed (a delivery problem for Admins). */
 export const MAX_ATTEMPTS = 3;
@@ -40,17 +43,14 @@ export interface ReminderScope {
   adminIds?: string[];
 }
 
+type Deps = { db: Db; clock: Clock };
+
 /**
- * FR-NOT-002/003/004: today's rent reminders, in the app for every active Admin, with an email to send for each
- * new one. One per month, kind, Admin and day (FR-NOT-013): running it again the same day adds nothing. Also
- * used when a tenancy is entered, so a month already past its early-reminder day shows at once (FR-NOT-003).
+ * The open rent months of live tenancies due by `until` (or already past due): the only ones a reminder or the
+ * digest can be about. Each with its status, what is still owed, and BR-03's first day without reminders.
  */
-export async function sendRentReminders(
-  deps: { db: Db; clock: Clock },
-  today: string = businessDate(deps.clock.now()),
-  scope: ReminderScope = {},
-) {
-  const months = await deps.db
+async function openMonths(db: Db, today: string, until: string, scope: ReminderScope) {
+  const months = await db
     .select({
       id: rentPeriods.id,
       dueDate: rentPeriods.dueDate,
@@ -72,30 +72,49 @@ export async function sendRentReminders(
         isNull(tenancies.deletedAt),
         isNull(rentPeriods.cancelledAt),
         eq(rentPeriods.isMigrated, false),
-        // Due within the lead time, or already past due: the only months a reminder can be for today.
-        lte(rentPeriods.dueDate, addDays(today, LEAD_DAYS)),
+        lte(rentPeriods.dueDate, until),
         scope.tenancyIds ? inArray(tenancies.id, scope.tenancyIds) : undefined,
       ),
     );
+  const paid = await paidByPeriod(
+    db,
+    months.map((m) => m.id),
+  );
+  return months.map((m) => ({
+    ...m,
+    state: withState(m, paid.get(m.id) ?? 0, today),
+    stopFrom: m.endDate ? remindersStopFrom({ endDate: m.endDate, moveOutDate: m.moveOutDate }) : null,
+  }));
+}
+
+/**
+ * FR-NOT-002/003/004: today's rent reminders, in the app for every active Admin (by email in the digest, CR-010).
+ * One per month, kind, Admin and day (FR-NOT-013): running it again the same day adds nothing. Also used when a
+ * tenancy is entered, so a month already past its early-reminder day shows at once (FR-NOT-003).
+ */
+export async function sendRentReminders(
+  deps: Deps,
+  today: string = businessDate(deps.clock.now()),
+  scope: ReminderScope = {},
+) {
+  const { rentLeadDays } = await getSettings(deps.db);
+  const months = await openMonths(deps.db, today, addDays(today, rentLeadDays), scope);
   const ids = months.map((m) => m.id);
-  const [paid, early] = await Promise.all([
-    paidByPeriod(deps.db, ids),
+  const early =
     ids.length === 0
-      ? Promise.resolve(new Set<string>())
-      : deps.db
+      ? new Set<string>()
+      : await deps.db
           .selectDistinct({ id: notifications.subjectId })
           .from(notifications)
           .where(and(eq(notifications.kind, "rent_d7"), inArray(notifications.subjectId, ids)))
-          .then((rows) => new Set(rows.map((r) => r.id ?? ""))),
-  ]);
+          .then((rows) => new Set(rows.map((r) => r.id ?? "")));
   const admins = scope.adminIds ?? (await activeAdmins(deps.db));
   let notified = 0;
   for (const m of months) {
-    const state = withState(m, paid.get(m.id) ?? 0, today);
-    const kind = rentReminderKind({ dueDate: m.dueDate, status: state.status }, today, {
-      leadDays: LEAD_DAYS,
+    const kind = rentReminderKind({ dueDate: m.dueDate, status: m.state.status }, today, {
+      leadDays: rentLeadDays,
       earlyReminderSent: early.has(m.id),
-      stopFrom: m.endDate ? remindersStopFrom({ endDate: m.endDate, moveOutDate: m.moveOutDate }) : null,
+      stopFrom: m.stopFrom,
     });
     if (!kind) continue;
     const created = await notify(deps.db, admins, {
@@ -106,25 +125,163 @@ export async function sendRentReminders(
       params: {
         propertyName: m.propertyName,
         unitNumber: m.unitNumber,
-        amountSen: state.remainingSen,
+        amountSen: m.state.remainingSen,
         dueDate: m.dueDate,
-        daysOverdue: state.daysOverdue,
+        daysOverdue: m.state.daysOverdue,
       },
       link: `/tenancies/${m.tenancyId}`,
     });
-    if (created.length > 0) {
-      await deps.db
-        .insert(notificationDeliveries)
-        .values(created.map((n) => ({ id: newId(), notificationId: n.id, channel: "email" as const })))
-        .onConflictDoNothing();
-    }
     notified += created.length;
   }
   return { months: months.length, notified };
 }
 
 /**
- * FR-NOT-008/012: sends the emails still to go, each in its Admin's language. One sender at a time per email (it
+ * Live tenancies nobody has closed (no move-out date) or renewed, ending between `from` and `to`: those coming up
+ * for renewal (FR-NOT-006), or already past their end (FR-TEN-007, "ended, not closed").
+ */
+async function unsettledTenancies(db: Db, from: string, to: string, scope: ReminderScope) {
+  const renewal = alias(tenancies, "renewal");
+  const rows = await db
+    .select({
+      id: tenancies.id,
+      endDate: tenancies.endDate,
+      unitNumber: units.unitNumber,
+      propertyName: properties.name,
+    })
+    .from(tenancies)
+    .innerJoin(units, eq(units.id, tenancies.unitId))
+    .innerJoin(properties, eq(properties.id, units.propertyId))
+    .where(
+      and(
+        isNull(tenancies.deletedAt),
+        isNull(tenancies.moveOutDate),
+        between(tenancies.endDate, from, to),
+        notExists(
+          db
+            .select({ one: sql`1` })
+            .from(renewal)
+            .where(and(eq(renewal.renewedFromId, tenancies.id), isNull(renewal.deletedAt))),
+        ),
+        scope.tenancyIds ? inArray(tenancies.id, scope.tenancyIds) : undefined,
+      ),
+    )
+    .orderBy(asc(tenancies.endDate), asc(units.unitNumber));
+  return rows.map((r) => ({ ...r, endDate: r.endDate ?? "" }));
+}
+
+/**
+ * US-24 (FR-NOT-006): a renewal reminder for every active Admin, once per tenancy, from `renewalLeadDays` before
+ * its end date (a tenancy entered later than that gets it on the next run). None once it has been renewed or
+ * closed, nor after its end date.
+ */
+export async function sendRenewalReminders(
+  deps: Deps,
+  today: string = businessDate(deps.clock.now()),
+  scope: ReminderScope = {},
+) {
+  const { renewalLeadDays } = await getSettings(deps.db);
+  const ending = await unsettledTenancies(deps.db, today, addDays(today, renewalLeadDays), scope);
+  const ids = ending.map((t) => t.id);
+  const sent =
+    ids.length === 0
+      ? new Set<string>()
+      : await deps.db
+          .selectDistinct({ id: notifications.subjectId })
+          .from(notifications)
+          .where(and(eq(notifications.kind, "renewal"), inArray(notifications.subjectId, ids)))
+          .then((rows) => new Set(rows.map((r) => r.id ?? "")));
+  const admins = scope.adminIds ?? (await activeAdmins(deps.db));
+  let notified = 0;
+  for (const t of ending) {
+    if (sent.has(t.id)) continue;
+    const created = await notify(deps.db, admins, {
+      kind: "renewal",
+      subjectId: t.id,
+      forDate: today,
+      params: { propertyName: t.propertyName, unitNumber: t.unitNumber, endDate: t.endDate },
+      link: `/tenancies/${t.id}`,
+    });
+    notified += created.length;
+  }
+  return { renewals: notified };
+}
+
+/** How many of each list the digest shows; the rest are only counted ("and 4 more"). */
+export const DIGEST_LIST_LIMIT = 20;
+
+/**
+ * US-23 (FR-NOT-005): what needs attention today, for the digest. Rent due within the rent lead time (today
+ * included), rent overdue, tenancies ending within the renewal lead time, and tenancies past their end that
+ * nobody closed. Viewings join in Sprint 5. Only property, unit, amount and dates (FR-NOT-009).
+ */
+export async function digestFor(db: Db, today: string, scope: ReminderScope = {}): Promise<DigestParams> {
+  const { rentLeadDays, renewalLeadDays } = await getSettings(db);
+  const months = await openMonths(db, today, addDays(today, rentLeadDays), scope);
+  const renewals = await unsettledTenancies(db, today, addDays(today, renewalLeadDays), scope);
+  const ended = await unsettledTenancies(db, "1900-01-01", addDays(today, -1), scope);
+  const owed = months
+    .filter(
+      (m) =>
+        m.state.status !== "paid" &&
+        m.state.status !== "cancelled" &&
+        m.state.remainingSen > 0 &&
+        !(m.stopFrom && today >= m.stopFrom),
+    )
+    .sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.unitNumber.localeCompare(b.unitNumber));
+  const rent = (m: (typeof owed)[number]) => ({
+    propertyName: m.propertyName,
+    unitNumber: m.unitNumber,
+    amountSen: m.state.remainingSen,
+    date: m.dueDate,
+    days: m.state.daysOverdue,
+  });
+  const tenancy = (t: (typeof renewals)[number]) => ({
+    propertyName: t.propertyName,
+    unitNumber: t.unitNumber,
+    date: t.endDate,
+  });
+  const due = owed.filter((m) => m.dueDate >= today).map(rent);
+  const overdue = owed.filter((m) => m.dueDate < today).map(rent);
+  return {
+    counts: { due: due.length, overdue: overdue.length, renewals: renewals.length, ended: ended.length },
+    due: due.slice(0, DIGEST_LIST_LIMIT),
+    overdue: overdue.slice(0, DIGEST_LIST_LIMIT),
+    renewals: renewals.slice(0, DIGEST_LIST_LIMIT).map(tenancy),
+    ended: ended.slice(0, DIGEST_LIST_LIMIT).map(tenancy),
+  };
+}
+
+/**
+ * US-23 (FR-NOT-005, CR-010): one digest a day for each active Admin, in the app and by email (in their language
+ * when sent). Nothing to report: nothing sent. One per Admin and day (FR-NOT-013).
+ */
+export async function sendDigests(
+  deps: Deps,
+  today: string = businessDate(deps.clock.now()),
+  scope: ReminderScope = {},
+) {
+  const digest = await digestFor(deps.db, today, scope);
+  if (Object.values(digest.counts).every((n) => n === 0)) return { digests: 0 };
+  const admins = scope.adminIds ?? (await activeAdmins(deps.db));
+  const created = await notify(deps.db, admins, {
+    kind: "digest",
+    subjectId: null,
+    forDate: today,
+    params: { ...digest },
+    link: "/",
+  });
+  if (created.length > 0) {
+    await deps.db
+      .insert(notificationDeliveries)
+      .values(created.map((n) => ({ id: newId(), notificationId: n.id, channel: "email" as const })))
+      .onConflictDoNothing();
+  }
+  return { digests: created.length };
+}
+
+/**
+ * FR-NOT-008/012: sends the emails still to go (the digests), each in its Admin's language. One sender at a time per email (it
  * is claimed first, so the retry job and the daily run never both send it). A failure is retried by the next
  * call, up to 3 tries, then marked failed: the in-app notification is there regardless.
  */
@@ -175,20 +332,14 @@ export async function sendPendingEmails(
       .returning({ attempts: notificationDeliveries.attempts });
     if (!claimed) continue;
     try {
-      const p = d.params as {
-        propertyName: string;
-        unitNumber: string;
-        amountSen: number;
-        dueDate: string;
-        daysOverdue: number;
-      };
+      // Only the digest goes by email (CR-010); anything else is a mistake, tried and then marked failed.
+      if (d.kind !== "digest") throw new Error(`No email for notifications of kind ${d.kind}`);
       await deps.mailer.send(
-        rentReminderMail({
+        digestMail({
           to: d.email,
           lang: d.language,
-          kind: d.kind as RentReminderKind,
-          params: p,
-          link: `${deps.appUrl}${d.link ?? ""}`,
+          params: d.params as unknown as DigestParams,
+          link: `${deps.appUrl}${d.link ?? "/"}`,
         }),
       );
       await deps.db
@@ -212,9 +363,10 @@ export async function sendPendingEmails(
 }
 
 /**
- * FR-NOT-001/013: the daily run. It completes once a Malaysian day: a run that finished today makes a second one
- * (a restart, a catch-up) do nothing; one that stopped half-way is simply run again, and the one-per-day rules
- * on notifications and deliveries keep it from repeating anything.
+ * FR-NOT-001/013: the daily run: rent reminders, renewal reminders, then the digest and its email. It completes
+ * once a Malaysian day: a run that finished today makes a second one (a restart, a catch-up) do nothing; one that
+ * stopped half-way is simply run again, and the one-per-day rules on notifications and deliveries keep it from
+ * repeating anything.
  */
 export async function dailyRun(deps: { db: Db; clock: Clock; mailer: Mailer; appUrl: string }) {
   const today = businessDate(deps.clock.now());
@@ -225,8 +377,10 @@ export async function dailyRun(deps: { db: Db; clock: Clock; mailer: Mailer; app
   if (done?.finishedAt) return { today, skipped: true as const };
   await deps.db.insert(dailyRuns).values({ runDate: today }).onConflictDoNothing();
   const reminders = await sendRentReminders(deps, today);
+  const renewals = await sendRenewalReminders(deps, today);
+  const digests = await sendDigests(deps, today);
   const emails = await sendPendingEmails(deps);
-  const stats = { ...reminders, ...emails };
+  const stats = { ...reminders, ...renewals, ...digests, ...emails };
   await deps.db
     .update(dailyRuns)
     .set({ finishedAt: deps.clock.now(), stats })
@@ -234,14 +388,25 @@ export async function dailyRun(deps: { db: Db; clock: Clock; mailer: Mailer; app
   return { today, skipped: false as const, ...stats };
 }
 
-/** FR-NOT-001: the run time (Settings later, US-34). After it, a worker starting up catches the run up. */
-export const RUN_TIME = "09:00";
-export const pastRunTime = (now: Date) =>
+/** FR-NOT-001: whether it is `runTime` or later in Malaysia now. */
+export const pastRunTime = (now: Date, runTime = DEFAULT_SETTINGS.runTime) =>
   new Intl.DateTimeFormat("en-GB", {
     timeZone: "Asia/Kuala_Lumpur",
     hour: "2-digit",
     minute: "2-digit",
-  }).format(now) >= RUN_TIME;
+    hourCycle: "h23",
+  }).format(now) >= runTime;
+
+/**
+ * FR-NOT-001/013, FR-SET-002: the worker calls this every minute and at start-up. From the run time in Settings
+ * on, today's run happens (once: dailyRun completes once a day), so a changed time applies from the next run and
+ * a morning the server was off is caught up when it starts.
+ */
+export async function runIfDue(deps: { db: Db; clock: Clock; mailer: Mailer; appUrl: string }) {
+  const { runTime } = await getSettings(deps.db);
+  if (!pastRunTime(deps.clock.now(), runTime)) return null;
+  return dailyRun(deps);
+}
 
 /** FR-NOT-012: how many emails gave up after 3 tries, for the Admins' "delivery problem" notice. */
 export async function deliveryProblems(db: Pick<Db, "select">) {

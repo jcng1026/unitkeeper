@@ -203,7 +203,7 @@ Built in Sprint 2 and then removed: Agents now see every available unit (US-08),
 - **Given** the rent is paid on 17/03 at 14:00 **then** no reminder is sent on 18/03.
 - **Given** there are two Admins **then** both receive the reminder; Agents never do. *(CR-006)*
 - **Given** the server was off at 09:00 and starts at 11:30 **then** the run executes once at 11:30; **when** the server restarts again at 12:00 **then** no duplicates are sent.
-- **Given** the reminder email **then** it contains property, unit, amount, due date and a link — and no renter name, phone or ID.
+- **Given** the reminder email (the morning digest, CR-010) **then** it contains property, unit, amount, due date and a link — and no renter name, phone or ID.
 - **Given** the email server fails 3 times **then** the in-app reminder still exists and Admins see a "delivery problem" on the dashboard.
 
 ### US-23 Admin daily digest — S
@@ -211,6 +211,7 @@ Built in Sprint 2 and then removed: Agents now see every available unit (US-08),
 **Delivers:** FR-NOT-005
 - **Given** 2 rents due this week, 1 overdue 4 days, 1 renewal in 45 days, 3 viewings today **then** at 09:00 I receive one digest listing all of them in my language.
 - **Given** nothing needs attention **then** no digest is sent.
+- **Given** the digest is sent **then** it is my only reminder email that morning; each reminder is still in the app on its own. *(CR-010)*
 
 ### US-24 Renewal reminder — S
 *As an* Admin *I want* a reminder 60 days before a tenancy ends *so that* I can discuss renewal early.

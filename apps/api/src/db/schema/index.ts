@@ -7,3 +7,4 @@ export * from "./tenancies.ts";
 export * from "./files.ts";
 export * from "./payments.ts";
 export * from "./notifications.ts";
+export * from "./settings.ts";
