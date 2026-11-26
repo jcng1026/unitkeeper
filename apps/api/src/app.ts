@@ -13,6 +13,7 @@ import { type RateLimit, authRoutes } from "./modules/auth/routes.ts";
 import { propertyRoutes } from "./modules/properties/routes.ts";
 import { defaultFilesDir, fileStore } from "./files/store.ts";
 import { agreementRoutes } from "./modules/agreements/routes.ts";
+import { calendarRoutes } from "./modules/calendar/routes.ts";
 import { fileRoutes } from "./modules/files/routes.ts";
 import { homeRoutes } from "./modules/home/routes.ts";
 import { notificationRoutes } from "./modules/notifications/routes.ts";
@@ -174,6 +175,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
       settingsRoutes(api, { db, clock, requireAdmin });
       homeRoutes(api, { db, clock, requireUser });
       viewingRoutes(api, { db, clock, mailer, appUrl, requirePermission });
+      calendarRoutes(api, { db, clock, requirePermission });
       fileRoutes(api, { db, clock, files, requirePermission });
     });
   }

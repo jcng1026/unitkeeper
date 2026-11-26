@@ -101,7 +101,7 @@ test("TC-LAY-004 phone: an Admin has a Renters tab; an Agent doesn't", async () 
     within(tabs)
       .getAllByRole("link")
       .map((a) => a.textContent),
-  ).toEqual(["Home", "Units", "Renters", "Viewings", "More"]);
+  ).toEqual(["Home", "Units", "Renters", "Calendar", "More"]);
   unmount();
 
   fakeApi({ "GET /me": meAs("agent") });
@@ -111,7 +111,7 @@ test("TC-LAY-004 phone: an Admin has a Renters tab; an Agent doesn't", async () 
     within(agentTabs)
       .getAllByRole("link")
       .map((a) => a.textContent),
-  ).toEqual(["Home", "Units", "Viewings", "More"]);
+  ).toEqual(["Home", "Units", "Calendar", "More"]);
 });
 
 test("TC-LAY-005 phone: units grouped by property; who lives there and when rent is due, or since when it's empty", async () => {

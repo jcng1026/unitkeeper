@@ -182,7 +182,7 @@ Then, each on a phone and a desktop size (they run side by side, each with its o
 | `properties-units.spec.ts` | Add and edit a property (required fields, postcode); units (whole numbers, RM with cents, one number per property, number order); status by hand and its history; every filter, reload and *Clear filters*; unit photos (add, caption, remove); deleting a unit and a property; search. As the Agent: available units only, read-only, Admin pages and a Reserved unit out of reach |
 | `renters.spec.ts` | Add a renter (required fields, the NRIC's 12 digits, masked ID), *Show*/*Hide*, the duplicate warning and *Save anyway*, edit (ID kept, passport), a renter without an ID, the renter search and *Search*, adding one from a new tenancy, deleting one. As the Agent: no renters anywhere |
 | `workflow.spec.ts` | Renter → property → units → tenancy → first month's payment; a unit and a renter with a tenancy can't be deleted. As the Agent: the Vacant unit only |
-| `viewings.spec.ts` | The Agent requests a viewing from a unit page; the Admin approves it from Home; the Agent sees it approved on their Home; the Agent asks to move it and the Admin approves the new time (US-27, US-38, US-28) |
+| `viewings.spec.ts` | The Agent requests a viewing from a unit page; the Admin approves it from Home; the Agent sees it approved on their Home; the Agent asks to move it and the Admin approves the new time; the Admin finds it on the calendar's day view (US-27, US-38, US-28, US-31) |
 
 The Agent tests check what the Admin tests in the same file added, so run a whole file, not one Agent test alone. Run one e2e run at a time: each run's setup empties `unitkeeper_e2e`, so a second run (a terminal while the
 `--ui` window is running) wipes the first one's data.
@@ -683,8 +683,23 @@ worker's email job sends within 15 minutes (the bell has it at once).
 | 247 | Deactivate an Agent with a request and an approved viewing (§6.6) | The request is *Cancelled* ("deactivated"); the viewing shows on Admins' Home under *Viewings to reassign*; *Hand over* with new assigned and attending people clears it |
 | 248 | Press 中文 | Every new label in Chinese |
 
-Not yet possible, by design: the calendar and prospects in search (Sprint 5, US-31/32); backup alerts and
-retention prompts on Home, archiving and purging renters (Sprint 6).
+### 6.33 Calendar and prospects in search (US-31, US-32, CR-011)
+
+| # | Do | Expect |
+|---|---|---|
+| 249 | As an Admin on a phone | Tabs: Home, Units, Renters, **Calendar**, More; *Viewings* is under More and linked from the calendar |
+| 250 | Calendar, *Month* | Weeks start on Monday; days with events have coloured dots (legend below); tapping a day lists its events: *Rent due*, *Rent overdue*, *Tenancy ends*, *Viewing*, each with its own icon, colour and label |
+| 251 | Tap each kind of event | Rent and *Tenancy ends* open the tenancy; a viewing opens the viewing |
+| 252 | A viewing with Tan assigned and Lim attending | Tan in red "Assigned", Lim in blue "Attending"; one person: "… — Assigned & attending" |
+| 253 | Filter *Agent: Tan*, untick *Rent* and *Renewals* | Only Tan's viewings |
+| 254 | *Week* and *List* | The week's days, and the month's days with events, as lists |
+| 255 | *Day*, then tap an empty hour, e.g. 14:00 (today or later) | The booking form opens with that day and 14:00 filled in |
+| 256 | As an Agent | Their own viewings and requests; other people's as "Busy (approved)" / "Pending request" with the unit, no names; no rent or renewals; no filters |
+| 257 | Search "陈" or part of a prospect's phone | A *Prospects* group (name, phone, unit, time), each opening its latest viewing. An Agent finds only the prospects of their own viewings |
+| 258 | Press 中文 | Week days, months and every label in Chinese |
+
+Not yet possible, by design: backup alerts and retention prompts on Home, archiving and purging renters, the audit
+log and health screens (Sprint 6).
 
 ## 7. Useful extras
 

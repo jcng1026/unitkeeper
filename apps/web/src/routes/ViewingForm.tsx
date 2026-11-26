@@ -37,8 +37,9 @@ export function ViewingForm() {
   const today = businessDate(new Date());
 
   const [unitId, setUnitId] = useState(params.get("unitId") ?? "");
-  const [date, setDate] = useState(addDays(today, 1));
-  const [startTime, setStartTime] = useState("");
+  // FR-CAL-007: from the calendar, the day (and hour) tapped.
+  const [date, setDate] = useState(params.get("date") ?? addDays(today, 1));
+  const [startTime, setStartTime] = useState(params.get("time") ?? "");
   const [duration, setDuration] = useState(DEFAULT_VIEWING_MINUTES);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");

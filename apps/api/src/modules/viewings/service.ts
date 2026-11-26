@@ -6,7 +6,22 @@ import {
   overlaps,
   viewingStart,
 } from "@unitkeeper/shared";
-import { and, asc, desc, eq, gt, gte, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  gte,
+  ilike,
+  inArray,
+  isNull,
+  lte,
+  ne,
+  notInArray,
+  or,
+  sql,
+} from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { FastifyRequest } from "fastify";
 import type { z } from "zod";
@@ -1261,4 +1276,134 @@ export async function clearUnitUnavailable(tx: Tx, unitId: string, now: Date) {
         inArray(viewings.status, [...ACTIVE]),
       ),
     );
+}
+
+/**
+ * US-31 (FR-CAL-002/003/005): viewings in a date range (Malaysia days, `to` included), for the calendar. An Admin
+ * sees every one (or one Agent's, `agentId`: assigned or attending); an Agent only their own. Declined, expired
+ * and cancelled ones are left out.
+ */
+export async function viewingsBetween(
+  db: Pick<Db, "select">,
+  viewer: Viewer,
+  range: { from: string; to: string },
+  filter: { agentId?: string; propertyId?: string } = {},
+) {
+  const own = (id: string) => or(eq(viewings.assignedUserId, id), eq(viewings.attendingUserId, id));
+  const rows = await base(db)
+    .where(
+      and(
+        isNull(units.deletedAt),
+        notInArray(viewings.status, ["declined", "expired", "cancelled"]),
+        gte(viewings.startsAt, viewingStart(range.from, "00:00")),
+        lte(viewings.startsAt, viewingStart(range.to, "23:59")),
+        viewer.role === "admin" ? (filter.agentId ? own(filter.agentId) : undefined) : own(viewer.id),
+        filter.propertyId ? eq(units.propertyId, filter.propertyId) : undefined,
+      ),
+    )
+    .orderBy(asc(viewings.startsAt));
+  return rows.map(view);
+}
+
+/**
+ * FR-CAL-002 (CR-006): for an Agent's calendar, other people's requests and approved viewings of the units they
+ * may see, as time slots only: no names, no prospect.
+ */
+export async function othersSlotsBetween(
+  db: Pick<Db, "select">,
+  agentId: string,
+  range: { from: string; to: string },
+  filter: { propertyId?: string } = {},
+) {
+  const rows = await db
+    .select({
+      startsAt: viewings.startsAt,
+      durationMin: viewings.durationMin,
+      status: viewings.status,
+      unitId: viewings.unitId,
+      unitNumber: units.unitNumber,
+      propertyName: properties.name,
+    })
+    .from(viewings)
+    .innerJoin(units, eq(units.id, viewings.unitId))
+    .innerJoin(properties, eq(properties.id, units.propertyId))
+    .where(
+      and(
+        isNull(units.deletedAt),
+        inArray(units.status, [...AVAILABLE_STATUSES]),
+        inArray(viewings.status, [...ACTIVE]),
+        ne(viewings.assignedUserId, agentId),
+        ne(viewings.attendingUserId, agentId),
+        gte(viewings.startsAt, viewingStart(range.from, "00:00")),
+        lte(viewings.startsAt, viewingStart(range.to, "23:59")),
+        filter.propertyId ? eq(units.propertyId, filter.propertyId) : undefined,
+      ),
+    )
+    .orderBy(asc(viewings.startsAt));
+  return rows.map((r) => ({
+    startsAt: r.startsAt.toISOString(),
+    durationMin: r.durationMin,
+    state: r.status === "scheduled" ? ("busy" as const) : ("pending" as const),
+    unitId: r.unitId,
+    unitNumber: r.unitNumber,
+    propertyName: r.propertyName,
+  }));
+}
+
+/**
+ * US-32 (FR-SRCH-001/002): prospects whose name contains the text (case-insensitive, Chinese as typed) or whose
+ * phone contains its digits, each with their latest viewing to open. An Admin finds every prospect; an Agent only
+ * those of viewings they are assigned to or attend (CR-006). At most 20.
+ */
+export async function searchProspects(db: Pick<Db, "select">, viewer: Viewer, text: string) {
+  const q = text.trim();
+  if (!q) return [];
+  const digits = q.replace(/\D/g, "");
+  // A typed % or _ is looked for as itself, not as a wildcard.
+  const like = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+  const rows = await base(db)
+    .where(
+      and(
+        isNull(units.deletedAt),
+        or(
+          ilike(prospects.name, like),
+          // A phone only when it looks like one: "B-12-3" is a unit, not the digits 123.
+          digits.length >= 3 && /^[+\d\s-]+$/.test(q)
+            ? sql`regexp_replace(${prospects.phone}, '[^0-9]', '', 'g') LIKE ${`%${digits}%`}`
+            : undefined,
+        ),
+        viewer.role === "admin"
+          ? undefined
+          : or(eq(viewings.assignedUserId, viewer.id), eq(viewings.attendingUserId, viewer.id)),
+      ),
+    )
+    .orderBy(desc(viewings.startsAt))
+    .limit(200);
+  // One row per prospect: their latest viewing.
+  const seen = new Set<string>();
+  const out: {
+    viewingId: string;
+    name: string;
+    phone: string;
+    unitNumber: string;
+    propertyName: string;
+    startsAt: string;
+    status: string;
+  }[] = [];
+  for (const r of rows) {
+    const key = `${r.prospectName}|${r.prospectPhone}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({
+      viewingId: r.id,
+      name: r.prospectName,
+      phone: r.prospectPhone,
+      unitNumber: r.unitNumber,
+      propertyName: r.propertyName,
+      startsAt: r.startsAt.toISOString(),
+      status: r.status,
+    });
+    if (out.length === 20) break;
+  }
+  return out;
 }

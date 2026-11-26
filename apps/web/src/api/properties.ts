@@ -93,17 +93,28 @@ export function useUnits(filters: UnitFilters = {}) {
 }
 
 /** FR-SRCH-001 (units part): what the user may see that matches `text`. Nothing is asked for an empty box. */
+/** US-32: a prospect found by search, with their latest viewing (an Agent's: only their own viewings' prospects). */
+export interface ProspectHit {
+  viewingId: string;
+  name: string;
+  phone: string;
+  unitNumber: string;
+  propertyName: string;
+  startsAt: string;
+  status: string;
+}
+
 export function useSearch(text: string) {
   const q = text.trim();
   return useQuery({
     queryKey: [...portfolioKey, "search", q],
     // Renters come back for Admins only; an Agent's answer has no "renters" at all (CR-006).
     queryFn: async () => {
-      const found = await api<{ units: Unit[]; renters?: RenterSummary[] }>(
+      const found = await api<{ units: Unit[]; renters?: RenterSummary[]; prospects?: ProspectHit[] }>(
         "GET",
         `/search?q=${encodeURIComponent(q)}`,
       );
-      return { units: found.units, renters: found.renters ?? [] };
+      return { units: found.units, renters: found.renters ?? [], prospects: found.prospects ?? [] };
     },
     enabled: q.length > 0,
     // Keep the previous results on screen while the next ones load, instead of flashing an empty list.
