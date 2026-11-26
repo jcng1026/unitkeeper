@@ -1,8 +1,19 @@
 import { sql } from "drizzle-orm";
-import { date, index, jsonb, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import {
+  date,
+  index,
+  jsonb,
+  pgEnum,
+  pgTable,
+  smallint,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { users } from "./users.ts";
 
-// Mirrors docs/03-design/schema.sql (notifications). FR-NOT-013/014. Deliveries by email join with US-22.
+// Mirrors docs/03-design/schema.sql (notifications, notification_deliveries, daily_runs). FR-NOT-008 to -014.
 
 const tsz = (name: string) => timestamp(name, { withTimezone: true });
 
@@ -37,3 +48,39 @@ export const notifications = pgTable(
     index("notifications_user").on(t.userId, t.createdAt.desc()),
   ],
 );
+
+export const channel = pgEnum("channel", ["email", "whatsapp"]);
+export const deliveryStatus = pgEnum("delivery_status", ["pending", "sent", "failed"]);
+
+/**
+ * FR-NOT-008/012/013: a notification sent out on one channel. One per notification and channel, so a retried run
+ * never sends twice. Tried up to 3 times; then `failed`, which Admins see as a delivery problem.
+ */
+export const notificationDeliveries = pgTable(
+  "notification_deliveries",
+  {
+    id: uuid("id").primaryKey(),
+    notificationId: uuid("notification_id")
+      .notNull()
+      .references(() => notifications.id),
+    channel: channel("channel").notNull(),
+    status: deliveryStatus("status").notNull().default("pending"),
+    attempts: smallint("attempts").notNull().default(0),
+    lastError: text("last_error"),
+    sentAt: tsz("sent_at"),
+  },
+  (t) => [
+    unique("deliveries_once").on(t.notificationId, t.channel),
+    index("deliveries_open")
+      .on(t.status)
+      .where(sql`${t.status} <> 'sent'`),
+  ],
+);
+
+/** FR-NOT-001/013: one row per Malaysian day the reminder run finished, so it completes once a day. */
+export const dailyRuns = pgTable("daily_runs", {
+  runDate: date("run_date", { mode: "string" }).primaryKey(),
+  startedAt: tsz("started_at").notNull().defaultNow(),
+  finishedAt: tsz("finished_at"),
+  stats: jsonb("stats").$type<Record<string, number>>(),
+});

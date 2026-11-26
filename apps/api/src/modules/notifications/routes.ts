@@ -1,10 +1,12 @@
 import { IdParams } from "@unitkeeper/shared";
 import type { FastifyInstance, preHandlerAsyncHookHandler } from "fastify";
 import { z } from "zod";
+import { deliveryProblems } from "../reminders/run.ts";
 import { type NotificationDeps, listNotifications, markAllRead, markRead, unreadCount } from "./service.ts";
 
 interface RouteDeps extends NotificationDeps {
   requireUser: preHandlerAsyncHookHandler;
+  requireAdmin: preHandlerAsyncHookHandler;
 }
 
 const ListQuery = z.strictObject({
@@ -40,6 +42,11 @@ export function notificationRoutes(app: FastifyInstance, deps: RouteDeps) {
     const { id } = IdParams.parse(request.params);
     return { notification: await markRead(deps, me(request), id) };
   });
+
+  // FR-NOT-012: how many reminder emails gave up after 3 tries (Admins see a "delivery problem").
+  app.get("/api/v1/notifications/delivery-problems", { preHandler: deps.requireAdmin }, async () => ({
+    count: await deliveryProblems(deps.db),
+  }));
 
   app.post("/api/v1/notifications/read-all", signedIn, async (request) => ({
     marked: await markAllRead(deps, me(request)),

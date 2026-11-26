@@ -1,3 +1,4 @@
+import { formatDate, formatRM } from "@unitkeeper/shared";
 import type { Mail } from "./mailer.ts";
 
 type Lang = "en" | "zh-CN";
@@ -60,6 +61,72 @@ export function passwordResetMail(opts: { to: string; name: string; link: string
       "",
       "The link works once. Setting a new password signs you out everywhere, and your next login still asks for your two-step code.",
       "If you didn't ask for this, ignore this email; your password stays the same.",
+    ].join("\n"),
+  };
+}
+
+/**
+ * FR-NOT-002/008/009: a rent reminder by email, in the Admin's language. Only the property, unit, amount, due date
+ * and a link: never the renter's name, phone or ID (FR-NOT-009).
+ */
+export function rentReminderMail(opts: {
+  to: string;
+  lang: Lang;
+  kind: "rent_d7" | "rent_due" | "rent_overdue";
+  params: {
+    propertyName: string;
+    unitNumber: string;
+    amountSen: number;
+    dueDate: string;
+    daysOverdue: number;
+  };
+  link: string;
+}): Mail {
+  const p = opts.params;
+  const place = `${p.unitNumber}, ${p.propertyName}`;
+  const amount = formatRM(p.amountSen);
+  const due = formatDate(p.dueDate);
+  if (opts.lang === "zh-CN") {
+    const subject =
+      opts.kind === "rent_d7"
+        ? `${due} 租金到期：${place}`
+        : opts.kind === "rent_due"
+          ? `今天租金到期：${place}`
+          : `租金逾期 ${p.daysOverdue} 天：${place}`;
+    return {
+      to: opts.to,
+      subject,
+      text: [
+        place,
+        `金额：${amount}`,
+        `到期日：${due}`,
+        ...(opts.kind === "rent_overdue" ? [`已逾期 ${p.daysOverdue} 天`] : []),
+        "",
+        `在 UnitKeeper 中打开：${opts.link}`,
+        "",
+        "您收到此邮件是因为您是 UnitKeeper 的管理员。付款记录后，提醒即会停止。",
+      ].join("\n"),
+    };
+  }
+  const days = `${p.daysOverdue} day${p.daysOverdue === 1 ? "" : "s"}`;
+  const subject =
+    opts.kind === "rent_d7"
+      ? `Rent due ${due}: ${place}`
+      : opts.kind === "rent_due"
+        ? `Rent due today: ${place}`
+        : `Rent overdue ${days}: ${place}`;
+  return {
+    to: opts.to,
+    subject,
+    text: [
+      place,
+      `Amount: ${amount}`,
+      `Due: ${due}`,
+      ...(opts.kind === "rent_overdue" ? [`Overdue: ${days}`] : []),
+      "",
+      `Open in UnitKeeper: ${opts.link}`,
+      "",
+      "You get this because you're an Admin of UnitKeeper. Reminders stop once the payment is recorded.",
     ].join("\n"),
   };
 }

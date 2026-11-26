@@ -8,3 +8,4 @@ export * from "./schemas/tenancies.ts";
 export * from "./schemas/payments.ts";
 export * from "./rules/permissions.ts";
 export * from "./rules/unit-status.ts";
+export * from "./rules/reminders.ts";

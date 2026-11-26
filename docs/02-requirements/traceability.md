@@ -88,19 +88,19 @@ O5 traceable viewings · O6 accountability · O7 on-time, reliable delivery.
 | FR-RENT-005 | M | US-20, US-21 | O1 | T | TC-RENT-005, TC-RENT-005.1 to .5 (property tests), TC-LAY-001 |
 | FR-RENT-006 | M | US-20 | O1, O6 | T | TC-RENT-006, TC-RENT-006.2, TC-TEN-009.8, TC-TEN-006.3, TC-TEN-011.4 |
 | FR-RENT-007 | M | US-20, US-21 | O1 | T | TC-RENT-005.2, TC-RENT-005.5 |
-| FR-NOT-001 | M | US-22 | O1 | T | TC-NOT-001 |
-| FR-NOT-002 | M | US-22 | O1 | T | TC-NOT-002 |
-| FR-NOT-003 | M | US-13, US-22 | O1 | T | TC-NOT-003 |
-| FR-NOT-004 | M | US-22 | O1 | T | TC-NOT-004 (Admins only: US-26; the run: US-22) |
+| FR-NOT-001 | M | US-22 | O1 | T | TC-NOT-001, TC-NOT-013.2 |
+| FR-NOT-002 | M | US-22 | O1 | T | TC-NOT-002, TC-NOT-002.1 to .5 (property tests) |
+| FR-NOT-003 | M | US-13, US-22 | O1 | T | TC-NOT-003, TC-NOT-003.1 |
+| FR-NOT-004 | M | US-22 | O1 | T | TC-NOT-004 |
 | FR-NOT-005 | S | US-23 | O1 | T | TC-NOT-005 |
 | FR-NOT-006 | S | US-24 | O1 | T | TC-NOT-006 |
 | FR-NOT-007 | M | US-27, US-29, US-30, US-38 | O5 | T | TC-NOT-007 |
-| FR-NOT-008 | M | US-22 | O1 | T | TC-NOT-008 |
+| FR-NOT-008 | M | US-22 | O1 | T | TC-NOT-009, TC-NOT-012 (in-app always, email) |
 | FR-NOT-009 | M | US-22 | O4 | T, I | TC-NOT-009, TC-NOT-009.2 |
 | FR-NOT-010 | C | US-25 | O1 | D | TC-NOT-010 |
 | FR-NOT-011 | C | US-25 | O1 | T | TC-NOT-011 |
-| FR-NOT-012 | M | US-22, US-25 | O1 | T | TC-NOT-012 |
-| FR-NOT-013 | M | US-22 | O1 | T | TC-NOT-013 (stored once: US-26; the run: US-22) |
+| FR-NOT-012 | M | US-22, US-25 | O1 | T | TC-NOT-012, TC-NOT-012.2 |
+| FR-NOT-013 | M | US-22 | O1 | T | TC-NOT-013, TC-NOT-013.2 |
 | FR-NOT-014 | M | US-26 | O1 | T | TC-NOT-014, TC-NOT-014.2 to .7 |
 | FR-CAL-001 | M | US-31 | O1, O5 | T | TC-CAL-001 |
 | FR-CAL-002 | M | US-31 | O4, O5 | T | TC-CAL-002 |

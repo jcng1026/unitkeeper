@@ -154,7 +154,8 @@ The tests never touch your development data: they use the separate `unitkeeper_t
 with a fake clock instead of waiting (for example, 72 hours for an invitation to expire).
 Only one run of the API tests uses that database at a time: a second run started meanwhile (another terminal,
 Claude's end-of-turn checks) prints *Another test run is using this database; waiting for it to finish…* and starts
-when the first one ends.
+when the first one ends. Each run starts by emptying `unitkeeper_test`'s tables (only a database whose name ends in
+`_test`), so test data never piles up and slows later runs.
 
 GitHub Actions runs `check`, the audit, the build and `e2e` on every pull request, with its own throwaway
 database.
@@ -537,6 +538,26 @@ US-22 on; until then the list is empty unless you add one by hand in psql (dev o
 | 187 | *Mark all read* | The badge goes away; the button too |
 | 188 | Press 中文 | The texts are in Chinese |
 | 189 | As an Agent | Only the Agent's own notifications |
+
+### 6.27 Rent reminders (US-22)
+
+Needs `npm run db:migrate -w @unitkeeper/api` (new `notification_deliveries` and `daily_runs` tables) and the
+worker (`npm run dev:worker`), which sends reminders at 09:00 Malaysia time and catches up when started after
+09:00 if today's run hasn't finished. Emails land in Mailpit (http://127.0.0.1:8025).
+
+| # | Do | Expect |
+|---|---|---|
+| 190 | Have a tenancy with a month due in 7 days, one due today and one overdue (unpaid); start the worker after 09:00 | It prints `daily-reminders (start-up catch-up) for <date>: N reminder(s) to Admins, N email(s) sent…` |
+| 191 | Open the bell as an Admin | "Rent due on …", "Rent due today: …", "Rent overdue N days: …" for those months |
+| 192 | Mailpit | One email per reminder per Admin, in each Admin's language: unit, property, amount, due date and a link; no renter name, phone or ID |
+| 193 | Stop and start the worker again | `already done today`; no new notifications or emails |
+| 194 | Record the overdue month's payment; tomorrow's run | No reminder for it |
+| 195 | Enter an existing tenant whose month is due in 3 days | Its "Rent due on …" shows in the bell at once; the email follows within 15 minutes (with the worker running) |
+| 196 | Stop Mailpit (`docker compose -f compose.dev.yaml stop mail`), let reminders be made, wait 45 minutes with the worker running | Home shows "Delivery problem: … couldn't be sent after 3 tries"; the reminders are still in the bell. Start Mailpit again after |
+| 197 | As an Agent | No rent reminders, no delivery notice |
+
+To run today's reminders again in development: in psql, `delete from daily_runs where run_date = (now() at time zone 'Asia/Kuala_Lumpur')::date;`
+then restart the worker (reminders already sent today stay sent: they are once per day).
 
 Not yet possible, by design: viewing requests and their approval, and what deactivating an Agent does to their
 viewings (viewings, Sprint 5, CR-006); archiving and purging renters (Sprint 6); on
