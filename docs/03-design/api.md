@@ -176,7 +176,7 @@ Roles: **A** = Admin · **G** = Agent, limited to available units and their own 
 | Method | Path | Who | Purpose | Requirements |
 |---|---|---|---|---|
 | GET | `/search?q=` | A, G (scoped) | Grouped results: `units` (unit number or property name, case-insensitive, Chinese as typed, max 20); `renters` for Admins only, as in `GET /renters?q=` (Agents' answers have no `renters` key, CR-006); prospects join with viewings | FR-SRCH-001/002 |
-| GET | `/dashboard` | A, G | Role-specific dashboard bundle | FR-DASH-001/002 |
+| GET | `/home` | A, G | Home (US-33): `{ role, today, … }`. Admin: `rent` and `ended` (`{ total, items }`, at most 10 items, with the renter's name), `units` (count per status), `deliveryProblems`. Agent: `available` (`{ vacant, noticeGiven }`) only, never rent, tenancies or renters (CR-006) | FR-DASH-001/002, FR-TEN-007 |
 | GET | `/notifications?unread=true&before=` | Any (own only) | `{ notifications, more }`, newest first, 30 at a time (`before`: the last one's `createdAt`). Each: `{ id, kind, subjectId, forDate, params, link, createdAt, readAt }`; the web app writes the text from `kind` and `params` in the reader's language (`params` never holds renter personal data) | FR-NOT-014, FR-NOT-009 |
 | GET | `/notifications/unread-count` | Any (own only) | `{ count }` for the bell's badge | FR-NOT-014 |
 | GET | `/notifications/delivery-problems` | A | `{ count }`: reminder emails that gave up after 3 tries (shown on Home) | FR-NOT-012 |

@@ -14,6 +14,7 @@ import {
   notifications,
   properties,
   rentPeriods,
+  renters,
   tenancies,
   units,
   users,
@@ -46,8 +47,9 @@ export interface ReminderScope {
 type Deps = { db: Db; clock: Clock };
 
 /**
- * The open rent months of live tenancies due by `until` (or already past due): the only ones a reminder or the
- * digest can be about. Each with its status, what is still owed, and BR-03's first day without reminders.
+ * The open rent months of live tenancies due by `until` (or already past due): the only ones a reminder, the
+ * digest or Home can be about. Each with its status, what is still owed, and BR-03's first day without reminders.
+ * `renterName` is for Home only (Admins, in the app): never in a notification or an email (FR-NOT-009).
  */
 async function openMonths(db: Db, today: string, until: string, scope: ReminderScope) {
   const months = await db
@@ -62,11 +64,13 @@ async function openMonths(db: Db, today: string, until: string, scope: ReminderS
       moveOutDate: tenancies.moveOutDate,
       unitNumber: units.unitNumber,
       propertyName: properties.name,
+      renterName: renters.fullName,
     })
     .from(rentPeriods)
     .innerJoin(tenancies, eq(tenancies.id, rentPeriods.tenancyId))
     .innerJoin(units, eq(units.id, tenancies.unitId))
     .innerJoin(properties, eq(properties.id, units.propertyId))
+    .innerJoin(renters, eq(renters.id, tenancies.renterId))
     .where(
       and(
         isNull(tenancies.deletedAt),
@@ -138,9 +142,10 @@ export async function sendRentReminders(
 
 /**
  * Live tenancies nobody has closed (no move-out date) or renewed, ending between `from` and `to`: those coming up
- * for renewal (FR-NOT-006), or already past their end (FR-TEN-007, "ended, not closed").
+ * for renewal (FR-NOT-006), or already past their end (FR-TEN-007, "ended, not closed"). `renterName` as in
+ * openMonths: for Home only.
  */
-async function unsettledTenancies(db: Db, from: string, to: string, scope: ReminderScope) {
+export async function unsettledTenancies(db: Db, from: string, to: string, scope: ReminderScope) {
   const renewal = alias(tenancies, "renewal");
   const rows = await db
     .select({
@@ -148,10 +153,12 @@ async function unsettledTenancies(db: Db, from: string, to: string, scope: Remin
       endDate: tenancies.endDate,
       unitNumber: units.unitNumber,
       propertyName: properties.name,
+      renterName: renters.fullName,
     })
     .from(tenancies)
     .innerJoin(units, eq(units.id, tenancies.unitId))
     .innerJoin(properties, eq(properties.id, units.propertyId))
+    .innerJoin(renters, eq(renters.id, tenancies.renterId))
     .where(
       and(
         isNull(tenancies.deletedAt),
@@ -207,28 +214,33 @@ export async function sendRenewalReminders(
   return { renewals: notified };
 }
 
+/**
+ * Rent still owed today: every unpaid month due by the end of the rent lead time, oldest first. Unlike the daily
+ * reminders (BR-03), months of a tenancy that has ended or whose renter moved out stay here while unpaid: that
+ * money is still owed (owner's decision, 2026-11-26). Used by the digest and by Home, so the two always agree.
+ */
+export async function owedRent(db: Db, today: string, scope: ReminderScope = {}) {
+  const { rentLeadDays } = await getSettings(db);
+  const months = await openMonths(db, today, addDays(today, rentLeadDays), scope);
+  return months
+    .filter((m) => m.state.status !== "paid" && m.state.status !== "cancelled" && m.state.remainingSen > 0)
+    .sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.unitNumber.localeCompare(b.unitNumber));
+}
+
 /** How many of each list the digest shows; the rest are only counted ("and 4 more"). */
 export const DIGEST_LIST_LIMIT = 20;
 
 /**
  * US-23 (FR-NOT-005): what needs attention today, for the digest. Rent due within the rent lead time (today
- * included), rent overdue, tenancies ending within the renewal lead time, and tenancies past their end that
- * nobody closed. Viewings join in Sprint 5. Only property, unit, amount and dates (FR-NOT-009).
+ * included), rent overdue (owedRent: including a past tenancy's), tenancies ending within the renewal lead time,
+ * and tenancies past their end that nobody closed. Viewings join in Sprint 5. Only property, unit, amount and
+ * dates (FR-NOT-009): never the renter's name.
  */
 export async function digestFor(db: Db, today: string, scope: ReminderScope = {}): Promise<DigestParams> {
-  const { rentLeadDays, renewalLeadDays } = await getSettings(db);
-  const months = await openMonths(db, today, addDays(today, rentLeadDays), scope);
+  const { renewalLeadDays } = await getSettings(db);
+  const owed = await owedRent(db, today, scope);
   const renewals = await unsettledTenancies(db, today, addDays(today, renewalLeadDays), scope);
   const ended = await unsettledTenancies(db, "1900-01-01", addDays(today, -1), scope);
-  const owed = months
-    .filter(
-      (m) =>
-        m.state.status !== "paid" &&
-        m.state.status !== "cancelled" &&
-        m.state.remainingSen > 0 &&
-        !(m.stopFrom && today >= m.stopFrom),
-    )
-    .sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.unitNumber.localeCompare(b.unitNumber));
   const rent = (m: (typeof owed)[number]) => ({
     propertyName: m.propertyName,
     unitNumber: m.unitNumber,

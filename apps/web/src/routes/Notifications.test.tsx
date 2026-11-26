@@ -122,7 +122,18 @@ test("TC-NOT-012.2 Admins see an email delivery problem on Home; Agents' Home ne
   fakeApi({
     "GET /me": me(),
     "GET /notifications/unread-count": () => ({ status: 200, json: { count: 0 } }),
-    "GET /notifications/delivery-problems": () => ({ status: 200, json: { count: 2 } }),
+    // Home (US-33) brings the count with the rest of the Admin's day.
+    "GET /home": () => ({
+      status: 200,
+      json: {
+        role: "admin",
+        today: "2027-03-16",
+        rent: { total: 0, items: [] },
+        ended: { total: 0, items: [] },
+        units: { occupied: 0, vacant: 0, notice_given: 0, reserved: 0, unavailable: 0 },
+        deliveryProblems: 2,
+      },
+    }),
   });
   renderAt("/");
   expect(
