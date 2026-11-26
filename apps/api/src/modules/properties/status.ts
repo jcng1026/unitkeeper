@@ -1,5 +1,6 @@
 import type { FastifyRequest } from "fastify";
 import {
+  AVAILABLE_STATUSES,
   type ImpliedStatus,
   type IsoDate,
   type UnitStatusChange,
@@ -12,6 +13,7 @@ import type { Db } from "../../db/client.ts";
 import { tenancies, unitStatusHistory, units, users } from "../../db/schema/index.ts";
 import { AppError, notFound } from "../../lib/errors.ts";
 import { newId } from "../../lib/security.ts";
+import { clearUnitUnavailable, flagUnitUnavailable, upcomingForUnit } from "../viewings/service.ts";
 import type { PropertyDeps } from "./service.ts";
 
 /**
@@ -43,6 +45,10 @@ export async function impliedStatus(
 
 const statusNotAllowed = (from: string, to: string) =>
   new AppError(409, "STATUS_NOT_ALLOWED", "errors.units.statusNotAllowed", { from, to });
+/** FR-VIEW-017: the unit has viewings to come; the Admin sees them and confirms (`confirmViewings`). */
+const hasUpcomingViewings = (
+  viewings: { id: string; startsAt: string; status: string; attending: string }[],
+) => new AppError(409, "UNIT_HAS_UPCOMING_VIEWINGS", "errors.units.hasUpcomingViewings", { viewings });
 
 /**
  * FR-PROP-005: a person sets Reserved, Notice Given or Unavailable, or returns the unit from one of those. The
@@ -68,6 +74,25 @@ export async function changeUnitStatus(
       throw statusNotAllowed(unit.status, input.status);
     }
     const now = deps.clock.now();
+    // FR-VIEW-017: leaving Vacant / Notice Given while viewings are to come: shown first, then flagged on confirm.
+    const available = (s: string) => (AVAILABLE_STATUSES as readonly string[]).includes(s);
+    let flagged = 0;
+    if (available(unit.status) && !available(input.status)) {
+      const upcoming = await upcomingForUnit(tx, id, now);
+      if (upcoming.length > 0 && !input.confirmViewings) {
+        throw hasUpcomingViewings(
+          upcoming.map((v) => ({
+            id: v.id,
+            startsAt: v.startsAt,
+            status: v.status,
+            attending: v.attending.name,
+          })),
+        );
+      }
+      flagged = await flagUnitUnavailable(tx, id, now);
+    }
+    // Available again: its viewings to come are no longer "unit no longer available".
+    if (!available(unit.status) && available(input.status)) await clearUnitUnavailable(tx, id, now);
     await tx
       .update(units)
       .set({ status: input.status, statusChangedAt: now, updatedAt: now })
@@ -86,7 +111,11 @@ export async function changeUnitStatus(
       userId: actorId,
       entityType: "unit",
       entityId: id,
-      details: { changes: { status: { from: unit.status, to: input.status } }, reason: input.reason ?? null },
+      details: {
+        changes: { status: { from: unit.status, to: input.status } },
+        reason: input.reason ?? null,
+        viewingsFlagged: flagged,
+      },
       request,
     });
   });

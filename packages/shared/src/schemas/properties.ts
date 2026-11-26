@@ -77,5 +77,7 @@ export type UnitUpdate = z.infer<typeof UnitUpdate>;
 export const UnitStatusChange = z.strictObject({
   status: z.enum(UNIT_STATUSES),
   reason: optionalText(200),
+  /** FR-VIEW-017: the Admin saw the unit's viewings to come and still makes it unavailable. */
+  confirmViewings: z.boolean().optional(),
 });
 export type UnitStatusChange = z.infer<typeof UnitStatusChange>;

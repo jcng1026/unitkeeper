@@ -10,7 +10,7 @@ import {
   businessDate,
   manualStatusOptions,
 } from "@unitkeeper/shared";
-import { and, asc, count, eq, gte, ilike, inArray, isNull, lte, or } from "drizzle-orm";
+import { and, asc, count, eq, gte, ilike, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { changedFields, isUniqueViolation } from "../../audit/diff.ts";
 import { audit } from "../../audit/write.ts";
 import type { Db } from "../../db/client.ts";
@@ -184,6 +184,25 @@ export const unitScope = (viewer: Viewer) =>
   viewer.role === "admin" ? undefined : inArray(units.status, [...AVAILABLE_STATUSES]);
 
 /**
+ * FR-VIEW-017, FR-ACL-002: for opening one unit (its page and photos), an Agent also reaches, read-only, the unit
+ * of one of their own viewings to come, even once it stopped being available, until that viewing ends. Lists and
+ * search keep to `unitScope`.
+ */
+export const unitScopeWithViewings = (viewer: Viewer) =>
+  viewer.role === "admin"
+    ? undefined
+    : or(
+        inArray(units.status, [...AVAILABLE_STATUSES]),
+        inArray(
+          units.id,
+          sql`(SELECT ${viewings.unitId} FROM ${viewings}
+               WHERE (${viewings.assignedUserId} = ${viewer.id} OR ${viewings.attendingUserId} = ${viewer.id})
+                 AND ${viewings.status} IN ('requested', 'scheduled')
+                 AND ${viewings.startsAt} + make_interval(mins => ${viewings.durationMin}::int) > now())`,
+        ),
+      );
+
+/**
  * What a unit row may show this viewer. Agents get details, asking rent and status, but not the Admin's notes:
  * free text can hold anything, including a renter's details (CR-006, FR-ACL-002). Left out, not blanked, so it
  * can't leak through a field the screen ignores.
@@ -308,7 +327,14 @@ export async function getUnit(deps: PropertyDeps, viewer: Viewer, id: string) {
     .select(unitColumns)
     .from(units)
     .innerJoin(properties, eq(properties.id, units.propertyId))
-    .where(and(eq(units.id, id), isNull(units.deletedAt), isNull(properties.deletedAt), unitScope(viewer)));
+    .where(
+      and(
+        eq(units.id, id),
+        isNull(units.deletedAt),
+        isNull(properties.deletedAt),
+        unitScopeWithViewings(viewer),
+      ),
+    );
   if (!row) throw notFound();
   return {
     ...shownTo(viewer)(row),

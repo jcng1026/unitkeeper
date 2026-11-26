@@ -402,7 +402,7 @@ CREATE TABLE viewings (
   status              viewing_status NOT NULL DEFAULT 'scheduled',     -- Agents' start as 'requested' (CR-006)
   decided_by          uuid           REFERENCES users(id),             -- Admin who approved / declined
   decided_at          timestamptz,
-  decision_reason     text,                                            -- 'overlap' = FR-VIEW-013's automatic one
+  decision_reason     text,      -- 'overlap' (FR-VIEW-013), 'replaced' (FR-VIEW-015), 'deactivated' (FR-AUTH-011)
   replaces_id         uuid           REFERENCES viewings(id),          -- reschedule / handover request (FR-VIEW-015)
   unit_unavailable    boolean        NOT NULL DEFAULT false,          -- FR-VIEW-017 flag
   notes               text,

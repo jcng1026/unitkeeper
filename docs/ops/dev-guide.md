@@ -182,7 +182,7 @@ Then, each on a phone and a desktop size (they run side by side, each with its o
 | `properties-units.spec.ts` | Add and edit a property (required fields, postcode); units (whole numbers, RM with cents, one number per property, number order); status by hand and its history; every filter, reload and *Clear filters*; unit photos (add, caption, remove); deleting a unit and a property; search. As the Agent: available units only, read-only, Admin pages and a Reserved unit out of reach |
 | `renters.spec.ts` | Add a renter (required fields, the NRIC's 12 digits, masked ID), *Show*/*Hide*, the duplicate warning and *Save anyway*, edit (ID kept, passport), a renter without an ID, the renter search and *Search*, adding one from a new tenancy, deleting one. As the Agent: no renters anywhere |
 | `workflow.spec.ts` | Renter → property → units → tenancy → first month's payment; a unit and a renter with a tenancy can't be deleted. As the Agent: the Vacant unit only |
-| `viewings.spec.ts` | The Agent requests a viewing from a unit page; the Admin approves it from Home; the Agent sees it approved on their Home (US-27, US-38, US-28) |
+| `viewings.spec.ts` | The Agent requests a viewing from a unit page; the Admin approves it from Home; the Agent sees it approved on their Home; the Agent asks to move it and the Admin approves the new time (US-27, US-38, US-28) |
 
 The Agent tests check what the Admin tests in the same file added, so run a whole file, not one Agent test alone. Run one e2e run at a time: each run's setup empties `unitkeeper_e2e`, so a second run (a terminal while the
 `--ui` window is running) wipes the first one's data.
@@ -662,8 +662,28 @@ available" come in the next PR.
 | 234 | Phone (375 px) and desktop; press 中文 | Nothing scrolls sideways; every label in Chinese |
 | 235 | Delete a unit with a request or viewing to come | Refused: cancel them first |
 
-Not yet possible, by design: moving a viewing, handover, outcomes, "unit no longer available" and what
-deactivating an Agent does to their viewings (next PR, US-29/30); the calendar (Sprint 5); backup alerts and
+### 6.32 Changing a viewing: move, handover, outcome, duplicate (US-29, US-30, US-38, FR-VIEW-017, FR-AUTH-011)
+
+Continues §6.31 (two Agents). Emails for these go straight away, except "unit no longer available", which the
+worker's email job sends within 15 minutes (the bell has it at once).
+
+| # | Do | Expect |
+|---|---|---|
+| 236 | As the Agent, on their approved viewing: *Ask to move* → 16:00 → *Send request* | A new request opens ("Request sent…"); the original still says *Approved* with "A change to this viewing is waiting for an Admin"; *Ask to move* is gone there until it's decided |
+| 237 | As an Admin, Home | The request shows with a *Change* tag; *Approve* → the new time is *Approved*, the old one *Cancelled* ("replaced"); the Agent is told |
+| 238 | Or *Decline* it | The original stays as it was |
+| 239 | As the Agent: *Ask to hand over* → choose the other Agent | A request; on approval both Agents are told, and the other Agent opens the viewing with the prospect's contact |
+| 240 | As the other Agent (attending, not assigned) | No *Ask to hand over* button; the API answers "Only the person it's assigned to…" |
+| 241 | As an Admin: *Change time* or *Hand over* | Done at once (no request); the people on it are told |
+| 242 | After a viewing's start time, as the attending person | *How did it go?*: Completed – interested / not interested / No-show / Cancelled / Converted; can be changed later. Before the start: no such section |
+| 243 | Record *Converted* | Every Admin gets "<unit>: <Agent>'s prospect wants to rent" (no prospect); the page offers *Set the unit to Reserved* |
+| 244 | *Duplicate for another unit* → choose a unit | A new viewing (an Agent's: a request) with the same prospect, starting when the first ends |
+| 245 | As an Admin, change a unit with viewings to come to Reserved | "This unit has N viewings to come…" with the list; *Change status anyway* saves; the viewings show "unit no longer available" (still booked) |
+| 246 | As the Agent of one of them, open the app | A pop-up "A unit is no longer available" until *Understood*; they still open the unit page (read-only) until their viewing ends, but it's not in their Units list |
+| 247 | Deactivate an Agent with a request and an approved viewing (§6.6) | The request is *Cancelled* ("deactivated"); the viewing shows on Admins' Home under *Viewings to reassign*; *Hand over* with new assigned and attending people clears it |
+| 248 | Press 中文 | Every new label in Chinese |
+
+Not yet possible, by design: the calendar and prospects in search (Sprint 5, US-31/32); backup alerts and
 retention prompts on Home, archiving and purging renters (Sprint 6).
 
 ## 7. Useful extras

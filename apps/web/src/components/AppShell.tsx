@@ -19,6 +19,7 @@ import { type Me, authApi, meKey } from "../api/auth.ts";
 import { setCsrfToken } from "../api/client.ts";
 import { useUnreadCount } from "../api/notifications.ts";
 import { LanguageSwitch, useSaveLanguage } from "./LanguageSwitch.tsx";
+import { UnitUnavailablePopup } from "./UnitUnavailablePopup.tsx";
 import { Logo } from "./Logo.tsx";
 
 /** Sign out here, forget the session's CSRF token and cached user, and go to the sign-in page. */
@@ -178,6 +179,8 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
           </div>
         </header>
         <main className="content">{children}</main>
+        {/* FR-VIEW-017: Agents are told when a unit they have a viewing for stops being available. */}
+        {me.role === "agent" && <UnitUnavailablePopup />}
         <nav className="tabbar" aria-label={t("mainNav")}>
           <NavLink to="/" end className={tabClass}>
             <House size={22} strokeWidth={1.5} aria-hidden="true" />

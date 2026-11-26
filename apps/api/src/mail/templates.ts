@@ -195,6 +195,12 @@ export const VIEWING_KINDS = [
   "viewing_cancelled",
   "viewing_expired",
   "viewing_today",
+  "viewing_move_requested",
+  "viewing_handover_requested",
+  "viewing_moved",
+  "viewing_handed_over",
+  "viewing_converted",
+  "viewing_unit_unavailable",
 ] as const;
 export type ViewingKind = (typeof VIEWING_KINDS)[number];
 
@@ -242,6 +248,24 @@ export function viewingMail(opts: {
     viewing_cancelled: [`Viewing cancelled: ${place}`, `看房已取消：${place}`],
     viewing_expired: [`Viewing request expired: ${place}`, `看房申请已过期：${place}`],
     viewing_today: [`Viewing today: ${place}`, `今天看房：${place}`],
+    viewing_move_requested: [
+      `${p.byName ?? "An Agent"} asks to move a viewing: ${place}`,
+      `${p.byName ?? "代理"} 申请更改看房时间：${place}`,
+    ],
+    viewing_handover_requested: [
+      `${p.byName ?? "An Agent"} asks to hand over a viewing: ${place}`,
+      `${p.byName ?? "代理"} 申请转交看房：${place}`,
+    ],
+    viewing_moved: [`Viewing moved: ${place}`, `看房时间已更改：${place}`],
+    viewing_handed_over: [`Viewing handed over: ${place}`, `看房已转交：${place}`],
+    viewing_converted: [
+      `${place}: ${p.byName ?? "the Agent"}'s prospect wants to rent`,
+      `${place}：${p.byName ?? "代理"} 的客户想租`,
+    ],
+    viewing_unit_unavailable: [
+      `Unit no longer available for your viewing: ${place}`,
+      `您看房的单位已不可用：${place}`,
+    ],
   };
   const extra: Record<ViewingKind, [string, string] | null> = {
     viewing_requested: ["Approve or decline it in UnitKeeper.", "请在 UnitKeeper 中批准或拒绝。"],
@@ -251,6 +275,18 @@ export function viewingMail(opts: {
     viewing_cancelled: null,
     viewing_expired: ["Nobody decided on it before it was due to start.", "开始前无人处理此申请。"],
     viewing_today: null,
+    viewing_move_requested: [
+      "Approve or decline the new time in UnitKeeper.",
+      "请在 UnitKeeper 中批准或拒绝新时间。",
+    ],
+    viewing_handover_requested: ["Approve or decline it in UnitKeeper.", "请在 UnitKeeper 中批准或拒绝。"],
+    viewing_moved: null,
+    viewing_handed_over: null,
+    viewing_converted: ["Set the unit to Reserved in UnitKeeper.", "请在 UnitKeeper 中将单位设为已预订。"],
+    viewing_unit_unavailable: [
+      "The viewing stays booked; check with an Admin before you go.",
+      "看房仍然保留；前往前请先与管理员确认。",
+    ],
   };
   const more = extra[opts.kind];
   return {

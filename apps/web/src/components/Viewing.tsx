@@ -50,9 +50,18 @@ export function ViewingStatusLabel({ status }: { status: ViewingStatus }) {
   return <span className={`status ${TONE[status]}`}>{t(`vst_${status}`)}</span>;
 }
 
-/** A declined or cancelled viewing's reason; the automatic one (FR-VIEW-013) in the reader's language. */
+/** A declined or cancelled viewing's reason; the automatic ones in the reader's language. */
 export const reasonText = (t: TFunction, reason: string | null) =>
-  reason === OVERLAP_DECLINE_REASON ? t("viewingOverlapReason") : reason;
+  reason === OVERLAP_DECLINE_REASON
+    ? t("viewingOverlapReason")
+    : // FR-VIEW-015 and FR-AUTH-011: the app's own reasons, in the reader's language.
+      reason === "replaced"
+      ? t("viewingReplacedReason")
+      : reason === "deactivated"
+        ? t("viewingDeactivatedReason")
+        : reason === "original_cancelled"
+          ? t("viewingOriginalCancelledReason")
+          : reason;
 
 const who = (t: TFunction, p: ViewingPerson) =>
   `${p.name} (${t(p.role === "admin" ? "roleAdmin" : "roleAgent")})`;

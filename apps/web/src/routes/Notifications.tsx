@@ -47,6 +47,12 @@ export function notificationText(t: TFunction, n: Pick<AppNotification, "kind" |
     case "viewing_cancelled":
     case "viewing_expired":
     case "viewing_today":
+    case "viewing_move_requested":
+    case "viewing_handover_requested":
+    case "viewing_moved":
+    case "viewing_handed_over":
+    case "viewing_converted":
+    case "viewing_unit_unavailable":
       // FR-NOT-007: the unit, the time and who asked; never the prospect (FR-NOT-009).
       return t(`notif_${n.kind}`, {
         place,

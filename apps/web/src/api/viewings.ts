@@ -1,5 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import type { ViewingCreate, ViewingStatus } from "@unitkeeper/shared";
+import type {
+  VIEWING_OUTCOMES,
+  ViewingChange,
+  ViewingCreate,
+  ViewingDuplicate,
+  ViewingHandover,
+  ViewingStatus,
+} from "@unitkeeper/shared";
 import { api } from "./client.ts";
 
 /** A user on a viewing (US-28): the assigned person (red) is responsible, the attending person (blue) goes. */
@@ -24,6 +31,13 @@ export interface Viewing {
   decidedAt: string | null;
   notes: string | null;
   createdBy: string;
+  /** FR-VIEW-015: the viewing this request would replace (a new time, or a handover). */
+  replacesId: string | null;
+  duplicatedFromId: string | null;
+  /** FR-VIEW-017: the unit stopped being available after this was booked. */
+  unitUnavailable: boolean;
+  /** FR-AUTH-011: someone on it was deactivated; an Admin chooses who takes it. */
+  needsReassignment: boolean;
   prospect: {
     name: string;
     phone: string;
@@ -63,11 +77,21 @@ export function useViewings(filter: { when?: "upcoming" | "past"; unitId?: strin
   });
 }
 
+/** A viewing, and the move or handover request waiting for it, if any (FR-VIEW-015). */
 export function useViewing(id: string) {
   return useQuery({
     queryKey: [...viewingsKey, id],
-    queryFn: async () => (await api<{ viewing: Viewing }>("GET", `/viewings/${id}`)).viewing,
+    queryFn: () => api<{ viewing: Viewing; pendingChangeId: string | null }>("GET", `/viewings/${id}`),
     enabled: !!id,
+  });
+}
+
+/** US-29: who a viewing can be handed to. */
+export function usePeople(enabled = true) {
+  return useQuery({
+    queryKey: [...viewingsKey, "people"],
+    queryFn: async () => (await api<{ people: ViewingPerson[] }>("GET", "/viewings/people")).people,
+    enabled,
   });
 }
 
@@ -82,6 +106,13 @@ export function useSlots(unitId: string, date: string) {
 }
 
 export const viewingsApi = {
+  change: (id: string, input: ViewingChange) => api<{ viewing: Viewing }>("PATCH", `/viewings/${id}`, input),
+  handover: (id: string, input: ViewingHandover) =>
+    api<{ viewing: Viewing }>("POST", `/viewings/${id}/handover`, input),
+  outcome: (id: string, status: (typeof VIEWING_OUTCOMES)[number]) =>
+    api<{ viewing: Viewing }>("POST", `/viewings/${id}/outcome`, { status }),
+  duplicate: (id: string, input: ViewingDuplicate) =>
+    api<{ viewing: Viewing }>("POST", `/viewings/${id}/duplicate`, input),
   create: (input: ViewingCreate) => api<{ viewing: Viewing }>("POST", "/viewings", input),
   approve: (id: string) => api<{ viewing: Viewing; declined: number }>("POST", `/viewings/${id}/approve`),
   decline: (id: string, reason: string) =>
