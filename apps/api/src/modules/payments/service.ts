@@ -293,13 +293,19 @@ export async function addReceipt(
   try {
     await deps.db.transaction(async (tx) => {
       const [row] = await tx
-        .select({ receiptFileId: payments.receiptFileId, tenancyId: rentPeriods.tenancyId })
+        .select({
+          receiptFileId: payments.receiptFileId,
+          voidedAt: payments.voidedAt,
+          tenancyId: rentPeriods.tenancyId,
+        })
         .from(payments)
         .innerJoin(rentPeriods, eq(rentPeriods.id, payments.rentPeriodId))
         .innerJoin(tenancies, eq(tenancies.id, rentPeriods.tenancyId))
         .where(and(eq(payments.id, paymentId), isNull(tenancies.deletedAt)))
         .for("update", { of: payments });
       if (!row) throw notFound();
+      // A voided payment stays as it was: its receipt belongs on the payment that replaced it.
+      if (row.voidedAt) throw alreadyVoided();
       if (row.receiptFileId) {
         [old] = await tx
           .select({ id: files.id, storagePath: files.storagePath, thumbPath: files.thumbPath })

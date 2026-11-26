@@ -420,11 +420,35 @@ export async function runIfDue(deps: { db: Db; clock: Clock; mailer: Mailer; app
   return dailyRun(deps);
 }
 
-/** FR-NOT-012: how many emails gave up after 3 tries, for the Admins' "delivery problem" notice. */
+/**
+ * FR-NOT-012: how many emails gave up after 3 tries, for the Admins' "delivery problem" notice. A failure stops
+ * counting once a later email to the same person has gone through: their mail works again, so the notice goes
+ * away instead of staying for ever.
+ */
 export async function deliveryProblems(db: Pick<Db, "select">) {
+  const later = alias(notificationDeliveries, "later");
+  const laterNote = alias(notifications, "later_note");
   const [row] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(notificationDeliveries)
-    .where(eq(notificationDeliveries.status, "failed"));
+    .innerJoin(notifications, eq(notifications.id, notificationDeliveries.notificationId))
+    .where(
+      and(
+        eq(notificationDeliveries.status, "failed"),
+        notExists(
+          db
+            .select({ one: sql`1` })
+            .from(later)
+            .innerJoin(laterNote, eq(laterNote.id, later.notificationId))
+            .where(
+              and(
+                eq(later.status, "sent"),
+                eq(laterNote.userId, notifications.userId),
+                sql`${laterNote.createdAt} > ${notifications.createdAt}`,
+              ),
+            ),
+        ),
+      ),
+    );
   return row?.n ?? 0;
 }

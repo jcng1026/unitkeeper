@@ -26,16 +26,16 @@ import { PgBoss } from "pg-boss";
  *   up to 3 tries each (FR-NOT-012).
  */
 loadEnv();
-const appUrl = process.env.DATABASE_URL;
+const databaseUrl = process.env.DATABASE_URL;
 // pg-boss creates and upgrades its own tables (schema "pgboss"), which the app role uk_app may not do, so the
 // scheduler connects as the schema owner, like the migrations. The jobs' own queries use uk_app.
 const ownerUrl = process.env.DATABASE_URL_OWNER;
-if (!appUrl || !ownerUrl) {
+if (!databaseUrl || !ownerUrl) {
   console.error("DATABASE_URL and DATABASE_URL_OWNER must be set (see .env.example).");
   process.exit(1);
 }
 
-const pool = createPool(appUrl);
+const pool = createPool(databaseUrl);
 const db = createDb(pool);
 const deps = { db, clock: systemClock };
 const mailer = mailerFromEnv();
@@ -43,7 +43,13 @@ if (!mailer) {
   console.error("SMTP_HOST must be set for reminder emails (see .env.example).");
   process.exit(1);
 }
-const mailDeps = { ...deps, mailer, appUrl: process.env.APP_URL ?? "http://127.0.0.1:5173" };
+// The web app's address, for the link in every email: without it the links would point nowhere.
+const appUrl = process.env.APP_URL;
+if (!appUrl) {
+  console.error("APP_URL must be set: the link in reminder emails (see .env.example).");
+  process.exit(1);
+}
+const mailDeps = { ...deps, mailer, appUrl };
 const boss = new PgBoss({ connectionString: ownerUrl, schema: "pgboss" });
 boss.on("error", (err) => console.error("pg-boss:", err));
 
