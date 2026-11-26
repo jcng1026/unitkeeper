@@ -430,4 +430,19 @@ describe.skipIf(!url)("US-22/23/24 the daily run", () => {
     const paidAhead = await tenancy({ paidUpTo: "2027-12" });
     expect((await sendDigests(deps, "2027-03-20", scope([paidAhead.id]))).digests).toBe(0);
   });
+
+  test("TC-NOT-005.3 rent still owed after the renter moved out stays in the digest (no daily reminder); no renter name", async () => {
+    await at("2027-03-08T09:00");
+    // Moves out on 16/03, the day after March was due; March is never paid.
+    const left = await tenancy();
+    await call("POST", `/tenancies/${left.id}/close`, admin, { moveOutDate: "2027-03-16" });
+    const march = left.periods.find((m) => m.dueDate === "2027-03-15")!;
+    await sendRentReminders(deps, "2027-03-20", scope([left.id]));
+    expect(await kindsFor(march.id, [adminA])).toEqual([]); // BR-03: the daily reminders have stopped
+    const digest = await digestFor(db, "2027-03-20", scope([left.id]));
+    expect(digest.overdue).toEqual([
+      expect.objectContaining({ date: "2027-03-15", amountSen: 180000, days: 5 }),
+    ]);
+    expect(JSON.stringify(digest)).not.toMatch(/renterName|Ali/);
+  });
 });

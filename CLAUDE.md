@@ -58,6 +58,12 @@ When you get the same thing wrong twice, or the user corrects the same thing twi
 for this file (how to work) or for `REVIEW.md` (what to check in a diff), and add it once the user agrees.
 Every few weeks, remove rules that no longer earn their place.
 
+### When unsure
+
+If you are unsure about something that matters (a requirement, a design choice that is costly to undo), you may use
+the `grilling` skill to work it out with the user. Use it when suitable, not for every minor detail; for small things,
+pick a sensible default and say so.
+
 ### Rules learned in this project
 
 Merge only after gh pr checks is all green. (Mistake: merged PR #9 before CI finished. That became a rule to run gh pr checks)

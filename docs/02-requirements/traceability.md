@@ -63,7 +63,7 @@ O5 traceable viewings · O6 accountability · O7 on-time, reliable delivery.
 | FR-TEN-004 | M | US-14 | O3 | T | TC-TEN-004 |
 | FR-TEN-005 | M | US-13 | O1 | T | TC-TEN-005.1 to .9 |
 | FR-TEN-006 | M | US-14 | O1, O3 | T | TC-TEN-006 |
-| FR-TEN-007 | M | US-14, US-33 | O3 | T | TC-TEN-007 |
+| FR-TEN-007 | M | US-14, US-33 | O3 | T | TC-TEN-007, TC-DASH-002, TC-DASH-002.3 |
 | FR-TEN-008 | S | US-14 | O3 | T | TC-TEN-008, TC-TEN-008.2 to .4 |
 | FR-TEN-009 | M | US-14 | O1 | T | TC-TEN-009 |
 | FR-TEN-010 | S | US-15 | O3 | T | TC-TEN-010 |
@@ -128,8 +128,8 @@ O5 traceable viewings · O6 accountability · O7 on-time, reliable delivery.
 | FR-VIEW-017 | M | US-38 | O4, O5 | T, D | TC-VIEW-017 |
 | FR-SRCH-001 | M | US-08, US-32 | O2, O4 | T | TC-SRCH-001 |
 | FR-SRCH-002 | M | US-32 | O2 | T | TC-SRCH-002 |
-| FR-DASH-001 | S | US-33 | O1, O2 | T | TC-DASH-001 |
-| FR-DASH-002 | S | US-33, US-38 | O1, O4 | T | TC-DASH-002 |
+| FR-DASH-001 | S | US-33 | O1, O2 | T | TC-DASH-001, TC-ACL-008 |
+| FR-DASH-002 | S | US-33, US-38 | O1, O4 | T | TC-DASH-002, TC-DASH-002.2 to .6, TC-DASH-003, TC-NOT-005.3 |
 | FR-AUD-001 | M | US-35 | O6 | T | TC-AUD-001 |
 | FR-AUD-002 | M | US-35 | O6 | T | TC-AUD-002 |
 | FR-AUD-003 | M | US-35 | O6 | T, I | TC-AUD-003 |

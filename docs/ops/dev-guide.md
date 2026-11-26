@@ -615,10 +615,26 @@ More → *Settings* on a phone, *Settings* in the sidebar on a desktop.
 | 207 | As an Agent, open `/settings` | Sent Home; no Settings in More or the sidebar |
 | 208 | Press 中文 | Every label, hint and message in Chinese |
 
+### 6.30 Home (US-33)
+
+From the Figma layout plan, board 7. Sections with nothing in them don't show.
+
+| # | Do | Expect |
+|---|---|---|
+| 209 | As an Admin with an overdue month, one due in 3 days and one due today | Under the greeting: the day and "3 things need you"; *Rent* lists them oldest first: unit · renter, property · "Overdue N days" / "Due 15 Dec · in 3 days" / "Due today", and the amount. Each opens its tenancy |
+| 210 | A tenancy past its end date with no move-out recorded and not renewed | *Needs a decision*: "Ended …, not closed · Record move-out or renew"; opens the tenancy |
+| 211 | A renter who moved out the day after a month was due, unpaid | That month stays under *Rent* (and in the digest), though the daily reminders have stopped |
+| 212 | The *Units* tiles | Counts of Occupied, Vacant, Notice given, Reserved; each opens Units filtered by it; *All units* opens the list |
+| 213 | Nothing owed, nothing to close, no email problems | "nothing needs you today" and *All clear* |
+| 214 | A delivery problem (§6.27 row 196) | The warning on Home, counted as one thing; no "Reminder emails: all fine." |
+| 215 | Phone (375 px) and desktop (1280 px) | Phone: one column (rent, decisions, units); desktop: decisions left, rent and units right; tiles 2 × 2 on a narrow phone, 4 across otherwise; nothing scrolls sideways |
+| 216 | As an Agent | "N units available · … tap to see them" (opens Units) and their unread notifications; no rent, tenancies or renters |
+| 217 | Press 中文 | Every heading and line in Chinese |
+
 Not yet possible, by design: viewing requests and their approval, and what deactivating an Agent does to their
-viewings (viewings, Sprint 5, CR-006); archiving and purging renters (Sprint 6); on
-the unit page: the agreement and photo sets (Sprint 3), this month's rent *status* (payments, Sprint 4) and
-upcoming viewings (Sprint 5).
+viewings (viewings, Sprint 5, CR-006); on Home, viewing requests, today's viewings and the Agent's own viewings
+(Sprint 5), backup alerts and retention prompts (Sprint 6); archiving and purging renters (Sprint 6); on the unit
+page, upcoming viewings (Sprint 5).
 
 ## 7. Useful extras
 
