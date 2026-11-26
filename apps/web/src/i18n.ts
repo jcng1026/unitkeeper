@@ -525,6 +525,11 @@ export const resources = {
       notificationsUnread_one: "Notifications, {{count}} unread",
       notificationsUnread_other: "Notifications, {{count}} unread",
       markAllRead: "Mark all read",
+      deliveryProblem_one:
+        "Delivery problem: {{count}} reminder email couldn't be sent after 3 tries. The reminder is in the app; check the mail settings.",
+      deliveryProblem_other:
+        "Delivery problem: {{count}} reminder emails couldn't be sent after 3 tries. The reminders are in the app; check the mail settings.",
+      openNotifications: "Open notifications",
       noNotifications: "No notifications yet. Rent reminders and updates appear here.",
       unread: "unread",
       showOlder: "Show older",
@@ -1105,6 +1110,11 @@ export const resources = {
       notificationsUnread_one: "通知，{{count}} 条未读",
       notificationsUnread_other: "通知，{{count}} 条未读",
       markAllRead: "全部标为已读",
+      deliveryProblem_one:
+        "发送问题：有 {{count}} 封提醒邮件尝试 3 次后仍未发出。提醒仍在应用中，请检查邮件设置。",
+      deliveryProblem_other:
+        "发送问题：有 {{count}} 封提醒邮件尝试 3 次后仍未发出。提醒仍在应用中，请检查邮件设置。",
+      openNotifications: "打开通知",
       noNotifications: "暂无通知。租金提醒和更新会显示在这里。",
       unread: "未读",
       showOlder: "显示更早的",

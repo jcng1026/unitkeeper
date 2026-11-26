@@ -47,12 +47,16 @@ describe.skipIf(!url)("US-26 notifications", () => {
   });
 
   test("TC-NOT-014 US-26 story: 3 unread show a count of 3; opening one marks it read; all can be marked read", async () => {
+    // A user of their own: rent reminders (US-22) only ever go to Admins, so nothing else lands in this list
+    // while other test files run at the same time.
+    const userId = await seedUser(db, "agent", "chan");
+    const user = await sessionFor(db, userId, clock);
     for (let i = 0; i < 3; i++) {
-      await notify(db, [adminId], rent(newId()));
+      await notify(db, [userId], rent(newId()));
       clock.advance(1000);
     }
-    expect((await call("GET", "/notifications/unread-count", admin)).json()).toEqual({ count: 3 });
-    const list = (await call("GET", "/notifications", admin)).json();
+    expect((await call("GET", "/notifications/unread-count", user)).json()).toEqual({ count: 3 });
+    const list = (await call("GET", "/notifications", user)).json();
     expect(list.notifications).toHaveLength(3);
     // Newest first, with what the message needs and where it opens.
     const [newest] = list.notifications;
@@ -63,12 +67,12 @@ describe.skipIf(!url)("US-26 notifications", () => {
     });
     expect(Date.parse(newest.createdAt)).toBeGreaterThan(Date.parse(list.notifications[2].createdAt));
 
-    const read = await call("POST", `/notifications/${newest.id}/read`, admin);
+    const read = await call("POST", `/notifications/${newest.id}/read`, user);
     expect(read.json().notification.readAt).not.toBeNull();
-    expect((await call("GET", "/notifications/unread-count", admin)).json()).toEqual({ count: 2 });
-    expect((await call("GET", "/notifications?unread=true", admin)).json().notifications).toHaveLength(2);
-    expect((await call("POST", "/notifications/read-all", admin)).json()).toEqual({ marked: 2 });
-    expect((await call("GET", "/notifications/unread-count", admin)).json()).toEqual({ count: 0 });
+    expect((await call("GET", "/notifications/unread-count", user)).json()).toEqual({ count: 2 });
+    expect((await call("GET", "/notifications?unread=true", user)).json().notifications).toHaveLength(2);
+    expect((await call("POST", "/notifications/read-all", user)).json()).toEqual({ marked: 2 });
+    expect((await call("GET", "/notifications/unread-count", user)).json()).toEqual({ count: 0 });
   });
 
   test("TC-NOT-013 the same reminder for the same subject, user and day is stored once, even if sent again", async () => {

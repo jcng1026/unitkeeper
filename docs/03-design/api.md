@@ -179,6 +179,7 @@ Roles: **A** = Admin · **G** = Agent, limited to available units and their own 
 | GET | `/dashboard` | A, G | Role-specific dashboard bundle | FR-DASH-001/002 |
 | GET | `/notifications?unread=true&before=` | Any (own only) | `{ notifications, more }`, newest first, 30 at a time (`before`: the last one's `createdAt`). Each: `{ id, kind, subjectId, forDate, params, link, createdAt, readAt }`; the web app writes the text from `kind` and `params` in the reader's language (`params` never holds renter personal data) | FR-NOT-014, FR-NOT-009 |
 | GET | `/notifications/unread-count` | Any (own only) | `{ count }` for the bell's badge | FR-NOT-014 |
+| GET | `/notifications/delivery-problems` | A | `{ count }`: reminder emails that gave up after 3 tries (shown on Home) | FR-NOT-012 |
 | POST | `/notifications/{id}/read` · `/notifications/read-all` | Any (own only) | Mark one read → `{ notification }` (someone else's: 404), or all → `{ marked }` | FR-NOT-014 |
 | GET / PATCH | `/settings` | A | Run time, lead times, retention years | FR-SET-001/002 |
 | POST | `/settings/whatsapp/link` | A | Start linking → returns QR (refreshes) | FR-NOT-010 |

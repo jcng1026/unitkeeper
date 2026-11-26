@@ -117,3 +117,29 @@ test("TC-NOT-009.2 each user reads them in their own language", async () => {
     .parentElement as HTMLElement;
   expect(await within(list).findByText("租金逾期 3 天：B-12-3, Residensi Aman · RM 1,800.00")).toBeTruthy();
 });
+
+test("TC-NOT-012.2 Admins see an email delivery problem on Home; Agents' Home never asks", async () => {
+  fakeApi({
+    "GET /me": me(),
+    "GET /notifications/unread-count": () => ({ status: 200, json: { count: 0 } }),
+    "GET /notifications/delivery-problems": () => ({ status: 200, json: { count: 2 } }),
+  });
+  renderAt("/");
+  expect(
+    await screen.findByText(/Delivery problem: 2 reminder emails couldn't be sent after 3 tries/),
+  ).toBeTruthy();
+
+  const calls = fakeApi({
+    "GET /me": () => ({
+      status: 200,
+      json: {
+        user: { id: "u2", email: "t@example.com", displayName: "Tan", role: "agent", language: "en" },
+        csrfToken: "csrf",
+      },
+    }),
+    "GET /notifications/unread-count": () => ({ status: 200, json: { count: 0 } }),
+  });
+  renderAt("/");
+  expect(await screen.findByRole("heading", { name: "Hello, Tan" })).toBeTruthy();
+  expect(calls.some((c) => c.route.includes("delivery-problems"))).toBe(false);
+});

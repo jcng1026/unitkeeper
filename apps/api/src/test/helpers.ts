@@ -17,6 +17,8 @@ export const TEST_OPTIONS = {
   authRateLimit: { max: 10_000, timeWindow: 60_000 },
   // Uploaded files in tests go to the system's temp folder, never into the repo's data/files.
   filesDir: TEST_FILES_DIR,
+  // Off here: see AppOptions.remindNewTenancies. The reminder tests turn it on.
+  remindNewTenancies: false,
 };
 
 /** A clock tests can move: `clock.advance(73 * 3_600_000)` jumps past an invitation's expiry. */

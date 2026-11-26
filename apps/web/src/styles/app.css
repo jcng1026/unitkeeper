@@ -1978,3 +1978,21 @@ a.btn {
 .notif.unread .notif-dot {
   background: var(--accent);
 }
+
+/* FR-NOT-012: a notice that needs the Admin's attention (email delivery problem). */
+.notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.notice p {
+  margin: 0;
+}
+.notice.warn {
+  border: 1px solid var(--warn);
+  color: var(--text);
+}
+.notice.warn svg {
+  flex-shrink: 0;
+  color: var(--warn);
+}

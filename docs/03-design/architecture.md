@@ -219,17 +219,24 @@ sequenceDiagram
 
 ### 6.1 Daily reminder run (FR-NOT-001 to -013)
 
-1. pg-boss schedule `daily-run` with cron from settings (default `0 9 * * *`, tz `Asia/Kuala_Lumpur`).
-2. On worker **start-up**, if `daily_runs` has no completed row for today and the current MYT time is
-   after the run time → enqueue `daily-run` once (catch-up, FR-NOT-013).
-3. The job inserts `daily_runs(run_date)` — a **unique** column, so a second run the same day fails
-   immediately and does nothing.
-4. It selects reminder candidates with one SQL query (see [database.md §5.3](database.md)).
-5. For each (period, recipient, channel) it inserts a `notification_deliveries` row with a **unique key**
-   `(kind, subject_id, user_id, channel, for_date)`. `ON CONFLICT DO NOTHING` means a duplicate can never
-   be created, even if the job is retried.
-6. Email/WhatsApp sends are separate pg-boss jobs with 3 retries and exponential back-off; final failure
-   marks the delivery `failed` (shown on the Admin dashboard).
+1. pg-boss schedule `daily-reminders` at 09:00 Malaysia time (`0 9 * * *`, tz `Asia/Kuala_Lumpur`; the time
+   moves to Settings with US-34).
+2. On worker **start-up**, if it is past 09:00 in Malaysia and today's run hasn't **finished**, it runs then
+   (catch-up, FR-NOT-013).
+3. `daily_runs(run_date)` records the day; a run that **finished** today makes any later one that day do nothing.
+   One that stopped half-way simply runs again: step 5's uniqueness keeps it from repeating anything.
+4. It picks the open rent months of live tenancies (not paid, cancelled or paid before UnitKeeper; due within the
+   lead time or already past it) and asks the shared rule `rentReminderKind()` (packages/shared) which reminder
+   each gets today: D−7 (or the first run after it, for a month entered late, FR-NOT-003), the due date, then every
+   day overdue; none once the tenancy has ended or the renter has moved out (BR-03).
+5. For each, one `notifications` row per active Admin (FR-NOT-004), **unique** per kind, month, user and day,
+   inserted `ON CONFLICT DO NOTHING`; for each row actually created, one `notification_deliveries` row (email,
+   unique per notification and channel). A duplicate can never be created, even if the job is retried.
+6. Emails are sent from those rows, each claimed first (attempts n → n+1) so two senders never send one twice;
+   `email-retry` every 15 minutes resends the pending ones. After 3 tries a delivery is `failed`, which Admins see
+   as a "delivery problem" on Home (FR-NOT-012). The in-app notification is there regardless.
+7. A tenancy entered late gets its in-app reminder at once (the API runs step 4–5 for that tenancy alone); its
+   emails go with the next send.
 
 ### 6.2 Unit status job
 A job at 00:05 MYT sets units to `Occupied` where a tenancy started today (FR-PROP-004). Closing a

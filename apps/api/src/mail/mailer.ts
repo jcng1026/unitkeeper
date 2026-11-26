@@ -31,6 +31,18 @@ export function smtpMailer(options: {
   };
 }
 
+/** The mailer the settings describe (SMTP_HOST, SMTP_PORT, MAIL_FROM, SMTP_USER, SMTP_PASSWORD), or none. */
+export function mailerFromEnv(): Mailer | undefined {
+  if (!process.env.SMTP_HOST) return undefined;
+  return smtpMailer({
+    host: process.env.SMTP_HOST,
+    port: Number(process.env.SMTP_PORT ?? 1025),
+    from: process.env.MAIL_FROM ?? "UnitKeeper <no-reply@unitkeeper.test>",
+    user: process.env.SMTP_USER,
+    pass: process.env.SMTP_PASSWORD,
+  });
+}
+
 /** Collects mails in memory so tests can check exactly what would have been sent. */
 export function memoryMailer(): Mailer & { sent: Mail[] } {
   const sent: Mail[] = [];

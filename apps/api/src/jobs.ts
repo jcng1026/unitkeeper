@@ -5,3 +5,5 @@ export { createDb, createPool } from "./db/client.ts";
 export { loadEnv } from "./env.ts";
 export { systemClock } from "./lib/clock.ts";
 export { updateOccupancy } from "./modules/tenancies/occupy.ts";
+export { dailyRun, pastRunTime, sendPendingEmails } from "./modules/reminders/run.ts";
+export { mailerFromEnv } from "./mail/mailer.ts";

@@ -37,6 +37,12 @@ export interface AppOptions {
   /** NFR-SEC-004: requests per IP per window on the public /auth endpoints. Default 10 a minute. */
   authRateLimit?: RateLimit;
   /**
+   * FR-NOT-003: a tenancy entered late gets its in-app rent reminder at once (default). Off in the shared test
+   * settings: the test database is shared by files running at the same time, and those reminders would reach
+   * other tests' Admins; the reminder tests turn it on.
+   */
+  remindNewTenancies?: boolean;
+  /**
    * Behind Caddy (architecture §7) every request arrives from the proxy, so the real client address must be
    * read from X-Forwarded-For; otherwise all users share one rate limit and the audit log records Caddy's IP.
    * Set TRUST_PROXY to the proxy's address in production. Off by default: a forged header must not be believed.
@@ -156,12 +162,12 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
       });
       propertyRoutes(api, { db, clock, requirePermission });
       renterRoutes(api, { db, clock, requirePermission });
-      tenancyRoutes(api, { db, clock, requirePermission });
+      tenancyRoutes(api, { db, clock, requirePermission, remindNew: options.remindNewTenancies ?? true });
       const files = fileStore(options.filesDir ?? defaultFilesDir());
       agreementRoutes(api, { db, clock, files, requirePermission });
       photoRoutes(api, { db, clock, files, requirePermission });
       paymentRoutes(api, { db, clock, files, requirePermission });
-      notificationRoutes(api, { db, clock, requireUser });
+      notificationRoutes(api, { db, clock, requireUser, requireAdmin });
       fileRoutes(api, { db, clock, files, requirePermission });
     });
   }
