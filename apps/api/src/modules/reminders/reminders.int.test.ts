@@ -413,7 +413,8 @@ describe.skipIf(!url)("US-22/23/24 the daily run", () => {
     const ended = await tenancy({ startDate: "2026-03-10", paidUpTo: "2027-02" }); // ended 09/03/2027
     const ids = [owing.id, ending.id, ended.id];
     const digest = await digestFor(db, "2027-04-10", scope(ids));
-    expect(digest.counts).toEqual({ due: 1, overdue: 1, renewals: 1, ended: 1 });
+    // Narrowed to these tenancies, the digest leaves viewings out (they are tested with viewings).
+    expect(digest.counts).toEqual({ due: 1, overdue: 1, renewals: 1, ended: 1, requests: 0, viewings: 0 });
     expect(digest.due[0]).toMatchObject({ date: "2027-04-15", amountSen: 180000 });
     expect(digest.overdue[0]).toMatchObject({ date: "2027-03-15", amountSen: 180000, days: 26 });
     expect(digest.renewals[0]).toMatchObject({ date: "2027-05-14" });

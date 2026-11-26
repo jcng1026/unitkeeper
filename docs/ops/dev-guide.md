@@ -182,6 +182,7 @@ Then, each on a phone and a desktop size (they run side by side, each with its o
 | `properties-units.spec.ts` | Add and edit a property (required fields, postcode); units (whole numbers, RM with cents, one number per property, number order); status by hand and its history; every filter, reload and *Clear filters*; unit photos (add, caption, remove); deleting a unit and a property; search. As the Agent: available units only, read-only, Admin pages and a Reserved unit out of reach |
 | `renters.spec.ts` | Add a renter (required fields, the NRIC's 12 digits, masked ID), *Show*/*Hide*, the duplicate warning and *Save anyway*, edit (ID kept, passport), a renter without an ID, the renter search and *Search*, adding one from a new tenancy, deleting one. As the Agent: no renters anywhere |
 | `workflow.spec.ts` | Renter → property → units → tenancy → first month's payment; a unit and a renter with a tenancy can't be deleted. As the Agent: the Vacant unit only |
+| `viewings.spec.ts` | The Agent requests a viewing from a unit page; the Admin approves it from Home; the Agent sees it approved on their Home (US-27, US-38, US-28) |
 
 The Agent tests check what the Admin tests in the same file added, so run a whole file, not one Agent test alone. Run one e2e run at a time: each run's setup empties `unitkeeper_e2e`, so a second run (a terminal while the
 `--ui` window is running) wipes the first one's data.
@@ -633,10 +634,37 @@ From the Figma layout plan, board 7. Sections with nothing in them don't show.
 | 216 | As an Agent | "N units available · … tap to see them" (opens Units) and their unread notifications; no rent, tenancies or renters |
 | 217 | Press 中文 | Every heading and line in Chinese |
 
-Not yet possible, by design: viewing requests and their approval, and what deactivating an Agent does to their
-viewings (viewings, Sprint 5, CR-006); on Home, viewing requests, today's viewings and the Agent's own viewings
-(Sprint 5), backup alerts and retention prompts (Sprint 6); archiving and purging renters (Sprint 6); on the unit
-page, upcoming viewings (Sprint 5).
+### 6.31 Viewings: request, approve, three scenarios (US-27, US-38, US-28)
+
+Needs `npm run db:migrate -w @unitkeeper/api` (new `prospects` and `viewings` tables) and, for expiry and the
+viewing-day reminder, the worker. Viewing emails go straight away to Mailpit. You need an Agent (check accounts, §7)
+and a second Agent for the overlap rows (invite one, §6.6). Moving a viewing, handover, outcomes and "unit no longer
+available" come in the next PR.
+
+| # | Do | Expect |
+|---|---|---|
+| 218 | As an Agent: *Viewings* tab → *Request a viewing*, a Vacant unit, tomorrow 14:00, 45 min, a prospect's name and phone | "Request sent…"; the viewing page says *Requested* and "Waiting for an Admin to approve it"; both Admins get "Viewing request from …" in the bell and by email (unit and time, no prospect) |
+| 219 | Same unit and day as the second Agent | Under the date: "14:00–14:45 · Pending request" (no name); requesting 14:00 is still allowed |
+| 220 | Leave out the prospect's name or phone | The field says what's missing; nothing is sent |
+| 221 | As the first Agent, a second request on another unit overlapping their first | Warned "The person attending already has a viewing …"; *Request anyway* saves it |
+| 222 | As an Admin, Home | *Viewing requests (2)* first; the two for the same time as one card: *Approve Tan*, *Approve Lim*, *Decline* |
+| 223 | *Approve* one | It turns *Approved*; the other is *Declined* "Another viewing was approved for this time"; both Agents told (bell and email) |
+| 224 | As an Agent, try that unit's approved time again | Under the date: "Busy (approved)"; saving says the time is taken |
+| 225 | As an Admin, *Book a viewing* for yourself | *Approved* at once; the page shows "<you> (Admin) — Assigned & attending" |
+| 226 | As an Admin, book with *Assigned* = Agent Tan, *Attending* = Agent Lim | Tan in red labelled *Assigned*, Lim in blue labelled *Attending*; both told |
+| 227 | As an Admin, book a Reserved or Occupied unit | Warned "This unit is …"; *Book anyway* saves it. An Agent can't pick such a unit at all |
+| 228 | Decline a request with a reason | The Agent sees *Declined* and the reason |
+| 229 | As the Agent, *Withdraw request* on their own request | *Cancelled*; Admins told |
+| 230 | A request for later today; let its start time pass with the worker running | It turns *Expired* within a minute; the Agent is told |
+| 231 | A viewing approved for today; let today's run happen (§6.27) | Assigned and attending persons get "Viewing today …"; the Admins' digest lists "Viewings today" and "Viewing requests waiting" |
+| 232 | As another Agent, open the first Agent's viewing address | "This viewing does not exist or is no longer available." |
+| 233 | Unit page | *Viewings* lists the unit's viewings to come (an Agent only their own) and links to booking one |
+| 234 | Phone (375 px) and desktop; press 中文 | Nothing scrolls sideways; every label in Chinese |
+| 235 | Delete a unit with a request or viewing to come | Refused: cancel them first |
+
+Not yet possible, by design: moving a viewing, handover, outcomes, "unit no longer available" and what
+deactivating an Agent does to their viewings (next PR, US-29/30); the calendar (Sprint 5); backup alerts and
+retention prompts on Home, archiving and purging renters (Sprint 6).
 
 ## 7. Useful extras
 

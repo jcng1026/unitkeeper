@@ -3,7 +3,8 @@ import { formatDate, formatDateTime, formatRM } from "@unitkeeper/shared";
 import type { TFunction } from "i18next";
 import { Bell, CheckCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router";
+import { useNavigate, useOutletContext } from "react-router";
+import type { Me } from "../api/auth.ts";
 import {
   type AppNotification,
   notificationsApi,
@@ -34,11 +35,24 @@ export function notificationText(t: TFunction, n: Pick<AppNotification, "kind" |
     case "digest": {
       // US-23: "Today: 2 rent due soon, 1 overdue, …", only the parts with something in them.
       const counts = (p.counts ?? {}) as Record<string, number>;
-      const parts = ["due", "overdue", "renewals", "ended"]
+      const parts = ["requests", "viewings", "due", "overdue", "renewals", "ended"]
         .filter((k) => (counts[k] ?? 0) > 0)
         .map((k) => t(`digest_${k}`, { count: counts[k] }));
       return t("notif_digest", { list: parts.join(t("listSep")) });
     }
+    case "viewing_requested":
+    case "viewing_scheduled":
+    case "viewing_approved":
+    case "viewing_declined":
+    case "viewing_cancelled":
+    case "viewing_expired":
+    case "viewing_today":
+      // FR-NOT-007: the unit, the time and who asked; never the prospect (FR-NOT-009).
+      return t(`notif_${n.kind}`, {
+        place,
+        when: typeof p.startsAt === "string" ? formatDateTime(p.startsAt) : "",
+        by: typeof p.byName === "string" ? p.byName : "",
+      });
     default:
       return t("notif_other");
   }
@@ -51,6 +65,7 @@ export function notificationText(t: TFunction, n: Pick<AppNotification, "kind" |
 export function Notifications() {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const me = useOutletContext<Me>();
   const queryClient = useQueryClient();
   const list = useNotifications();
   const refresh = () => queryClient.invalidateQueries({ queryKey: notificationsKey });
@@ -87,7 +102,8 @@ export function Notifications() {
       ) : items.length === 0 ? (
         <div className="card empty-state">
           <Bell size={24} strokeWidth={1.5} aria-hidden="true" />
-          <p>{t("noNotifications")}</p>
+          {/* Agents never get rent reminders (CR-006): their list is about their viewings. */}
+          <p>{t(me.role === "admin" ? "noNotifications" : "noNotificationsAgent")}</p>
         </div>
       ) : (
         <ul className="card list notif-list">

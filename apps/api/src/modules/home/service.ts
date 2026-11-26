@@ -4,10 +4,12 @@ import type { Db } from "../../db/client.ts";
 import { units } from "../../db/schema/index.ts";
 import type { Clock } from "../../lib/clock.ts";
 import { type ReminderScope, deliveryProblems, owedRent, unsettledTenancies } from "../reminders/run.ts";
+import { listViewings, viewingsNeedingAttention } from "../viewings/service.ts";
 
 // US-33 Home (FR-DASH-001/002, FR-TEN-007): what needs the user today. Admins: rent owed or due soon, tenancies
 // that ended without being closed, units by status and email delivery problems. Agents (CR-006): how many units
-// are available, and nothing about renters or rent. Viewings join in Sprint 5.
+// are available and their own viewings, and nothing about renters or rent. Viewing requests and today's viewings
+// head the Admin's Home (US-38).
 
 export interface HomeDeps {
   db: Db;
@@ -41,14 +43,18 @@ async function unitCounts(db: Db, statuses?: readonly UnitStatus[]) {
  */
 export async function adminHome(deps: HomeDeps, scope: ReminderScope = {}) {
   const today = businessDate(deps.clock.now());
-  const [owed, ended, counts, problems] = await Promise.all([
+  const [owed, ended, counts, problems, visits] = await Promise.all([
     owedRent(deps.db, today, scope),
     unsettledTenancies(deps.db, "1900-01-01", addDays(today, -1), scope),
     unitCounts(deps.db),
     deliveryProblems(deps.db),
+    // US-38: requests waiting for a decision come first on Home; then today's approved viewings.
+    viewingsNeedingAttention(deps.db, deps.clock.now()),
   ]);
   return {
     today,
+    viewingRequests: visits.requests,
+    viewingsToday: visits.today,
     rent: {
       total: owed.length,
       items: owed.slice(0, HOME_LIST_LIMIT).map((m) => ({
@@ -76,11 +82,18 @@ export async function adminHome(deps: HomeDeps, scope: ReminderScope = {}) {
   };
 }
 
-/** FR-DASH-001 (CR-006): the Agent's Home. Only what Agents may see: how many units are available. */
-export async function agentHome(deps: HomeDeps) {
-  const counts = await unitCounts(deps.db, ["vacant", "notice_given"]);
+/**
+ * FR-DASH-001 (CR-006): the Agent's Home. Only what Agents may see: their own upcoming viewings and requests
+ * (soonest first), and how many units are available.
+ */
+export async function agentHome(deps: HomeDeps, agentId: string) {
+  const [counts, viewings] = await Promise.all([
+    unitCounts(deps.db, ["vacant", "notice_given"]),
+    listViewings(deps, { id: agentId, role: "agent" }),
+  ]);
   return {
     today: businessDate(deps.clock.now()),
+    viewings: viewings.slice(0, HOME_LIST_LIMIT),
     available: { vacant: counts.vacant, noticeGiven: counts.notice_given },
   };
 }

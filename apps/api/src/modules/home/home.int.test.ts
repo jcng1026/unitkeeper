@@ -124,7 +124,7 @@ describe.skipIf(!url)("US-33 Home", () => {
     const res = await call("GET", "/home", agent);
     expect(res.statusCode).toBe(200);
     const body = res.json();
-    expect(Object.keys(body).sort()).toEqual(["available", "role", "today"]);
+    expect(Object.keys(body).sort()).toEqual(["available", "role", "today", "viewings"]);
     expect(body.role).toBe("agent");
     expect(body.available.vacant - before.available.vacant).toBe(1);
     expect(body.available.noticeGiven - before.available.noticeGiven).toBe(0);

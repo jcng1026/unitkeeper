@@ -24,7 +24,7 @@ const deposit = (extra: object = {}) => ({
   tenancyId: TEN,
   type: "security",
   amountReceivedSen: 360000,
-  receivedOn: "2099-01-10",
+  receivedOn: "2025-01-10",
   note: "2 months",
   refundedAmountSen: null,
   refundedOn: null,
@@ -41,11 +41,11 @@ const tenancy = (deposits: object[]) => ({
   renterId: "r-1",
   renterName: "Ali bin Abu",
   renterIdMasked: "******-**-5678",
-  startDate: "2099-01-15",
-  endDate: "2099-12-14",
+  startDate: "2025-01-15",
+  endDate: "2025-12-14",
   durationMonths: 11,
   monthlyRentSen: 180000,
-  moveOutDate: "2099-10-14",
+  moveOutDate: "2025-10-14",
   status: "closed",
   occupantsNote: null,
   notes: null,
@@ -79,17 +79,17 @@ test("TC-TEN-010.1 add: sends what was typed; entries are listed separately with
   expect(screen.queryByLabelText("Amount refunded (RM)")).toBeNull();
   fireEvent.change(screen.getByLabelText("Type"), { target: { value: "security" } });
   fireEvent.change(screen.getByLabelText("Amount received (RM)"), { target: { value: "3,600" } });
-  fireEvent.change(screen.getByLabelText(/^Date received/), { target: { value: "2099-01-10" } });
+  fireEvent.change(screen.getByLabelText(/^Date received/), { target: { value: "2025-01-10" } });
   fireEvent.change(screen.getByLabelText(/^Note/), { target: { value: "2 months" } });
   fireEvent.click(screen.getByRole("button", { name: "Save deposit" }));
 
   expect(await screen.findByText("Security deposit · RM 3,600.00")).toBeTruthy();
-  expect(screen.getByText("Received 10/01/2099 · “2 months”")).toBeTruthy();
+  expect(screen.getByText("Received 10/01/2025 · “2 months”")).toBeTruthy();
   expect(screen.getByText("Utility deposit · RM 900.00")).toBeTruthy();
   expect(calls.find((c) => c.route === `POST /tenancies/${TEN}/deposits`)?.body).toEqual({
     type: "security",
     amountReceivedSen: 360000,
-    receivedOn: "2099-01-10",
+    receivedOn: "2025-01-10",
     note: "2 months",
   });
 });
@@ -105,7 +105,7 @@ test("TC-TEN-010.3 refund: saved on that entry and shown under it; no total anyw
           refunded
             ? deposit({
                 refundedAmountSen: 320000,
-                refundedOn: "2099-10-15",
+                refundedOn: "2025-10-15",
                 refundNote: "RM 400 for wall repair",
               })
             : deposit(),
@@ -123,20 +123,20 @@ test("TC-TEN-010.3 refund: saved on that entry and shown under it; no total anyw
   // The entry's own values are filled in.
   expect((screen.getByLabelText("Amount received (RM)") as HTMLInputElement).value).toBe("3600.00");
   fireEvent.change(screen.getByLabelText("Amount refunded (RM)"), { target: { value: "3,200" } });
-  fireEvent.change(screen.getByLabelText("Refund date"), { target: { value: "2099-10-15" } });
+  fireEvent.change(screen.getByLabelText("Refund date"), { target: { value: "2025-10-15" } });
   fireEvent.change(screen.getByLabelText(/^Refund note/), { target: { value: "RM 400 for wall repair" } });
   fireEvent.click(screen.getByRole("button", { name: "Save deposit" }));
 
   expect(
-    await screen.findByText("Refunded RM 3,200.00 on 15/10/2099 · “RM 400 for wall repair”"),
+    await screen.findByText("Refunded RM 3,200.00 on 15/10/2025 · “RM 400 for wall repair”"),
   ).toBeTruthy();
   expect(calls.find((c) => c.route === `PATCH /deposits/${DEP}`)?.body).toEqual({
     type: "security",
     amountReceivedSen: 360000,
-    receivedOn: "2099-01-10",
+    receivedOn: "2025-01-10",
     note: "2 months",
     refundedAmountSen: 320000,
-    refundedOn: "2099-10-15",
+    refundedOn: "2025-10-15",
     refundNote: "RM 400 for wall repair",
   });
   // BR-09: RM 3,600 + RM 900 = RM 4,500 and RM 400 kept are never worked out.
@@ -165,9 +165,24 @@ test("TC-TEN-010.4 a refund date without the amount is explained; a refund that 
   fireEvent.change(screen.getByLabelText("Amount refunded (RM)"), { target: { value: "3,2OO" } });
   expect((screen.getByRole("button", { name: "Save deposit" }) as HTMLButtonElement).disabled).toBe(true);
   fireEvent.change(screen.getByLabelText("Amount refunded (RM)"), { target: { value: "" } });
-  fireEvent.change(screen.getByLabelText("Refund date"), { target: { value: "2099-10-15" } });
+  fireEvent.change(screen.getByLabelText("Refund date"), { target: { value: "2025-10-15" } });
   fireEvent.click(screen.getByRole("button", { name: "Save deposit" }));
   expect(
     await screen.findByText("Enter the amount refunded (0 if none) before a refund date or note"),
   ).toBeTruthy();
+});
+
+test("TC-TEN-010.7 a deposit date after today is refused in the form and not sent", async () => {
+  const calls = fakeApi({
+    "GET /me": admin,
+    [`GET /tenancies/${TEN}`]: () => ({ status: 200, json: { tenancy: tenancy([]) } }),
+  });
+  renderAt(`/tenancies/${TEN}`);
+  fireEvent.click(await screen.findByRole("button", { name: "Add deposit" }));
+  fireEvent.change(screen.getByLabelText("Type"), { target: { value: "security" } });
+  fireEvent.change(screen.getByLabelText("Amount received (RM)"), { target: { value: "3,600" } });
+  fireEvent.change(screen.getByLabelText(/^Date received/), { target: { value: "2099-01-10" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save deposit" }));
+  expect(await screen.findByText("The date can't be after today.")).toBeTruthy();
+  expect(calls.some((c) => c.route === `POST /tenancies/${TEN}/deposits`)).toBe(false);
 });

@@ -1,5 +1,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { DEPOSIT_TYPES, type DepositType, formatDate, formatRM, parseRM } from "@unitkeeper/shared";
+import {
+  DEPOSIT_TYPES,
+  type DepositType,
+  businessDate,
+  formatDate,
+  formatRM,
+  parseRM,
+} from "@unitkeeper/shared";
 import { Plus } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -132,12 +139,16 @@ function DepositForm({
     },
   });
   const refundNeedsAmount = fieldFailed(save.error, "refundedAmountSen");
+  // FR-TEN-010: recorded once it has happened, so never a date after today (the API refuses it too).
+  const today = businessDate(new Date());
+  const receivedLate = !!receivedOn && receivedOn > today;
+  const refundedLate = !!refundedOn && refundedOn > today;
   return (
     <form
       className="card pad stack action-form grow"
       onSubmit={(e: FormEvent) => {
         e.preventDefault();
-        save.mutate();
+        if (!receivedLate && !refundedLate) save.mutate();
       }}
     >
       {save.error && !refundNeedsAmount && <FormError>{errorMessage(t, save.error)}</FormError>}
@@ -158,12 +169,13 @@ function DepositForm({
           <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
         </label>
       </div>
-      <label className="field">
+      <label className={`field ${receivedLate ? "err" : ""}`}>
         <span>
           {t("dateReceived")}
           <span className="t3"> · {t("optional")}</span>
         </span>
-        <input type="date" value={receivedOn} onChange={(e) => setReceivedOn(e.target.value)} />
+        <input type="date" value={receivedOn} max={today} onChange={(e) => setReceivedOn(e.target.value)} />
+        {receivedLate && <span className="errmsg">{t("paidOnFuture")}</span>}
       </label>
       <label className="field">
         <span>
@@ -181,9 +193,15 @@ function DepositForm({
               <input inputMode="decimal" value={refunded} onChange={(e) => setRefunded(e.target.value)} />
               {refundNeedsAmount && <span className="errmsg">{t("refundAmountErr")}</span>}
             </label>
-            <label className="field">
+            <label className={`field ${refundedLate ? "err" : ""}`}>
               {t("refundDate")}
-              <input type="date" value={refundedOn} onChange={(e) => setRefundedOn(e.target.value)} />
+              <input
+                type="date"
+                value={refundedOn}
+                max={today}
+                onChange={(e) => setRefundedOn(e.target.value)}
+              />
+              {refundedLate && <span className="errmsg">{t("paidOnFuture")}</span>}
             </label>
           </div>
           <label className="field">

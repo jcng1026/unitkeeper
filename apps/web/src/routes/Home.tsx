@@ -1,22 +1,24 @@
-import { useQuery } from "@tanstack/react-query";
-import { type UnitStatus, formatRM } from "@unitkeeper/shared";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type UnitStatus, formatRM, overlaps } from "@unitkeeper/shared";
 import { ChevronRight, CircleCheck, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useOutletContext } from "react-router";
 import type { Me } from "../api/auth.ts";
 import { api } from "../api/client.ts";
-import { type HomeData, type HomeEnded, type HomeRent, useHome } from "../api/home.ts";
+import { type HomeData, type HomeEnded, type HomeRent, homeKey, useHome } from "../api/home.ts";
+import { type Viewing, viewingsApi, viewingsKey } from "../api/viewings.ts";
 import { type AppNotification, notificationsKey, useUnreadCount } from "../api/notifications.ts";
 import { FormError } from "../components/AuthShell.tsx";
 import { UnitStatusLabel } from "../components/UnitStatus.tsx";
+import { ViewingPeople, ViewingRow, useViewingTime } from "../components/Viewing.tsx";
 import { errorMessage } from "../lib/errors.ts";
 import { useWide } from "../lib/useWide.ts";
 import { notificationText } from "./Notifications.tsx";
 
 // US-33 Home (FR-DASH-001/002, FR-TEN-007), from the Figma layout plan, board 7: what needs me today, in
-// FR-DASH-002's order. Sections with nothing in them disappear; a quiet day says "All clear". Viewing requests
-// and today's viewings join in Sprint 5.
+// FR-DASH-002's order: viewing requests first. Sections with nothing in them disappear; a quiet day says "All
+// clear".
 
 type AdminHome = Extract<HomeData, { role: "admin" }>;
 type AgentHome = Extract<HomeData, { role: "agent" }>;
@@ -129,10 +131,113 @@ function UnitTiles({ counts }: { counts: Record<UnitStatus, number> }) {
   );
 }
 
+/**
+ * FR-VIEW-013: requests whose times overlap for the same unit, together: approving one declines the others. Each
+ * group is a list of requests, soonest first.
+ */
+function groupOverlapping(requests: Viewing[]) {
+  const groups: Viewing[][] = [];
+  for (const v of requests) {
+    const group = groups.find((g) => g[0]!.unitId === v.unitId && g.some((o) => overlaps(o, v)));
+    if (group) group.push(v);
+    else groups.push([v]);
+  }
+  return groups;
+}
+
+/**
+ * US-38 on Home (FR-DASH-002): viewing requests first. Overlapping ones for a unit come as one card, "Approve Tan",
+ * "Approve Lim" and "Decline" (all of them); a request on its own has Approve and Decline. Each opens its viewing.
+ */
+function ViewingRequests({ requests }: { requests: Viewing[] }) {
+  const { t } = useTranslation();
+  const time = useViewingTime();
+  const queryClient = useQueryClient();
+  const act = useMutation({
+    mutationFn: async ({ approve, decline }: { approve?: string; decline?: string[] }) => {
+      if (approve) await viewingsApi.approve(approve);
+      for (const id of decline ?? []) await viewingsApi.decline(id, "");
+    },
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: homeKey });
+      await queryClient.invalidateQueries({ queryKey: viewingsKey });
+    },
+  });
+  return (
+    <Section title={t("viewingRequestsCount", { count: requests.length })}>
+      {act.error && <FormError>{errorMessage(t, act.error)}</FormError>}
+      <div className="stack">
+        {groupOverlapping(requests).map((group) => {
+          const first = group[0]!;
+          const single = group.length === 1;
+          return (
+            <div key={first.id} className="card list request-group">
+              <div className="row">
+                <span className="grow">
+                  <span className="l1">
+                    {first.unitNumber}, {first.propertyName} · {time.full(first)}
+                  </span>
+                  {!single && <span className="l2">{t("sameTime", { count: group.length })}</span>}
+                </span>
+              </div>
+              {group.map((v) => (
+                <Link key={v.id} to={`/viewings/${v.id}`} className="row link">
+                  <span className="grow">
+                    <span className="l2 wrap">
+                      {/* A request on its own has its time in the card's first line already. */}
+                      {!single && `${time.span(v)} · `}
+                      <ViewingPeople v={v} compact />
+                    </span>
+                  </span>
+                </Link>
+              ))}
+              <div className="row btns">
+                {group.map((v) => (
+                  <button
+                    key={v.id}
+                    type="button"
+                    className="btn small"
+                    disabled={act.isPending}
+                    onClick={() => act.mutate({ approve: v.id })}
+                  >
+                    {single ? t("approve") : t("approveWho", { name: v.assigned.name })}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  className="btn small secondary"
+                  disabled={act.isPending}
+                  onClick={() => act.mutate({ decline: group.map((v) => v.id) })}
+                >
+                  {t("decline")}
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </Section>
+  );
+}
+
 function AdminDashboard({ home }: { home: AdminHome }) {
   const { t } = useTranslation();
   const wide = useWide();
-  const quiet = home.rent.total === 0 && home.ended.total === 0 && home.deliveryProblems === 0;
+  const quiet =
+    home.rent.total === 0 &&
+    home.ended.total === 0 &&
+    home.deliveryProblems === 0 &&
+    home.viewingRequests.length === 0;
+  const requests = home.viewingRequests.length > 0 && <ViewingRequests requests={home.viewingRequests} />;
+  const todays = home.viewingsToday.length > 0 && (
+    <Section title={t("todaysViewings")}>
+      <div className="card list">
+        {home.viewingsToday.map((v) => (
+          <ViewingRow key={v.id} v={v} />
+        ))}
+      </div>
+    </Section>
+  );
 
   const problem = home.deliveryProblems > 0 && (
     <div className="card pad notice warn" role="status">
@@ -179,12 +284,16 @@ function AdminDashboard({ home }: { home: AdminHome }) {
 
   // Board 7: on a phone one column in FR-DASH-002's order; on a desktop, decisions on the left, rent and units
   // on the right (one column when there is nothing to decide, rather than an empty half).
-  return wide && ended ? (
+  return wide && (requests || ended || todays) ? (
     <>
       {problem}
       {allClear}
       <div className="home-cols">
-        <div className="home-col">{ended}</div>
+        <div className="home-col">
+          {requests}
+          {ended}
+          {todays}
+        </div>
         <div className="home-col">
           {rent}
           {units}
@@ -196,8 +305,10 @@ function AdminDashboard({ home }: { home: AdminHome }) {
     <div className="home-col">
       {problem}
       {allClear}
+      {requests}
       {rent}
       {ended}
+      {todays}
       {units}
       {fine}
     </div>
@@ -216,6 +327,25 @@ function AgentDashboard({ home }: { home: AgentHome }) {
   const unreadCount = useUnreadCount().data;
   return (
     <div className="home-col">
+      {/* FR-DASH-001: their viewings and requests first, soonest first. */}
+      <Section
+        title={t("yourViewings")}
+        action={
+          <Link className="text-link sechead-action" to="/viewings/new">
+            {t("requestViewing")}
+          </Link>
+        }
+      >
+        {home.viewings.length > 0 ? (
+          <div className="card list">
+            {home.viewings.map((v) => (
+              <ViewingRow key={v.id} v={v} />
+            ))}
+          </div>
+        ) : (
+          <p className="help">{t("noViewings")}</p>
+        )}
+      </Section>
       <Link to="/units" className="card pad available-card">
         <span className="big tnum">{t("homeAvailable", { count: total })}</span>
         <span className="help">
@@ -255,7 +385,9 @@ export function Home() {
   const day = useDay();
   const data = home.data;
   const needs =
-    data?.role === "admin" ? data.rent.total + data.ended.total + (data.deliveryProblems > 0 ? 1 : 0) : null;
+    data?.role === "admin"
+      ? data.viewingRequests.length + data.rent.total + data.ended.total + (data.deliveryProblems > 0 ? 1 : 0)
+      : null;
 
   return (
     <>

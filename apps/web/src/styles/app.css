@@ -2096,3 +2096,70 @@ a.btn {
     border-color: var(--accent);
   }
 }
+
+/* ---------- US-27/38/28 viewings ---------- */
+/* BR-07: the assigned person in red, the attending person in blue; always with a label, never colour alone. */
+.pdot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  vertical-align: 1px;
+}
+.pdot + .pdot {
+  margin-left: -4px;
+}
+.pdot.assigned {
+  background: var(--assigned);
+}
+.pdot.attending {
+  background: var(--attending);
+}
+.people {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.people.compact {
+  display: inline-flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.person {
+  overflow-wrap: anywhere;
+}
+.assigned-text {
+  color: var(--assigned);
+}
+.attending-text {
+  color: var(--attending);
+}
+.slots-taken ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  font-size: 14px;
+}
+.slots-taken li.busy {
+  color: var(--neg);
+}
+.viewings-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.viewings-filters .check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+}
+.request-group .btns {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.viewing-row .l2 .status {
+  margin-right: 8px;
+}

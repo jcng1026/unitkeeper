@@ -10,6 +10,8 @@ import { type Unit, useUnit } from "../api/properties.ts";
 import { type TenancySummary, useTenancies, useTenancy } from "../api/tenancies.ts";
 import { FormError } from "../components/AuthShell.tsx";
 import { UnitStatusLabel } from "../components/UnitStatus.tsx";
+import { ViewingRow } from "../components/Viewing.tsx";
+import { useViewings } from "../api/viewings.ts";
 import { errorMessage } from "../lib/errors.ts";
 import { UnitPhotos } from "./Photos.tsx";
 import { RentStatus } from "./RentMonths.tsx";
@@ -79,6 +81,8 @@ export function UnitPage() {
         <div className="unit-main">
           {/* US-10: what an Admin needs first, at the top: who lives here and this month's rent. */}
           {isAdmin && <NowCard unit={u} />}
+          {/* US-27: viewings to come (an Agent sees only their own), and booking one from here. */}
+          <UnitViewings unitId={u.id} isAdmin={me.role === "admin"} />
           {isAdmin && <UnitTenancies unitId={u.id} />}
         </div>
         <div className="unit-side">
@@ -305,5 +309,33 @@ function TenancyPapers({ tenancyId }: { tenancyId: string }) {
         </dd>
       </div>
     </dl>
+  );
+}
+
+/** US-27 (FR-VIEW-011): this unit's viewings to come, and the way to book one. */
+function UnitViewings({ unitId, isAdmin }: { unitId: string; isAdmin: boolean }) {
+  const { t } = useTranslation();
+  const list = useViewings({ unitId });
+  return (
+    <section className="section">
+      <div className="sechead">
+        <h3>{t("viewings")}</h3>
+        <Link className="text-link sechead-action" to={`/viewings/new?unitId=${unitId}`}>
+          <Plus size={14} strokeWidth={1.5} aria-hidden="true" />
+          {t(isAdmin ? "bookViewing" : "requestViewing")}
+        </Link>
+      </div>
+      {list.isError && <FormError>{errorMessage(t, list.error)}</FormError>}
+      {list.isSuccess &&
+        (list.data.length === 0 ? (
+          <p className="help">{t(isAdmin ? "noUnitViewings" : "noUnitViewingsAgent")}</p>
+        ) : (
+          <div className="card list">
+            {list.data.map((v) => (
+              <ViewingRow key={v.id} v={v} />
+            ))}
+          </div>
+        ))}
+    </section>
   );
 }

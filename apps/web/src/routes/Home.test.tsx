@@ -26,6 +26,8 @@ const adminHome = (extra: object = {}) => ({
   json: {
     role: "admin",
     today: "2027-12-12",
+    viewingRequests: [],
+    viewingsToday: [],
     rent: {
       total: 3,
       items: [
@@ -139,7 +141,12 @@ test("TC-DASH-001 US-33 Agent: units available (opens the list) and unread notif
     "GET /notifications/unread-count": () => ({ status: 200, json: { count: 31 } }),
     "GET /home": () => ({
       status: 200,
-      json: { role: "agent", today: "2027-12-12", available: { vacant: 3, noticeGiven: 1 } },
+      json: {
+        role: "agent",
+        today: "2027-12-12",
+        viewings: [],
+        available: { vacant: 3, noticeGiven: 1 },
+      },
     }),
     "GET /notifications?unread=true": () => ({
       status: 200,

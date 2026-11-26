@@ -14,6 +14,8 @@ test.each([
   ["payment:manage", true, false],
   ["record:delete", true, false],
   ["search", true, true],
+  ["viewing:book", true, true],
+  ["viewing:decide", true, false],
 ] as const)("%s: Admin %s, Agent %s", (action, admin, agent) => {
   expect(can("admin", action)).toBe(admin);
   expect(can("agent", action)).toBe(agent);

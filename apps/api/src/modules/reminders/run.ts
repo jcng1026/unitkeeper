@@ -1,5 +1,6 @@
 import {
   DEFAULT_SETTINGS,
+  viewingStart,
   addDays,
   businessDate,
   remindersStopFrom,
@@ -22,10 +23,18 @@ import {
 import type { Clock } from "../../lib/clock.ts";
 import { newId } from "../../lib/security.ts";
 import type { Mailer } from "../../mail/mailer.ts";
-import { type DigestParams, digestMail } from "../../mail/templates.ts";
+import {
+  type DigestParams,
+  VIEWING_KINDS,
+  type ViewingKind,
+  type ViewingParams,
+  digestMail,
+  viewingMail,
+} from "../../mail/templates.ts";
 import { activeAdmins, notify } from "../notifications/service.ts";
 import { paidByPeriod, withState } from "../payments/service.ts";
 import { getSettings } from "../settings/service.ts";
+import { type ViewingView, remindTodaysViewings, viewingsNeedingAttention } from "../viewings/service.ts";
 
 // The daily run: US-22 rent reminders (FR-NOT-001 to -004, -008, -009, -012, -013; BR-02/03), US-24 renewal
 // reminders (FR-NOT-006) and US-23 the Admins' digest (FR-NOT-005), at the run time in Settings (US-34). Each
@@ -236,7 +245,13 @@ export const DIGEST_LIST_LIMIT = 20;
  * and tenancies past their end that nobody closed. Viewings join in Sprint 5. Only property, unit, amount and
  * dates (FR-NOT-009): never the renter's name.
  */
-export async function digestFor(db: Db, today: string, scope: ReminderScope = {}): Promise<DigestParams> {
+export async function digestFor(
+  db: Db,
+  today: string,
+  scope: ReminderScope = {},
+  // Requests that have already started are left out (the worker expires them); the run passes its time.
+  now: Date = viewingStart(today, "00:00"),
+): Promise<DigestParams> {
   const { renewalLeadDays } = await getSettings(db);
   const owed = await owedRent(db, today, scope);
   const renewals = await unsettledTenancies(db, today, addDays(today, renewalLeadDays), scope);
@@ -253,10 +268,30 @@ export async function digestFor(db: Db, today: string, scope: ReminderScope = {}
     unitNumber: t.unitNumber,
     date: t.endDate,
   });
+  // US-38: requests waiting and today's viewings. Not when narrowed to some tenancies (tests only): viewings
+  // aren't tenancies, and the narrowed digest is about rent.
+  const viewing = (v: ViewingView, who: string) => ({
+    propertyName: v.propertyName,
+    unitNumber: v.unitNumber,
+    date: v.startsAt,
+    who,
+  });
+  const visits = scope.tenancyIds ? { requests: [], today: [] } : await viewingsNeedingAttention(db, now);
+  const requests = visits.requests.map((v) => viewing(v, v.assigned.name));
+  const viewingsToday = visits.today.map((v) => viewing(v, v.attending.name));
   const due = owed.filter((m) => m.dueDate >= today).map(rent);
   const overdue = owed.filter((m) => m.dueDate < today).map(rent);
   return {
-    counts: { due: due.length, overdue: overdue.length, renewals: renewals.length, ended: ended.length },
+    counts: {
+      due: due.length,
+      overdue: overdue.length,
+      renewals: renewals.length,
+      ended: ended.length,
+      requests: requests.length,
+      viewings: viewingsToday.length,
+    },
+    requests: requests.slice(0, DIGEST_LIST_LIMIT),
+    viewings: viewingsToday.slice(0, DIGEST_LIST_LIMIT),
     due: due.slice(0, DIGEST_LIST_LIMIT),
     overdue: overdue.slice(0, DIGEST_LIST_LIMIT),
     renewals: renewals.slice(0, DIGEST_LIST_LIMIT).map(tenancy),
@@ -273,7 +308,8 @@ export async function sendDigests(
   today: string = businessDate(deps.clock.now()),
   scope: ReminderScope = {},
 ) {
-  const digest = await digestFor(deps.db, today, scope);
+  const now = deps.clock.now();
+  const digest = await digestFor(deps.db, today, scope, businessDate(now) === today ? now : undefined);
   if (Object.values(digest.counts).every((n) => n === 0)) return { digests: 0 };
   const admins = scope.adminIds ?? (await activeAdmins(deps.db));
   const created = await notify(deps.db, admins, {
@@ -344,16 +380,26 @@ export async function sendPendingEmails(
       .returning({ attempts: notificationDeliveries.attempts });
     if (!claimed) continue;
     try {
-      // Only the digest goes by email (CR-010); anything else is a mistake, tried and then marked failed.
-      if (d.kind !== "digest") throw new Error(`No email for notifications of kind ${d.kind}`);
-      await deps.mailer.send(
-        digestMail({
-          to: d.email,
-          lang: d.language,
-          params: d.params as unknown as DigestParams,
-          link: `${deps.appUrl}${d.link ?? "/"}`,
-        }),
-      );
+      // The digest (CR-010) and the viewing notifications (FR-NOT-007) go by email; anything else is a mistake,
+      // tried and then marked failed.
+      const link = `${deps.appUrl}${d.link ?? "/"}`;
+      if (d.kind === "digest") {
+        await deps.mailer.send(
+          digestMail({ to: d.email, lang: d.language, params: d.params as unknown as DigestParams, link }),
+        );
+      } else if ((VIEWING_KINDS as readonly string[]).includes(d.kind)) {
+        await deps.mailer.send(
+          viewingMail({
+            to: d.email,
+            lang: d.language,
+            kind: d.kind as ViewingKind,
+            params: d.params as unknown as ViewingParams,
+            link,
+          }),
+        );
+      } else {
+        throw new Error(`No email for notifications of kind ${d.kind}`);
+      }
       await deps.db
         .update(notificationDeliveries)
         .set({ status: "sent", sentAt: deps.clock.now(), lastError: null })
@@ -390,9 +436,11 @@ export async function dailyRun(deps: { db: Db; clock: Clock; mailer: Mailer; app
   await deps.db.insert(dailyRuns).values({ runDate: today }).onConflictDoNothing();
   const reminders = await sendRentReminders(deps, today);
   const renewals = await sendRenewalReminders(deps, today);
+  // FR-NOT-007: everyone with an approved viewing today hears about it at the run time.
+  const viewingsToday = await remindTodaysViewings(deps.db, today);
   const digests = await sendDigests(deps, today);
   const emails = await sendPendingEmails(deps);
-  const stats = { ...reminders, ...renewals, ...digests, ...emails };
+  const stats = { ...reminders, ...renewals, viewingsToday, ...digests, ...emails };
   await deps.db
     .update(dailyRuns)
     .set({ finishedAt: deps.clock.now(), stats })

@@ -13,6 +13,6 @@ export function homeRoutes(app: FastifyInstance, deps: RouteDeps) {
   app.get("/api/v1/home", { preHandler: deps.requireUser }, async (request) =>
     request.auth?.role === "admin"
       ? { role: "admin" as const, ...(await adminHome(deps)) }
-      : { role: "agent" as const, ...(await agentHome(deps)) },
+      : { role: "agent" as const, ...(await agentHome(deps, request.auth?.id ?? "")) },
   );
 }

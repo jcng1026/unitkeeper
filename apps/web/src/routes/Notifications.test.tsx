@@ -128,6 +128,8 @@ test("TC-NOT-012.2 Admins see an email delivery problem on Home; Agents' Home ne
       json: {
         role: "admin",
         today: "2027-03-16",
+        viewingRequests: [],
+        viewingsToday: [],
         rent: { total: 0, items: [] },
         ended: { total: 0, items: [] },
         units: { occupied: 0, vacant: 0, notice_given: 0, reserved: 0, unavailable: 0 },

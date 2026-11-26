@@ -1,6 +1,17 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { can } from "@unitkeeper/shared";
-import { Bell, Building2, Contact, House, LogOut, Menu, Search, Settings, ShieldCheck } from "lucide-react";
+import {
+  Bell,
+  Building2,
+  CalendarClock,
+  Contact,
+  House,
+  LogOut,
+  Menu,
+  Search,
+  Settings,
+  ShieldCheck,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
@@ -61,17 +72,19 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
         ? t("usersTitle")
         : pathname === "/settings"
           ? t("settings")
-          : inPortfolio
-            ? t(pathname.startsWith("/properties") ? "properties" : "units")
-            : pathname.startsWith("/renters")
-              ? t("renters")
-              : pathname === "/more"
-                ? t("more")
-                : pathname === "/search"
-                  ? t("search")
-                  : pathname === "/notifications"
-                    ? t("notifications")
-                    : null;
+          : pathname.startsWith("/viewings")
+            ? t("viewings")
+            : inPortfolio
+              ? t(pathname.startsWith("/properties") ? "properties" : "units")
+              : pathname.startsWith("/renters")
+                ? t("renters")
+                : pathname === "/more"
+                  ? t("more")
+                  : pathname === "/search"
+                    ? t("search")
+                    : pathname === "/notifications"
+                      ? t("notifications")
+                      : null;
   // US-08: everyone has Units; an Agent's list holds only available units (the API decides, CR-006).
   const showUnits = can(me.role, "unit:view");
   // CR-009: renters are daily work for an Admin, so on a phone they get their own tab (Agents never see them).
@@ -100,6 +113,10 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
             {t("renters")}
           </NavLink>
         )}
+        <NavLink to="/viewings" className={navClass}>
+          <CalendarClock size={18} strokeWidth={1.5} aria-hidden="true" />
+          {t("viewings")}
+        </NavLink>
         <NavLink to="/search" className={navClass}>
           <Search size={18} strokeWidth={1.5} aria-hidden="true" />
           {t("search")}
@@ -178,6 +195,10 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
               <span>{t("renters")}</span>
             </NavLink>
           )}
+          <NavLink to="/viewings" className={tabClass}>
+            <CalendarClock size={22} strokeWidth={1.5} aria-hidden="true" />
+            <span>{t("viewings")}</span>
+          </NavLink>
           <NavLink
             to="/more"
             // Users and sessions and Settings are reached through More on a phone, so More stays highlighted there.
