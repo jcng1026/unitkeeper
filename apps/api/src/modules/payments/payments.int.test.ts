@@ -255,6 +255,23 @@ describe.skipIf(!url)("US-20/21 payments and rent status", () => {
     ).toBe(404);
   });
 
+  test("TC-DOC-014.2 a voided payment takes no receipt (409 ALREADY_VOIDED)", async () => {
+    const t = await tenancy();
+    const { payment } = (await pay((await month(t.id, "2027-03-15")).id, { amountSen: 180000 })).json();
+    await call("POST", `/payments/${payment.id}/void`, admin, { reason: "duplicate" });
+    const photo = await sharp({ create: { width: 30, height: 40, channels: 3, background: "#eee" } })
+      .jpeg()
+      .toBuffer();
+    const res = await app.inject({
+      method: "POST",
+      url: `/api/v1/payments/${payment.id}/receipt`,
+      headers: { ...admin, "content-type": "image/jpeg" },
+      payload: photo,
+    });
+    expect(res.statusCode).toBe(409);
+    expect(res.json().error.code).toBe("ALREADY_VOIDED");
+  });
+
   test("TC-TEN-009.8 TC-TEN-006.3 a rent change or move-out can't touch months with payments; void first", async () => {
     const t = await tenancy();
     const april = await month(t.id, "2027-04-15");

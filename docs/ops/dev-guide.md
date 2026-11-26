@@ -88,8 +88,10 @@ Needs **Node.js 26** (see `.nvmrc`), npm 11, Git and **Docker Desktop**.
    - API: http://127.0.0.1:3000/api/v1/health should answer `"status":"ok"`.
    - Web app: **http://127.0.0.1:5173**
    - Worker: prints `unit-status-nightly (start-up catch-up) for <date>: N move-out(s) settled, N unit(s) now Occupied.` and then waits
-     for 00:00 Malaysia time. You only need it when you want units to turn Occupied by themselves (US-12); the
-     app works without it. The first start creates pg-boss's own tables (schema `pgboss`).
+     for 00:00 Malaysia time. You only need it for units turning Occupied by themselves (US-12) and for
+     reminders and the morning digest (US-22/23/24); the app works without it. The first start creates pg-boss's own tables (schema `pgboss`). It stops at once, saying
+     which, without `DATABASE_URL`, `DATABASE_URL_OWNER`, `SMTP_HOST` or `APP_URL` (the link in reminder emails); all
+     four are in `.env.example`.
 
 5. To stop: press Ctrl+C in each terminal, then:
 

@@ -54,7 +54,7 @@ Start-up facts from the source:
 - The API reconnects to the database on its own: started while Docker was down, its health turns
   `"database":"ok"` once the database is up. No restart needed.
 - The web app proxies `/api` to 127.0.0.1:3000 (`apps/web/vite.config.ts`); port 5173 is strict.
-- The worker exits at once without `DATABASE_URL` and `DATABASE_URL_OWNER`.
+- The worker exits at once without `DATABASE_URL`, `DATABASE_URL_OWNER`, `SMTP_HOST` or `APP_URL`.
 - Tests never touch development data: they use `unitkeeper_test`, migrated by the test setup itself.
   "database unitkeeper_test does not exist" means the Docker volume predates it: see dev guide §4.
 - Every email (invitations, resets) lands in Mailpit at http://127.0.0.1:8025.

@@ -234,6 +234,21 @@ describe.skipIf(!url)("US-22/23/24 the daily run", () => {
     expect((await call("GET", "/notifications/delivery-problems", tan)).statusCode).toBe(404);
   });
 
+  test("TC-NOT-012.3 once a later email to the same Admins goes through, their delivery problem goes away", async () => {
+    await at("2027-03-08T09:00");
+    const t = await tenancy();
+    const broken = { ...deps, mailer: { send: () => Promise.reject(new Error("SMTP down")) } };
+    await sendDigests(deps, "2027-03-21", scope([t.id]));
+    for (let i = 0; i < 3; i++) await sendPendingEmails(broken, admins());
+    const failing = await deliveryProblems(db);
+    expect(failing).toBeGreaterThanOrEqual(2);
+    // Mail works again: the next morning's digest reaches both Admins.
+    clock.advance(24 * 3600_000);
+    await sendDigests(deps, "2027-03-22", scope([t.id]));
+    await sendPendingEmails(deps, admins());
+    expect(await deliveryProblems(db)).toBeLessThanOrEqual(failing - 2);
+  });
+
   test("TC-NOT-003 a tenancy entered after the early-reminder day shows its reminder in the app at once", async () => {
     const remindingApp = buildApp({
       pool,
