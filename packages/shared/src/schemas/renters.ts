@@ -31,7 +31,7 @@ export const maskIdNumber = (type: IdType, last4: string) =>
 export const phoneDigits = (phone: string) => phone.replace(/\D/g, "").replace(/^60(?=1)/, "0");
 
 /** A phone number as typed: digits, spaces, dashes, an optional leading +; 9 to 15 digits in all. */
-const phone = z
+export const phoneNumber = z
   .string()
   .trim()
   .regex(/^\+?[\d\s-]+$/)
@@ -44,7 +44,7 @@ const phone = z
 const renterFields = {
   fullName: z.string().trim().min(1).max(120),
   idType: z.enum(ID_TYPES),
-  phone,
+  phone: phoneNumber,
   email: z
     .union([z.literal(""), z.email().max(254)])
     .transform((v) => (v === "" ? null : v))
@@ -53,7 +53,7 @@ const renterFields = {
   nationality: optionalText(60),
   emergencyName: optionalText(120),
   emergencyPhone: z
-    .union([z.literal(""), phone])
+    .union([z.literal(""), phoneNumber])
     .transform((v) => (v === "" ? null : v))
     .nullable()
     .optional(),

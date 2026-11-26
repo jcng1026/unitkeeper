@@ -520,6 +520,15 @@ const depositsOf = (db: Db, tenancyId: string) =>
     .where(eq(deposits.tenancyId, tenancyId))
     .orderBy(asc(deposits.createdAt), asc(deposits.id));
 
+/**
+ * FR-TEN-010: a deposit is recorded once received or refunded, so neither date can be after today in Malaysia
+ * (like a payment's date).
+ */
+function noFutureDates(input: DepositData, today: string) {
+  if (input.receivedOn && input.receivedOn > today) throw fieldRefused("receivedOn", "future");
+  if (input.refundedOn && input.refundedOn > today) throw fieldRefused("refundedOn", "future");
+}
+
 /** The columns an entry's input sets; left-out optional fields are cleared. */
 const depositFields = (input: DepositData) => ({
   type: input.type,
@@ -553,6 +562,7 @@ export async function addDeposit(
   request?: FastifyRequest,
 ) {
   const now = deps.clock.now();
+  noFutureDates(input, businessDate(now));
   const id = newId();
   const fields = depositFields(input);
   await deps.db.transaction(async (tx) => {
@@ -580,6 +590,7 @@ export async function updateDeposit(
   input: DepositData,
   request?: FastifyRequest,
 ) {
+  noFutureDates(input, businessDate(deps.clock.now()));
   const fields = depositFields(input);
   await deps.db.transaction(async (tx) => {
     const [before] = await tx

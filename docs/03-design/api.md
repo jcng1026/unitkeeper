@@ -61,8 +61,8 @@ endpoints to fix the conventions and teach the format.
 | 422 | Valid but needs confirmation | `PAYMENT_EXCEEDS_REMAINING` (resend with `"confirm": true`) |
 | 429 | Rate limited | `RATE_LIMITED` (with `retryAfterSeconds`) |
 
-Warnings that should not block (overlapping viewing, duplicate renter) come back in a successful
-response as `"warnings": [{ "code": "VIEWING_OVERLAP", … }]`.
+Warnings that should not block (an overlapping viewing, a duplicate renter) are a 422 (or, for renters, 409) with the
+warnings in `details`; the same request sent again with `confirm: true` (renters: `force`) is saved.
 
 ## 2. Endpoint catalogue
 
@@ -160,10 +160,11 @@ Roles: **A** = Admin · **G** = Agent, limited to available units and their own 
 
 | Method | Path | Who | Purpose | Requirements |
 |---|---|---|---|---|
-| GET | `/viewings?unitId=&userId=&date=` | A, G (own) | List | FR-VIEW-011 |
-| POST | `/viewings` | A (approved at once), G (available unit → `requested`) | Create with prospect (new or existing) → `warnings` | FR-VIEW-001–004/008/009/012 |
-| GET | `/viewings/slots?unitId=&date=` | A, G | Time slots of that unit: `pending` / `busy`, no names or prospects | FR-VIEW-014 |
-| POST | `/viewings/{id}/approve` · `/decline` | A | Approve (declines overlapping requests) / decline `{ reason? }` | FR-VIEW-012/013 |
+| GET | `/viewings?when=upcoming\|past&unitId=&mine=` | A (all, or own with `mine=true`), G (own: assigned or attending) | `{ viewings }`: `upcoming` (default) = requested and approved ones not yet ended, soonest first; `past` = the rest, newest first (100) | FR-VIEW-011 |
+| POST | `/viewings` | A (approved at once), G (available unit → `requested`) | `{ unitId, date, startTime, durationMin, prospect: { name, phone, preferredMoveIn?, budgetSen?, occupants?, notes? }, notes?, assignedUserId?, attendingUserId?, confirm? }` (Malaysia date and time; a new prospect each booking; only an Admin may set assigned/attending) → 201 `{ viewing }`. 422 `VIEWING_WARNINGS { warnings: [ATTENDING_OVERLAP \| UNIT_OVERLAP \| UNIT_NOT_AVAILABLE] }` until sent with `confirm: true`; 409 `SLOT_BUSY` when an Agent picks a time with an approved viewing of the unit; 400 `startTime: past`. An Admin's booking declines the unit's overlapping requests | FR-VIEW-001–004/008/009/012/013 |
+| GET | `/viewings/slots?unitId=&date=` | A, G | `{ slots: [{ startsAt, durationMin, state: busy \| pending, mine }] }`: no names or prospects | FR-VIEW-014 |
+| POST | `/viewings/{id}/approve` · `/decline` | A | Approve → `{ viewing, declined }` (overlapping requests declined with reason `overlap`; 409 `SLOT_BUSY`, `NOT_A_REQUEST`, `VIEWING_STARTED`) / decline `{ reason? }` | FR-VIEW-012/013 |
+| POST | `/viewings/{id}/cancel` | A (any), G (the assigned Agent) | `{ reason? }` before it starts; 409 `VIEWING_CLOSED`, `VIEWING_STARTED` | FR-VIEW-012 |
 | GET | `/viewings/{id}` | A, G (assigned or attending) | Detail incl. prospect contact | FR-ACL-003 |
 | PATCH | `/viewings/{id}` | A, G | Reschedule, duration, notes (G: a new linked request) | FR-VIEW-001/015 |
 | POST | `/viewings/{id}/handover` | A, assigned person (as a request) | `{ attendingUserId }` | FR-VIEW-006/015 |

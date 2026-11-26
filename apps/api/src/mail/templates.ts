@@ -1,4 +1,4 @@
-import { formatDate, formatRM } from "@unitkeeper/shared";
+import { formatDate, formatDateTime, formatRM } from "@unitkeeper/shared";
 import type { Mail } from "./mailer.ts";
 
 type Lang = "en" | "zh-CN";
@@ -65,18 +65,32 @@ export function passwordResetMail(opts: { to: string; name: string; link: string
   };
 }
 
-/** One line of the digest: a rent month (amount, due date, days overdue) or a tenancy (its end date). */
+/**
+ * One line of the digest: a rent month (amount, due date, days overdue), a tenancy (its end date) or a viewing
+ * (its start, an ISO time, and who asked for or attends it: a user, never the prospect).
+ */
 export interface DigestItem {
   propertyName: string;
   unitNumber: string;
   date: string;
   amountSen?: number;
   days?: number;
+  who?: string;
 }
 
 /** US-23 (FR-NOT-005): what the digest lists, and how many of each there are in all (a list may be cut short). */
 export interface DigestParams {
-  counts: { due: number; overdue: number; renewals: number; ended: number };
+  counts: {
+    due: number;
+    overdue: number;
+    renewals: number;
+    ended: number;
+    requests?: number;
+    viewings?: number;
+  };
+  /** US-38: viewing requests waiting for a decision; today's approved viewings (Sprint 5, so optional). */
+  requests?: DigestItem[];
+  viewings?: DigestItem[];
   due: DigestItem[];
   overdue: DigestItem[];
   renewals: DigestItem[];
@@ -84,8 +98,8 @@ export interface DigestParams {
 }
 
 /**
- * US-23 (FR-NOT-005/008/009, CR-010): the Admin's one email of the morning, in their language: rent due soon, rent
- * overdue, tenancies ending soon, tenancies ended but not closed. Only property, unit, amount and dates, and a
+ * US-23 (FR-NOT-005/008/009, CR-010): the Admin's one email of the morning, in their language: viewing requests
+ * waiting, today's viewings, rent due soon, rent overdue, tenancies ending soon, tenancies ended but not closed. Only property, unit, amount and dates, and a
  * link: never the renter's name, phone or ID (FR-NOT-009). Sections with nothing in them are left out.
  */
 export function digestMail(opts: { to: string; lang: Lang; params: DigestParams; link: string }): Mail {
@@ -95,7 +109,23 @@ export function digestMail(opts: { to: string; lang: Lang; params: DigestParams;
     zh ? `${i.unitNumber}，${i.propertyName}` : `${i.unitNumber}, ${i.propertyName}`;
   const money = (i: DigestItem) => formatRM(i.amountSen ?? 0);
   const days = (n: number) => (zh ? `${n} 天` : `${n} day${n === 1 ? "" : "s"}`);
+  const time = (iso: string) => formatDateTime(iso).slice(11);
   const all: { title: string; total: number; items: DigestItem[]; line: (i: DigestItem) => string }[] = [
+    {
+      title: zh ? "待处理的看房申请" : "Viewing requests waiting",
+      total: counts.requests ?? 0,
+      items: opts.params.requests ?? [],
+      line: (i) =>
+        zh
+          ? `${place(i)} · ${formatDateTime(i.date)} · ${i.who ?? ""} 申请`
+          : `${place(i)} · ${formatDateTime(i.date)} · from ${i.who ?? ""}`,
+    },
+    {
+      title: zh ? "今日看房" : "Viewings today",
+      total: counts.viewings ?? 0,
+      items: opts.params.viewings ?? [],
+      line: (i) => `${time(i.date)} · ${place(i)} · ${i.who ?? ""}`,
+    },
     {
       title: zh ? "即将到期的租金" : "Rent due soon",
       total: counts.due,
@@ -152,6 +182,87 @@ export function digestMail(opts: { to: string; lang: Lang; params: DigestParams;
       zh
         ? "您收到此邮件是因为您是 UnitKeeper 的管理员。每天早上最多一封；没有需要处理的事项时不会发送。"
         : "You get this because you're an Admin of UnitKeeper: one email a morning at most, and none when nothing needs attention.",
+    ].join("\n"),
+  };
+}
+
+/** FR-NOT-007: the viewing notifications, sent by email straight away (not in the digest). */
+export const VIEWING_KINDS = [
+  "viewing_requested",
+  "viewing_scheduled",
+  "viewing_approved",
+  "viewing_declined",
+  "viewing_cancelled",
+  "viewing_expired",
+  "viewing_today",
+] as const;
+export type ViewingKind = (typeof VIEWING_KINDS)[number];
+
+/** What a viewing notification carries: the unit, the time, and who asked; never the prospect (FR-NOT-009). */
+export interface ViewingParams {
+  unitNumber: string;
+  propertyName: string;
+  startsAt: string;
+  durationMin: number;
+  byName?: string | null;
+  reason?: string | null;
+}
+
+/**
+ * FR-NOT-007/008/009: one viewing notification by email, in the reader's language: the unit, property, time and
+ * length, and a link. The prospect is never named.
+ */
+export function viewingMail(opts: {
+  to: string;
+  lang: Lang;
+  kind: ViewingKind;
+  params: ViewingParams;
+  link: string;
+}): Mail {
+  const p = opts.params;
+  const zh = opts.lang === "zh-CN";
+  const place = zh ? `${p.unitNumber}，${p.propertyName}` : `${p.unitNumber}, ${p.propertyName}`;
+  const when = `${formatDateTime(p.startsAt)} (${p.durationMin} ${zh ? "分钟" : "min"})`;
+  const overlap = p.reason === "overlap";
+  const reason = overlap
+    ? zh
+      ? "同一时间已批准了另一个看房。"
+      : "Another viewing was approved for this time."
+    : p.reason
+      ? (zh ? "原因：" : "Reason: ") + p.reason
+      : null;
+  const subjects: Record<ViewingKind, [string, string]> = {
+    viewing_requested: [
+      `Viewing request from ${p.byName ?? "an Agent"}: ${place}`,
+      `${p.byName ?? "代理"} 申请看房：${place}`,
+    ],
+    viewing_scheduled: [`Viewing booked for you: ${place}`, `已为您预约看房：${place}`],
+    viewing_approved: [`Viewing approved: ${place}`, `看房已批准：${place}`],
+    viewing_declined: [`Viewing request declined: ${place}`, `看房申请被拒绝：${place}`],
+    viewing_cancelled: [`Viewing cancelled: ${place}`, `看房已取消：${place}`],
+    viewing_expired: [`Viewing request expired: ${place}`, `看房申请已过期：${place}`],
+    viewing_today: [`Viewing today: ${place}`, `今天看房：${place}`],
+  };
+  const extra: Record<ViewingKind, [string, string] | null> = {
+    viewing_requested: ["Approve or decline it in UnitKeeper.", "请在 UnitKeeper 中批准或拒绝。"],
+    viewing_scheduled: null,
+    viewing_approved: null,
+    viewing_declined: null,
+    viewing_cancelled: null,
+    viewing_expired: ["Nobody decided on it before it was due to start.", "开始前无人处理此申请。"],
+    viewing_today: null,
+  };
+  const more = extra[opts.kind];
+  return {
+    to: opts.to,
+    subject: subjects[opts.kind][zh ? 1 : 0],
+    text: [
+      place,
+      zh ? `时间：${when}` : `When: ${when}`,
+      ...(reason && (opts.kind === "viewing_declined" || opts.kind === "viewing_cancelled") ? [reason] : []),
+      ...(more ? [more[zh ? 1 : 0]] : []),
+      "",
+      zh ? `在 UnitKeeper 中打开：${opts.link}` : `Open in UnitKeeper: ${opts.link}`,
     ].join("\n"),
   };
 }

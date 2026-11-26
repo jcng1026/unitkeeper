@@ -21,6 +21,10 @@ const MATRIX = {
   /** SRS §3.2 "Soft-delete any record" (CR-008): properties, units, renters, tenancies. */
   "record:delete": ["admin"],
   search: ["admin", "agent"],
+  /** US-27 (FR-VIEW-001/012): book a viewing. An Agent's booking is a request, an Admin's is approved at once. */
+  "viewing:book": ["admin", "agent"],
+  /** US-38 (FR-VIEW-012/013): approve or decline Agents' requests (CR-006). */
+  "viewing:decide": ["admin"],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Action = keyof typeof MATRIX;

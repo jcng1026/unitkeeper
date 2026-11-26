@@ -401,7 +401,8 @@ CREATE TABLE viewings (
   attending_user_id   uuid           NOT NULL REFERENCES users(id),   -- shown in BLUE
   status              viewing_status NOT NULL DEFAULT 'scheduled',     -- Agents' start as 'requested' (CR-006)
   decided_by          uuid           REFERENCES users(id),             -- Admin who approved / declined
-  decision_reason     text,
+  decided_at          timestamptz,
+  decision_reason     text,                                            -- 'overlap' = FR-VIEW-013's automatic one
   replaces_id         uuid           REFERENCES viewings(id),          -- reschedule / handover request (FR-VIEW-015)
   unit_unavailable    boolean        NOT NULL DEFAULT false,          -- FR-VIEW-017 flag
   notes               text,
@@ -414,10 +415,7 @@ CREATE TABLE viewings (
 CREATE INDEX viewings_unit_time ON viewings (unit_id, starts_at);
 CREATE INDEX viewings_attending_time ON viewings (attending_user_id, starts_at);
 CREATE INDEX viewings_assigned_time ON viewings (assigned_user_id, starts_at);
--- Substitute access (FR-VIEW-007) is DERIVED, not stored: user = attending_user_id,
--- user <> assigned_user_id, status = 'scheduled' or completed today, and
--- now() <= GREATEST(starts_at + duration, 23:59:59 MYT on the viewing date)   (CR-003: a viewing
--- that runs past midnight keeps access until it ends).
+CREATE INDEX viewings_open ON viewings (starts_at) WHERE status = 'requested';   -- FR-VIEW-016 expiry
 
 -- ---------------------------------------------------------------------------------------------
 -- Notifications, reminder runs  (FR-NOT-*)

@@ -29,6 +29,9 @@ import { UnitPage } from "./routes/UnitPage.tsx";
 import { Units } from "./routes/Units.tsx";
 import { UserDetail } from "./routes/UserDetail.tsx";
 import { Users } from "./routes/Users.tsx";
+import { ViewingForm } from "./routes/ViewingForm.tsx";
+import { ViewingPage } from "./routes/ViewingPage.tsx";
+import { Viewings } from "./routes/Viewings.tsx";
 
 export function createQueryClient() {
   return new QueryClient({
@@ -92,6 +95,9 @@ export function AppRoutes() {
         <Route path="search" element={<SearchPage />} />
         {/* US-26: everyone's own notifications. */}
         <Route path="notifications" element={<Notifications />} />
+        <Route path="viewings" element={<Viewings />} />
+        <Route path="viewings/new" element={<ViewingForm />} />
+        <Route path="viewings/:id" element={<ViewingPage />} />
         <Route element={<AdminOnly />}>
           <Route path="users" element={<Users />} />
           <Route path="users/:id" element={<UserDetail />} />

@@ -1,6 +1,7 @@
 import {
   createDb,
   createPool,
+  expireRequests,
   loadEnv,
   mailerFromEnv,
   runIfDue,
@@ -21,7 +22,8 @@ import { PgBoss } from "pg-boss";
  * - `daily-reminders` every minute (US-22/23/24, FR-NOT-001 to -013): from the run time in Settings (US-34, 09:00
  *   Malaysia time unless changed), today's run: rent and renewal reminders in the app for every Admin, then each
  *   Admin's digest by email. It completes once a day, so restarts never send twice; it also runs at start-up, so a
- *   morning the server was off is caught up, and a changed run time applies from the next day's run.
+ *   morning the server was off is caught up, and a changed run time applies from the next day's run. Each minute it
+ *   also expires viewing requests nobody decided by their start time (FR-VIEW-016).
  * - `email-retry` every 15 minutes: emails still to go (a failed try, or a reminder made when a tenancy was entered),
  *   up to 3 tries each (FR-NOT-012).
  */
@@ -67,12 +69,15 @@ async function runNightly(why: string) {
 }
 
 async function runReminders(why: string) {
+  // FR-VIEW-016: viewing requests nobody decided by their start time expire, and their Agent is told.
+  const expired = await expireRequests(mailDeps);
+  if (expired > 0) console.log(`${REMINDERS} (${why}): ${expired} viewing request(s) expired.`);
   const result = await runIfDue(mailDeps);
   // Before the run time, or already done today: nothing to say (this runs every minute).
   if (!result || result.skipped) return;
   console.log(
     `${REMINDERS} (${why}) for ${result.today}: ${result.notified} rent and ${result.renewals} renewal ` +
-      `reminder(s) to Admins, ${result.digests} digest(s), ${result.sent} email(s) sent, ` +
+      `reminder(s) to Admins, ${result.viewingsToday} viewing-day reminder(s), ${result.digests} digest(s), ${result.sent} email(s) sent, ` +
       `${result.failed} gave up after 3 tries.`,
   );
 }

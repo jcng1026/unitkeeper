@@ -15,6 +15,11 @@ const mailer = mailerFromEnv();
 if (process.env.NODE_ENV === "production" && !process.env.FILES_DIR) {
   throw new Error("FILES_DIR must be set in production (see .env.example).");
 }
+// The API emails invitations, password resets and viewing news itself: without a mail server they would be marked
+// sent and never arrive, and without APP_URL their links would point at this machine.
+if (process.env.NODE_ENV === "production" && (!mailer || !process.env.APP_URL)) {
+  throw new Error("SMTP_HOST and APP_URL must be set in production (see .env.example).");
+}
 
 const app = buildApp({
   logger: true,

@@ -17,6 +17,7 @@ describe.skipIf(!url)("US-15 deposits", () => {
   const clock = fakeClock(new Date("2027-01-15T02:00:00Z"));
   const app = buildApp({ pool, clock, mailer: memoryMailer(), appUrl: "https://uk.test", ...TEST_OPTIONS });
   let tanId: string;
+  let adminId: string;
   let admin: Record<string, string>;
   let tan: Record<string, string>;
   let propertyId: string;
@@ -53,7 +54,7 @@ describe.skipIf(!url)("US-15 deposits", () => {
       : [];
 
   beforeAll(async () => {
-    const adminId = await seedUser(db, "admin", "wong");
+    adminId = await seedUser(db, "admin", "wong");
     tanId = await seedUser(db, "agent", "tan");
     admin = await sessionFor(db, adminId, clock);
     tan = await sessionFor(db, tanId, clock);
@@ -130,12 +131,16 @@ describe.skipIf(!url)("US-15 deposits", () => {
     const id = await newTenancy();
     await call("POST", `/tenancies/${id}/close`, admin, { moveOutDate: "2027-10-14" });
     const { deposit } = (await call("POST", `/tenancies/${id}/deposits`, admin, security)).json();
-    const res = await call("PATCH", `/deposits/${deposit.id}`, admin, {
+    // The refund is recorded once it has been paid back: on the day after move-out.
+    clock.advance(new Date("2027-10-15T02:00:00Z").getTime() - clock.now().getTime());
+    const later = await sessionFor(db, adminId, clock);
+    const res = await call("PATCH", `/deposits/${deposit.id}`, later, {
       ...security,
       refundedAmountSen: 320000,
       refundedOn: "2027-10-15",
       refundNote: "RM 400 for wall repair",
     });
+    clock.advance(new Date("2027-01-15T02:00:00Z").getTime() - clock.now().getTime());
     expect(res.statusCode).toBe(200);
     expect(res.json().deposit).toMatchObject({
       ...security,
@@ -156,6 +161,30 @@ describe.skipIf(!url)("US-15 deposits", () => {
         refundNote: { from: false, to: true },
       },
     });
+  });
+
+  test("TC-TEN-010.6 a deposit can't be received or refunded after today (Malaysia)", async () => {
+    const id = await newTenancy();
+    const early = await call("POST", `/tenancies/${id}/deposits`, admin, {
+      ...security,
+      receivedOn: "2027-01-16",
+    });
+    expect(early.statusCode).toBe(400);
+    expect(early.json().error.details.fields).toEqual([{ path: "receivedOn", code: "future" }]);
+    const { deposit } = (await call("POST", `/tenancies/${id}/deposits`, admin, security)).json();
+    const refund = await call("PATCH", `/deposits/${deposit.id}`, admin, {
+      ...security,
+      refundedAmountSen: 0,
+      refundedOn: "2027-10-15",
+    });
+    expect(refund.json().error.details.fields).toEqual([{ path: "refundedOn", code: "future" }]);
+    // Today is fine.
+    const today = await call("PATCH", `/deposits/${deposit.id}`, admin, {
+      ...security,
+      refundedAmountSen: 0,
+      refundedOn: "2027-01-15",
+    });
+    expect(today.statusCode).toBe(200);
   });
 
   test("TC-TEN-010.4 a refund of 0 is allowed; a refund date or note needs the amount; bad input is refused", async () => {

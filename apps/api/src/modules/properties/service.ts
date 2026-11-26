@@ -21,6 +21,7 @@ import {
   tenancies,
   unitStatusHistory,
   units,
+  viewings,
 } from "../../db/schema/index.ts";
 import type { Clock } from "../../lib/clock.ts";
 import { AppError, notFound } from "../../lib/errors.ts";
@@ -38,6 +39,7 @@ const unitNumberTaken = () => new AppError(409, "UNIT_NUMBER_TAKEN", "errors.uni
 /** CR-008: a property is deleted only once it has no units, a unit only once it has no tenancies. */
 const propertyHasUnits = () => new AppError(409, "PROPERTY_HAS_UNITS", "errors.properties.hasUnits");
 const unitHasTenancies = () => new AppError(409, "UNIT_HAS_TENANCIES", "errors.units.hasTenancies");
+const unitHasViewings = () => new AppError(409, "UNIT_HAS_VIEWINGS", "errors.units.hasViewings");
 
 /** Every property with how many units it has, by name. Deleted ones (Sprint 6) never show. */
 export async function listProperties(deps: PropertyDeps, viewer: Viewer) {
@@ -479,6 +481,13 @@ export async function deleteUnit(deps: PropertyDeps, actorId: string, id: string
       .where(and(eq(tenancies.unitId, id), isNull(tenancies.deletedAt)))
       .limit(1);
     if (tenancy) throw unitHasTenancies();
+    // US-27: not while it has viewings to come; they would point at a unit nobody can open.
+    const [viewing] = await tx
+      .select({ id: viewings.id })
+      .from(viewings)
+      .where(and(eq(viewings.unitId, id), inArray(viewings.status, ["requested", "scheduled"])))
+      .limit(1);
+    if (viewing) throw unitHasViewings();
     await tx.update(units).set({ deletedAt: now, updatedAt: now }).where(eq(units.id, id));
     await audit(tx, {
       action: "unit.deleted",

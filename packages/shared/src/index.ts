@@ -10,3 +10,4 @@ export * from "./rules/permissions.ts";
 export * from "./rules/unit-status.ts";
 export * from "./rules/reminders.ts";
 export * from "./schemas/settings.ts";
+export * from "./schemas/viewings.ts";

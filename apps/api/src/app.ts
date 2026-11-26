@@ -22,6 +22,7 @@ import { renterRoutes } from "./modules/renters/routes.ts";
 import { settingsRoutes } from "./modules/settings/routes.ts";
 import { tenancyRoutes } from "./modules/tenancies/routes.ts";
 import { userRoutes } from "./modules/users/routes.ts";
+import { viewingRoutes } from "./modules/viewings/routes.ts";
 
 export interface AppOptions {
   /** Pino logger on in the server, off in tests. */
@@ -172,6 +173,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
       notificationRoutes(api, { db, clock, requireUser, requireAdmin });
       settingsRoutes(api, { db, clock, requireAdmin });
       homeRoutes(api, { db, clock, requireUser });
+      viewingRoutes(api, { db, clock, mailer, appUrl, requirePermission });
       fileRoutes(api, { db, clock, files, requirePermission });
     });
   }
