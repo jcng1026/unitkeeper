@@ -31,6 +31,7 @@ const viewing = (over: object = {}) => ({
   notes: null,
   createdBy: "tan",
   replacesId: null,
+  changeKind: null,
   duplicatedFromId: null,
   unitUnavailable: false,
   needsReassignment: false,
@@ -351,4 +352,133 @@ test("TC-AUTH-011.3 reassigning a deactivated Agent's viewing starts with nobody
       assignedUserId: "lim",
     }),
   );
+});
+
+test("TC-VIEW-006.5 CR-006 an Agent asks for a handover with a note; no list of people is shown or fetched", async () => {
+  const calls = fakeApi({
+    ...shell,
+    ...units,
+    "GET /me": me("agent", "tan", "Tan"),
+    "GET /viewings/v1": () => ({ status: 200, json: { viewing: viewing(), pendingChangeId: null } }),
+    "POST /viewings/v1/handover": () => ({
+      status: 200,
+      json: { viewing: viewing({ id: "v2", status: "requested", replacesId: "v1", changeKind: "handover" }) },
+    }),
+    "GET /viewings/v2": () => ({
+      status: 200,
+      json: {
+        viewing: viewing({ id: "v2", status: "requested", replacesId: "v1", changeKind: "handover" }),
+        pendingChangeId: null,
+      },
+    }),
+  });
+  renderAt("/viewings/v1");
+  fireEvent.click(await screen.findByRole("button", { name: "Ask to hand over" }));
+  expect(screen.getByText(/An Admin chooses who attends instead/)).toBeTruthy();
+  expect(screen.queryByLabelText(/Attending/)).toBeNull();
+  fireEvent.change(screen.getByLabelText(/^Note for the Admin/), { target: { value: "Family matter" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send request" }));
+  await waitFor(() =>
+    expect(calls.find((c) => c.route === "POST /viewings/v1/handover")?.body).toEqual({
+      note: "Family matter",
+    }),
+  );
+  expect(calls.some((c) => c.route === "GET /viewings/people")).toBe(false);
+});
+
+test("TC-VIEW-006.6 an Admin approves a handover request by choosing who attends", async () => {
+  const calls = fakeApi({
+    ...shell,
+    ...units,
+    "GET /me": me("admin", "wong", "Wong"),
+    "GET /viewings/v2": () => ({
+      status: 200,
+      json: {
+        viewing: viewing({ id: "v2", status: "requested", replacesId: "v1", changeKind: "handover" }),
+        pendingChangeId: null,
+      },
+    }),
+    "GET /viewings/people": () => ({ status: 200, json: { people: [person("lim", "Lim", "agent")] } }),
+    "POST /viewings/v2/approve": () => ({
+      status: 200,
+      json: { viewing: viewing({ id: "v2" }), declined: 0 },
+    }),
+  });
+  renderAt("/viewings/v2");
+  fireEvent.click(await screen.findByRole("button", { name: "Approve" }));
+  expect(screen.getByText("Choose who attends instead, then approve.")).toBeTruthy();
+  const attending = (await screen.findByLabelText(/Attending/)) as HTMLSelectElement;
+  await waitFor(() => expect(attending.options.length).toBe(2));
+  const approve = screen.getAllByRole("button", { name: "Approve" }).at(-1)! as HTMLButtonElement;
+  expect(approve.disabled).toBe(true);
+  fireEvent.change(attending, { target: { value: "lim" } });
+  fireEvent.click(approve);
+  await waitFor(() =>
+    expect(calls.find((c) => c.route === "POST /viewings/v2/approve")?.body).toEqual({
+      attendingUserId: "lim",
+    }),
+  );
+});
+
+test("TC-VIEW-017.6 once the unit is no longer available, the Agent can't ask to move or hand over", async () => {
+  fakeApi({
+    ...shell,
+    ...units,
+    "GET /me": me("agent", "tan", "Tan"),
+    "GET /viewings/v1": () => ({
+      status: 200,
+      json: { viewing: viewing({ unitUnavailable: true }), pendingChangeId: null },
+    }),
+  });
+  renderAt("/viewings/v1");
+  expect(await screen.findByText(/This unit is no longer available/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Ask to move" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Ask to hand over" })).toBeNull();
+});
+
+test("TC-VIEW-006.8 approving a handover to someone already attending then: the warning, then 'Save anyway' resends with confirm", async () => {
+  let tries = 0;
+  const calls = fakeApi({
+    ...shell,
+    ...units,
+    "GET /me": me("admin", "wong", "Wong"),
+    "GET /viewings/v2": () => ({
+      status: 200,
+      json: {
+        viewing: viewing({ id: "v2", status: "requested", replacesId: "v1", changeKind: "handover" }),
+        pendingChangeId: null,
+      },
+    }),
+    "GET /viewings/people": () => ({ status: 200, json: { people: [person("lim", "Lim", "agent")] } }),
+    "POST /viewings/v2/approve": () =>
+      ++tries === 1
+        ? {
+            status: 422,
+            json: {
+              error: {
+                code: "VIEWING_WARNINGS",
+                details: {
+                  warnings: [
+                    { code: "ATTENDING_OVERLAP", startsAt: "2099-03-20T06:15:00.000Z", durationMin: 30 },
+                  ],
+                },
+              },
+            },
+          }
+        : { status: 200, json: { viewing: viewing({ id: "v2" }), declined: 0 } },
+  });
+  renderAt("/viewings/v2");
+  fireEvent.click(await screen.findByRole("button", { name: "Approve" }));
+  const attending = (await screen.findByLabelText(/Attending/)) as HTMLSelectElement;
+  await waitFor(() => expect(attending.options.length).toBe(2));
+  fireEvent.change(attending, { target: { value: "lim" } });
+  fireEvent.click(screen.getAllByRole("button", { name: "Approve" }).at(-1)!);
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toContain("The person attending already has a viewing");
+  fireEvent.click(within(alert).getByRole("button", { name: "Save anyway" }));
+  await waitFor(() => expect(tries).toBe(2));
+  expect(calls.filter((c) => c.route === "POST /viewings/v2/approve")[1]?.body).toEqual({
+    attendingUserId: "lim",
+    confirm: true,
+  });
 });

@@ -9,14 +9,22 @@ import { runNames } from "./helpers.ts";
  */
 test.describe.configure({ mode: "serial" });
 
-let names: { property: string; unit: string; prospect: string; phone: string; time: string; later: string };
+let names: {
+  property: string;
+  unit: string;
+  prospect: string;
+  phone: string;
+  time: string;
+  later: string;
+  day: string;
+};
 let unitUrl = "";
 let viewingUrl = "";
 let moveUrl = "";
-/** Tomorrow in Malaysia, as the date box takes it. */
-const tomorrow = () =>
+/** A day in Malaysia, as the date box takes it: `days` from now. */
+const malaysiaDay = (days: number) =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kuala_Lumpur" }).format(
-    new Date(Date.now() + 86_400_000),
+    new Date(Date.now() + days * 86_400_000),
   );
 
 test.beforeAll(() => {
@@ -29,6 +37,8 @@ test.beforeAll(() => {
     // Phone and desktop share one Agent: at the same time, the second request would be warned of an overlap.
     time: test.info().project.name === "phone" ? "10:00" : "15:00",
     later: test.info().project.name === "phone" ? "11:00" : "16:30",
+    // Chosen once, so a run that crosses midnight still looks for the day it booked.
+    day: malaysiaDay(1),
   };
 });
 
@@ -56,7 +66,7 @@ test.describe("as an Agent", () => {
     await page.goto(unitUrl);
     await page.getByRole("link", { name: "Request a viewing" }).click();
     await expect(page.getByRole("heading", { name: "Request a viewing" })).toBeVisible();
-    await page.getByLabel(/^Date/).fill(tomorrow());
+    await page.getByLabel(/^Date/).fill(names.day);
     await page.getByLabel(/^Start time/).fill(names.time);
     await page.getByLabel(/^Prospect's name/).fill(names.prospect);
     await page.getByLabel(/^Phone/).fill(names.phone);
@@ -146,7 +156,9 @@ test.describe("the calendar", () => {
     expect(moveUrl, "Run the whole file").not.toBe("");
     await page.goto("/calendar");
     await page.getByRole("button", { name: "Day", exact: true }).click();
-    await page.getByRole("button", { name: "Next" }).click();
+    // From today to the booked day (one day, or none if the run crossed midnight).
+    const days = Math.round((Date.parse(names.day) - Date.parse(malaysiaDay(0))) / 86_400_000);
+    for (let i = 0; i < days; i++) await page.getByRole("button", { name: "Next" }).click();
     const event = page.getByRole("link", { name: new RegExp(`Viewing ${names.later}.*${names.unit}`) });
     await expect(event).toBeVisible();
     await event.click();

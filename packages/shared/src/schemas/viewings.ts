@@ -102,10 +102,19 @@ export const ViewingChange = z.strictObject({
 });
 export type ViewingChange = z.input<typeof ViewingChange>;
 
-/** US-29 (FR-VIEW-006/015): who attends instead; an Admin may also change who is assigned (FR-AUTH-011). */
+/** US-29 (FR-VIEW-006/015): who attends instead (an Admin); an Admin may also change who is assigned (FR-AUTH-011). */
 export const ViewingHandover = z.strictObject({
-  attendingUserId: z.uuid(),
+  /** Required from an Admin; an Agent only asks (CR-006: Agents don't see users), with an optional note. */
+  attendingUserId: z.uuid().optional(),
   assignedUserId: z.uuid().optional(),
+  note: optionalText(500),
+  confirm: z.boolean().optional(),
+});
+
+/** US-38: approving; for an Agent's handover request, who attends instead (US-29). */
+export const ViewingApprove = z.strictObject({
+  attendingUserId: z.uuid().optional(),
+  /** The Admin saw that this person already attends another viewing then (ATTENDING_OVERLAP). */
   confirm: z.boolean().optional(),
 });
 export type ViewingHandover = z.input<typeof ViewingHandover>;

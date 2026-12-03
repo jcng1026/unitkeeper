@@ -674,7 +674,7 @@ export const resources = {
       duplicateViewing: "Duplicate for another unit",
       askToMoveHelp: "An Admin approves the new time; until then this viewing stays as it is.",
       askToHandOverHelp:
-        "Choose who attends instead. An Admin approves it; until then the viewing stays yours.",
+        "An Admin chooses who attends instead and approves it; until then the viewing stays yours.",
       duplicateHelp: "The same prospect, starting when this viewing ends ({{time}}).",
       saveChange: "Save change",
       sendRequest: "Send request",
@@ -694,6 +694,11 @@ export const resources = {
       toReassign_one: "Viewing to reassign ({{count}})",
       toReassign_other: "Viewings to reassign ({{count}})",
       changeRequest: "Change",
+      handoverRequest: "Handover",
+      chooseAndApprove: "Choose who attends",
+      handoverNote: "Note for the Admin",
+      approveHandoverHelp: "Choose who attends instead, then approve.",
+      err_UNIT_NOT_AVAILABLE: "This unit is no longer available. Check with an Admin.",
       upcomingViewingsWarn_one:
         "This unit has {{count}} viewing to come. It stays booked but is marked 'unit no longer available', and its Agent is told:",
       upcomingViewingsWarn_other:
@@ -1470,7 +1475,7 @@ export const resources = {
       askToHandOver: "申请转交",
       duplicateViewing: "复制到其他单位",
       askToMoveHelp: "管理员批准新时间前，此看房保持不变。",
-      askToHandOverHelp: "选择改由谁带看。管理员批准前，看房仍由您负责。",
+      askToHandOverHelp: "管理员会选择改由谁带看并批准；在此之前，看房仍由您负责。",
       duplicateHelp: "同一位客户，在此看房结束时开始（{{time}}）。",
       saveChange: "保存更改",
       sendRequest: "发送申请",
@@ -1489,6 +1494,11 @@ export const resources = {
       toReassign_one: "待重新分配的看房（{{count}}）",
       toReassign_other: "待重新分配的看房（{{count}}）",
       changeRequest: "更改",
+      handoverRequest: "转交",
+      chooseAndApprove: "选择带看人",
+      handoverNote: "给管理员的备注",
+      approveHandoverHelp: "选择改由谁带看，然后批准。",
+      err_UNIT_NOT_AVAILABLE: "此单位已不可用，请与管理员确认。",
       upcomingViewingsWarn_one:
         "此单位还有 {{count}} 个看房。看房仍然保留，但会标记为“单位已不可用”，并通知其代理：",
       upcomingViewingsWarn_other:

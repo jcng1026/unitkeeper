@@ -6,7 +6,7 @@ import { createDb, createPool } from "../../db/client.ts";
 import { auditEntries, notifications } from "../../db/schema/index.ts";
 import { newId } from "../../lib/security.ts";
 import { memoryMailer } from "../../mail/mailer.ts";
-import { TEST_OPTIONS, fakeClock, seedUser, sessionFor } from "../../test/helpers.ts";
+import { TEST_OPTIONS, fakeClock, seedLoginUser, seedUser, sessionFor } from "../../test/helpers.ts";
 import { emailsSettled } from "./service.ts";
 
 // PR 4: changing a viewing. US-29 handover, US-30 outcome, US-38 moving an approved viewing (FR-VIEW-005, -006,
@@ -140,21 +140,36 @@ describe.skipIf(!url)("PR 4 viewing changes", () => {
     );
   });
 
-  test("TC-VIEW-006 US-29: Tan asks to hand over to Lim; it stays Tan's until approved; then both are told and Lim sees the prospect", async () => {
-    const original = await approved("tan", await unit());
+  test("TC-VIEW-006 US-29 (CR-006): Tan asks to hand over; the Admin picks Lim when approving; then both are told and Lim sees the prospect", async () => {
+    const original = await approved("tan", await unit(), { notes: "Prospect brings a dog" });
     expect((await call("GET", `/viewings/${original}`, as.lim)).statusCode).toBe(404);
-    const asked = await call("POST", `/viewings/${original}/handover`, as.tan, { attendingUserId: ids.lim });
+    // An Agent only asks: choosing who attends is the Admin's (Agents never see the list of users).
+    const choosing = await call("POST", `/viewings/${original}/handover`, as.tan, {
+      attendingUserId: ids.lim,
+    });
+    expect(choosing.json().error.details.fields).toEqual([{ path: "attendingUserId", code: "agent" }]);
+    const asked = await call("POST", `/viewings/${original}/handover`, as.tan, { note: "Family matter" });
     const handover = asked.json().viewing;
     expect(handover).toMatchObject({
       status: "requested",
       replacesId: original,
+      changeKind: "handover",
       assigned: { id: ids.tan },
-      attending: { id: ids.lim },
+      attending: { id: ids.tan },
+      // The viewing's own notes are kept; the note for the Admin follows them.
+      notes: "Prospect brings a dog\nFamily matter",
     });
     expect(await told(handover.id)).toContainEqual(["viewing_handover_requested", ids.wong]);
     expect((await get(original)).viewing).toMatchObject({ status: "scheduled", attending: { id: ids.tan } });
 
-    await call("POST", `/viewings/${handover.id}/approve`, as.wong);
+    // Approving a handover needs the person.
+    const without = await call("POST", `/viewings/${handover.id}/approve`, as.wong);
+    expect(without.json().error.details.fields).toEqual([{ path: "attendingUserId", code: "required" }]);
+    await call("POST", `/viewings/${handover.id}/approve`, as.wong, { attendingUserId: ids.lim });
+    expect((await get(handover.id)).viewing).toMatchObject({
+      status: "scheduled",
+      attending: { id: ids.lim },
+    });
     const approvedTold = await told(handover.id);
     expect(approvedTold).toContainEqual(["viewing_approved", ids.tan]);
     expect(approvedTold).toContainEqual(["viewing_approved", ids.lim]);
@@ -301,11 +316,69 @@ describe.skipIf(!url)("PR 4 viewing changes", () => {
     });
   });
 
-  test("TC-VIEW-006.3 the people list: active users with name and role only, for Agents too", async () => {
-    const res = await call("GET", "/viewings/people", as.tan);
-    expect(res.statusCode).toBe(200);
+  test("TC-VIEW-006.3 the people list is for Admins only (FR-ACL-002): an Agent gets 404, audited", async () => {
+    expect((await call("GET", "/viewings/people", as.tan)).statusCode).toBe(404);
+    const res = await call("GET", "/viewings/people", as.wong);
     const people = res.json().people as Record<string, unknown>[];
     expect(people.some((p) => p.id === ids.lim)).toBe(true);
     expect(Object.keys(people[0]!).sort()).toEqual(["id", "name", "role"]);
+  });
+
+  test("TC-VIEW-006.7 approving a handover to someone already attending a viewing then warns first (ATTENDING_OVERLAP)", async () => {
+    await approved("lim", await unit());
+    const original = await approved("tan", await unit());
+    const handover = (await call("POST", `/viewings/${original}/handover`, as.tan, {})).json().viewing;
+    const warned = await call("POST", `/viewings/${handover.id}/approve`, as.wong, {
+      attendingUserId: ids.lim,
+    });
+    expect(warned.statusCode).toBe(422);
+    expect(warned.json().error.details.warnings).toEqual([
+      { code: "ATTENDING_OVERLAP", startsAt: at("14:00"), durationMin: 30 },
+    ]);
+    expect((await get(handover.id)).viewing).toMatchObject({
+      status: "requested",
+      attending: { id: ids.tan },
+    });
+    const confirmed = await call("POST", `/viewings/${handover.id}/approve`, as.wong, {
+      attendingUserId: ids.lim,
+      confirm: true,
+    });
+    expect(confirmed.statusCode).toBe(200);
+    expect((await get(handover.id)).viewing).toMatchObject({
+      status: "scheduled",
+      attending: { id: ids.lim },
+    });
+  });
+
+  test("TC-VIEW-017.5 an Agent can't move or hand over a viewing whose unit is no longer available: a clear refusal, not 'not found'", async () => {
+    const unitId = await unit();
+    const id = await approved("tan", unitId);
+    await call("POST", `/units/${unitId}/status`, as.wong, { status: "reserved", confirmViewings: true });
+    const before = await db
+      .select({ id: auditEntries.id })
+      .from(auditEntries)
+      .where(eq(auditEntries.action, "access.denied"));
+    const move = await call("PATCH", `/viewings/${id}`, as.tan, { startTime: "16:00" });
+    expect(move.statusCode).toBe(409);
+    expect(move.json().error.code).toBe("UNIT_NOT_AVAILABLE");
+    const hand = await call("POST", `/viewings/${id}/handover`, as.tan, {});
+    expect(hand.json().error.code).toBe("UNIT_NOT_AVAILABLE");
+    const after = await db
+      .select({ id: auditEntries.id })
+      .from(auditEntries)
+      .where(eq(auditEntries.action, "access.denied"));
+    expect(after.length).toBe(before.length);
+  });
+
+  test("TC-AUTH-011.4 reactivating the Agent: their viewings no longer need reassigning", async () => {
+    // A user who has set a password: reactivated, they are active again (not merely invited).
+    const { id: agent } = await seedLoginUser(db, "agent");
+    const kim = await sessionFor(db, agent, clock);
+    const booked = (await request(kim, await unit(), { startTime: "12:00" })).json().viewing.id;
+    await call("POST", `/viewings/${booked}/approve`, as.wong);
+    await call("POST", `/users/${agent}/deactivate`, as.wong);
+    expect((await get(booked)).viewing.needsReassignment).toBe(true);
+    await call("POST", `/users/${agent}/reactivate`, as.wong);
+    expect((await get(booked)).viewing.needsReassignment).toBe(false);
   });
 });
