@@ -404,6 +404,7 @@ CREATE TABLE viewings (
   decided_at          timestamptz,
   decision_reason     text,      -- 'overlap' (FR-VIEW-013), 'replaced' (FR-VIEW-015), 'deactivated' (FR-AUTH-011)
   replaces_id         uuid           REFERENCES viewings(id),          -- reschedule / handover request (FR-VIEW-015)
+  change_kind         text,          -- 'move' | 'handover' for such a request; a handover's attending person is set on approval (CR-012)
   unit_unavailable    boolean        NOT NULL DEFAULT false,          -- FR-VIEW-017 flag
   notes               text,
   duplicated_from_id  uuid           REFERENCES viewings(id),

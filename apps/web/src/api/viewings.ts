@@ -33,6 +33,8 @@ export interface Viewing {
   createdBy: string;
   /** FR-VIEW-015: the viewing this request would replace (a new time, or a handover). */
   replacesId: string | null;
+  /** FR-VIEW-015: "move" (a new time) or "handover" (an Admin picks who attends when approving). */
+  changeKind: "move" | "handover" | null;
   duplicatedFromId: string | null;
   /** FR-VIEW-017: the unit stopped being available after this was booked. */
   unitUnavailable: boolean;
@@ -114,7 +116,9 @@ export const viewingsApi = {
   duplicate: (id: string, input: ViewingDuplicate) =>
     api<{ viewing: Viewing }>("POST", `/viewings/${id}/duplicate`, input),
   create: (input: ViewingCreate) => api<{ viewing: Viewing }>("POST", "/viewings", input),
-  approve: (id: string) => api<{ viewing: Viewing; declined: number }>("POST", `/viewings/${id}/approve`),
+  /** For an Agent's handover request, `attendingUserId` is who attends instead (the Admin's choice). */
+  approve: (id: string, handover?: { attendingUserId: string; confirm?: boolean }) =>
+    api<{ viewing: Viewing; declined: number }>("POST", `/viewings/${id}/approve`, handover),
   decline: (id: string, reason: string) =>
     api<{ viewing: Viewing }>("POST", `/viewings/${id}/decline`, { reason }),
   cancel: (id: string, reason: string) =>

@@ -1,6 +1,7 @@
 import {
   type Action,
   IdParams,
+  ViewingApprove,
   ViewingCancel,
   ViewingChange,
   ViewingCreate,
@@ -104,7 +105,8 @@ export function viewingRoutes(app: FastifyInstance, deps: RouteDeps) {
   });
 
   // US-29: who a viewing can be handed to (active users: name and role only).
-  app.get("/api/v1/viewings/people", book, async () => ({ people: await people(deps.db) }));
+  // Admins only: Agents never see the list of users (FR-ACL-002, CR-006); an Agent's handover is chosen by an Admin.
+  app.get("/api/v1/viewings/people", decide, async () => ({ people: await people(deps.db) }));
 
   // { viewing, pendingChangeId }: a move or handover request waiting for it, if any (FR-VIEW-015).
   app.get("/api/v1/viewings/:id", book, async (request) => {
@@ -162,7 +164,8 @@ export function viewingRoutes(app: FastifyInstance, deps: RouteDeps) {
   // FR-VIEW-012/013: { viewing, declined } (how many overlapping requests were declined with it).
   app.post("/api/v1/viewings/:id/approve", decide, async (request) => {
     const { id } = IdParams.parse(request.params);
-    return await approveViewing(deps, viewerOf(request).id, id, request);
+    const input = ViewingApprove.parse(request.body ?? {});
+    return await approveViewing(deps, viewerOf(request).id, id, input, request);
   });
 
   app.post("/api/v1/viewings/:id/decline", decide, async (request) => {

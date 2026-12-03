@@ -252,8 +252,8 @@ Built in Sprint 2 and then removed: Agents now see every available unit (US-08),
 
 ### US-29 Hand over a viewing — M
 *As an* assigned Agent who can't make it *I want* to hand my viewing to someone else *so that* the prospect is still served.
-**Delivers:** FR-VIEW-006, -015, FR-ACL-003, FR-NOT-007 *(changed by CR-006)*
-- **Given** I am the assigned person **when** I ask to hand over to Lim **then** a handover request goes to the Admins; the viewing stays mine until an Admin approves; then Lim and I are both notified and the change is audit-logged.
+**Delivers:** FR-VIEW-006, -015, FR-ACL-003, FR-NOT-007 *(changed by CR-006, CR-012)*
+- **Given** I am the assigned person **when** I ask to hand over (with an optional note) **then** a handover request goes to the Admins; the viewing stays mine until an Admin approves it and chooses who attends (say Lim); then Lim and I are both notified and the change is audit-logged. I never see a list of users.
 - **Given** the handover is approved **when** Lim opens the viewing **then** Lim sees the unit (as any available unit) and the prospect contact — never renter data, agreements or condition photos.
 - **Given** I am an Agent who is **not** the assigned person **when** I try to hand over the viewing **then** the action is unavailable.
 - **Given** Lim attended **when** Lim records the outcome "Completed – Interested" **then** it is saved.

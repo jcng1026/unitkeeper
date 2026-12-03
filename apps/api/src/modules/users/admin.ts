@@ -5,7 +5,7 @@ import { IDLE_TIMEOUT_MS } from "../../auth/session.ts";
 import type { Db } from "../../db/client.ts";
 import { recoveryCodes, sessions, trustedDevices, users } from "../../db/schema/index.ts";
 import type { Clock } from "../../lib/clock.ts";
-import { onAgentDeactivated } from "../viewings/service.ts";
+import { onAgentDeactivated, onUserReactivated } from "../viewings/service.ts";
 import { AppError, notFound } from "../../lib/errors.ts";
 
 /** A transaction: the guards and the changes they protect must happen together. */
@@ -173,12 +173,14 @@ export async function reactivateUser(
       .set({ status, deactivatedAt: null, failedLogins: 0, lockedUntil: null, updatedAt: deps.clock.now() })
       .where(eq(users.id, userId))
       .returning();
+    // FR-AUTH-011: back again, so their viewings to come no longer wait for someone else.
+    const viewingsBack = status === "active" ? await onUserReactivated(tx, userId, deps.clock.now()) : 0;
     await audit(tx, {
       action: "user.reactivated",
       userId: actorId,
       entityType: "user",
       entityId: userId,
-      details: { status },
+      details: { status, viewingsBack },
       request,
     });
     return updated ?? user;

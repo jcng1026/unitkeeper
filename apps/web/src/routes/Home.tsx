@@ -185,7 +185,11 @@ function ViewingRequests({ requests }: { requests: Viewing[] }) {
                   <span className="grow">
                     <span className="l2 wrap">
                       {/* FR-VIEW-015: a move or handover of an approved viewing, not a new one. */}
-                      {v.replacesId && <span className="tag">{t("changeRequest")}</span>}
+                      {v.replacesId && (
+                        <span className="tag">
+                          {t(v.changeKind === "handover" ? "handoverRequest" : "changeRequest")}
+                        </span>
+                      )}
                       {/* A request on its own has its time in the card's first line already. */}
                       {!single && `${time.span(v)} · `}
                       <ViewingPeople v={v} compact />
@@ -194,17 +198,24 @@ function ViewingRequests({ requests }: { requests: Viewing[] }) {
                 </Link>
               ))}
               <div className="row btns">
-                {group.map((v) => (
-                  <button
-                    key={v.id}
-                    type="button"
-                    className="btn small"
-                    disabled={act.isPending}
-                    onClick={() => act.mutate({ approve: v.id })}
-                  >
-                    {single ? t("approve") : t("approveWho", { name: v.assigned.name })}
-                  </button>
-                ))}
+                {group.map((v) =>
+                  // US-29: a handover needs the Admin to choose who attends, on the viewing page.
+                  v.changeKind === "handover" ? (
+                    <Link key={v.id} to={`/viewings/${v.id}`} className="btn small">
+                      {t("chooseAndApprove")}
+                    </Link>
+                  ) : (
+                    <button
+                      key={v.id}
+                      type="button"
+                      className="btn small"
+                      disabled={act.isPending}
+                      onClick={() => act.mutate({ approve: v.id })}
+                    >
+                      {single ? t("approve") : t("approveWho", { name: v.assigned.name })}
+                    </button>
+                  ),
+                )}
                 <button
                   type="button"
                   className="btn small secondary"

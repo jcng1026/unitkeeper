@@ -44,7 +44,7 @@ export function ViewingPage() {
   return <ViewingDetails key={id} v={viewing.data.viewing} pendingChangeId={viewing.data.pendingChangeId} />;
 }
 
-type Form = "decline" | "cancel" | "move" | "handover" | "duplicate" | null;
+type Form = "decline" | "cancel" | "move" | "handover" | "duplicate" | "approveHandover" | null;
 
 function ViewingDetails({ v, pendingChangeId }: { v: Viewing; pendingChangeId: string | null }) {
   const { t } = useTranslation();
@@ -64,7 +64,9 @@ function ViewingDetails({ v, pendingChangeId }: { v: Viewing; pendingChangeId: s
   const [assignedId, setAssignedId] = useState(v.needsReassignment ? "" : v.assigned.id);
   const [otherUnit, setOtherUnit] = useState("");
   const [warnings, setWarnings] = useState<ViewingWarning[] | null>(null);
-  const people = usePeople(form === "handover");
+  const [note, setNote] = useState("");
+  // CR-006: only Admins see the list of people (an Agent's handover is chosen by an Admin when approving).
+  const people = usePeople(me.role === "admin" && (form === "handover" || form === "approveHandover"));
   const units = useUnits();
 
   const refresh = async () => {
@@ -77,6 +79,8 @@ function ViewingDetails({ v, pendingChangeId }: { v: Viewing; pendingChangeId: s
       switch (what) {
         case "approve":
           return viewingsApi.approve(v.id);
+        case "approveHandover":
+          return viewingsApi.approve(v.id, { attendingUserId: attendingId, ...extra });
         case "decline":
           return viewingsApi.decline(v.id, reason);
         case "cancel":
@@ -84,11 +88,13 @@ function ViewingDetails({ v, pendingChangeId }: { v: Viewing; pendingChangeId: s
         case "move":
           return viewingsApi.change(v.id, { date, startTime, durationMin: duration, ...extra });
         case "handover":
-          return viewingsApi.handover(v.id, {
-            attendingUserId: attendingId,
-            ...(isAdmin && assignedId && assignedId !== v.assigned.id ? { assignedUserId: assignedId } : {}),
-            ...extra,
-          });
+          return isAdmin
+            ? viewingsApi.handover(v.id, {
+                attendingUserId: attendingId,
+                ...(assignedId && assignedId !== v.assigned.id ? { assignedUserId: assignedId } : {}),
+                ...extra,
+              })
+            : viewingsApi.handover(v.id, { note });
         case "duplicate":
           return viewingsApi.duplicate(v.id, { unitId: otherUnit, ...extra });
       }
@@ -122,9 +128,14 @@ function ViewingDetails({ v, pendingChangeId }: { v: Viewing; pendingChangeId: s
   const upcoming = active && !started;
   const isAssigned = v.assigned.id === me.id;
   const canDecide = isAdmin && v.status === "requested" && upcoming;
+  // US-29: an Agent's handover request: the Admin chooses who attends when approving.
+  const isHandoverRequest = v.changeKind === "handover";
   const canCancel = upcoming && (isAdmin || isAssigned);
   // FR-VIEW-015: an Admin changes it; the assigned Agent asks (one request at a time).
-  const canChange = upcoming && (isAdmin || (isAssigned && v.status === "scheduled" && !pendingChangeId));
+  // FR-VIEW-017: not by the Agent once the unit stopped being available (they check with an Admin).
+  const canChange =
+    upcoming &&
+    (isAdmin || (isAssigned && v.status === "scheduled" && !pendingChangeId && !v.unitUnavailable));
   const canHandOver = canChange && v.status === "scheduled";
   // FR-VIEW-005: once it has started, by the attending person or an Admin (and corrected later).
   const outcomeOpen =
@@ -151,6 +162,7 @@ function ViewingDetails({ v, pendingChangeId }: { v: Viewing; pendingChangeId: s
   const open = (f: Form) => {
     setWarnings(null);
     act.reset();
+    if (f === "approveHandover") setAttendingId("");
     setForm(f);
   };
   const label = (admin: string, agent: string) => t(isAdmin ? admin : agent);
@@ -231,7 +243,9 @@ function ViewingDetails({ v, pendingChangeId }: { v: Viewing; pendingChangeId: s
                 <button
                   type="button"
                   className="btn"
-                  onClick={() => act.mutate({ what: "approve" })}
+                  onClick={() =>
+                    isHandoverRequest ? open("approveHandover") : act.mutate({ what: "approve" })
+                  }
                   disabled={act.isPending}
                 >
                   {t("approve")}
@@ -310,11 +324,23 @@ function ViewingDetails({ v, pendingChangeId }: { v: Viewing; pendingChangeId: s
                   </label>
                 </>
               )}
-              {form === "handover" && (
+              {form === "handover" && !isAdmin && (
                 <>
-                  {!isAdmin && <p className="help">{t("askToHandOverHelp")}</p>}
+                  <p className="help">{t("askToHandOverHelp")}</p>
+                  <label className="field">
+                    <span>
+                      {t("handoverNote")}
+                      <span className="t3"> · {t("optional")}</span>
+                    </span>
+                    <input value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
+                  </label>
+                </>
+              )}
+              {((form === "handover" && isAdmin) || form === "approveHandover") && (
+                <>
+                  {form === "approveHandover" && <p className="help">{t("approveHandoverHelp")}</p>}
                   <div className="grid2">
-                    {isAdmin && (
+                    {form === "handover" && (
                       <label className="field">
                         <span>
                           <span className="pdot assigned" aria-hidden="true" />
@@ -404,7 +430,8 @@ function ViewingDetails({ v, pendingChangeId }: { v: Viewing; pendingChangeId: s
                   disabled={
                     act.isPending ||
                     (form === "duplicate" && !otherUnit) ||
-                    (form === "handover" && (!attendingId || (isAdmin && !assignedId)))
+                    (form === "handover" && isAdmin && (!attendingId || !assignedId)) ||
+                    (form === "approveHandover" && !attendingId)
                   }
                 >
                   {act.isPending && <span className="spin" aria-hidden="true" />}
@@ -415,6 +442,7 @@ function ViewingDetails({ v, pendingChangeId }: { v: Viewing; pendingChangeId: s
                       move: isAdmin ? "saveChange" : "sendRequest",
                       handover: isAdmin ? "handOver" : "sendRequest",
                       duplicate: isAdmin ? "bookViewing" : "requestViewing",
+                      approveHandover: "approve",
                     }[form],
                   )}
                 </button>

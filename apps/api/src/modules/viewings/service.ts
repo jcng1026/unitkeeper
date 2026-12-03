@@ -109,6 +109,7 @@ const columns = {
   createdBy: viewings.createdBy,
   createdAt: viewings.createdAt,
   replacesId: viewings.replacesId,
+  changeKind: viewings.changeKind,
   duplicatedFromId: viewings.duplicatedFromId,
   unitUnavailable: viewings.unitUnavailable,
   needsReassignment: viewings.needsReassignment,
@@ -153,6 +154,8 @@ function view(row: Row) {
     notes: row.notes,
     createdBy: row.createdBy,
     replacesId: row.replacesId,
+    // FR-VIEW-015: a request to change an approved viewing: "move" or "handover" (the Admin picks who attends).
+    changeKind: row.changeKind as "move" | "handover" | null,
     duplicatedFromId: row.duplicatedFromId,
     // FR-VIEW-017: the unit stopped being available after this was booked.
     unitUnavailable: row.unitUnavailable,
@@ -498,6 +501,7 @@ async function book(deps: ViewingDeps, viewer: Viewer, b: Booking, request?: Fas
       decidedAt: isAdmin ? now : null,
       notes: b.notes,
       replacesId: b.replacesId ?? null,
+      changeKind: b.kind === "move" || b.kind === "handover" ? b.kind : null,
       duplicatedFromId: b.duplicatedFromId ?? null,
       createdBy: viewer.id,
       createdAt: now,
@@ -596,6 +600,7 @@ async function lockedViewing(tx: Tx, id: string) {
       attendingUserId: viewings.attendingUserId,
       prospectId: viewings.prospectId,
       replacesId: viewings.replacesId,
+      changeKind: viewings.changeKind,
       notes: viewings.notes,
     })
     .from(viewings)
@@ -615,6 +620,7 @@ export async function approveViewing(
   deps: ViewingDeps,
   adminId: string,
   id: string,
+  input: { attendingUserId?: string; confirm?: boolean } = {},
   request?: FastifyRequest,
 ) {
   const now = deps.clock.now();
@@ -623,6 +629,30 @@ export async function approveViewing(
     const v = await lockedViewing(tx, id);
     if (v.status !== "requested") throw notRequested();
     if (v.startsAt <= now) throw alreadyStarted();
+    // US-29 (CR-006): an Agent asks for a handover; the Admin chooses who attends instead, when approving.
+    if (v.changeKind === "handover") {
+      if (!input.attendingUserId) throw fieldRefused("attendingUserId", "required");
+      await activeUser(tx, input.attendingUserId, "attendingUserId");
+      // As when an Admin hands over directly: warn if they already attend another viewing then (not the one
+      // this request replaces).
+      const clashes = (await attendingClashes(tx, input.attendingUserId, v, id)).filter(
+        (c) => c.id !== v.replacesId,
+      );
+      if (clashes.length > 0 && !input.confirm) {
+        throw needsConfirm(
+          clashes.map((c) => ({
+            code: "ATTENDING_OVERLAP" as const,
+            startsAt: c.startsAt.toISOString(),
+            durationMin: c.durationMin,
+          })),
+        );
+      }
+      await tx
+        .update(viewings)
+        .set({ attendingUserId: input.attendingUserId, updatedAt: now })
+        .where(eq(viewings.id, id));
+      v.attendingUserId = input.attendingUserId;
+    }
     await tx.select({ id: units.id }).from(units).where(eq(units.id, v.unitId)).for("update");
     // FR-VIEW-015: the viewing a move or handover request replaces doesn't count as taking its own old time.
     const sameDay = (await unitDay(tx, v.unitId, businessDate(v.startsAt))).filter(
@@ -874,6 +904,17 @@ export async function pendingChange(db: Pick<Db, "select">, id: string) {
   return row?.id ?? null;
 }
 
+/**
+ * FR-VIEW-017: an Agent's viewing whose unit stopped being available can't be moved or handed over by the Agent:
+ * a clear refusal (not "not found", which would also be audited as a refused access).
+ */
+async function availableForAgent(db: Pick<Db, "select">, unitId: string) {
+  const [unit] = await db.select({ status: units.status }).from(units).where(eq(units.id, unitId));
+  if (!unit || !(AVAILABLE_STATUSES as readonly string[]).includes(unit.status)) {
+    throw new AppError(409, "UNIT_NOT_AVAILABLE", "errors.viewings.unitNotAvailable");
+  }
+}
+
 /** An approved viewing still to come that this viewer may change, locked; or the right refusal. */
 async function changeable(tx: Tx, viewer: Viewer, id: string, now: Date) {
   const v = await lockedViewing(tx, id);
@@ -919,6 +960,7 @@ export async function changeViewing(
   const startsAt = viewingStart(date, time);
   const durationMin = input.durationMin ?? current.durationMin;
   if (viewer.role !== "admin") {
+    await availableForAgent(deps.db, current.unitId);
     const newId_ = await book(
       deps,
       viewer,
@@ -1005,14 +1047,17 @@ export async function handOver(
   deps: ViewingDeps,
   viewer: Viewer,
   id: string,
-  input: { attendingUserId: string; assignedUserId?: string; confirm?: boolean },
+  input: { attendingUserId?: string; assignedUserId?: string; note?: string | null; confirm?: boolean },
   request?: FastifyRequest,
 ) {
   const now = deps.clock.now();
   const current = await deps.db.transaction((tx) => changeable(tx, viewer, id, now));
   if (viewer.role !== "admin") {
-    if (input.assignedUserId && input.assignedUserId !== viewer.id)
-      throw fieldRefused("assignedUserId", "agent");
+    // CR-006 (FR-ACL-002): Agents never see the list of users, so the Agent only asks; the Admin picks who
+    // attends when approving. Until then the request keeps the current people.
+    if (input.attendingUserId) throw fieldRefused("attendingUserId", "agent");
+    if (input.assignedUserId) throw fieldRefused("assignedUserId", "agent");
+    await availableForAgent(deps.db, current.unitId);
     const newId_ = await book(
       deps,
       viewer,
@@ -1021,10 +1066,11 @@ export async function handOver(
         startsAt: current.startsAt,
         durationMin: current.durationMin,
         assignedId: current.assignedUserId,
-        attendingId: input.attendingUserId,
+        attendingId: current.attendingUserId,
         prospect: { id: current.prospectId },
-        notes: current.notes,
-        confirm: !!input.confirm,
+        // The Agent's note for the Admin is added after the viewing's notes, which are kept.
+        notes: input.note ? [current.notes, input.note].filter(Boolean).join("\n") : current.notes,
+        confirm: true,
         replacesId: current.id,
         kind: "handover",
       },
@@ -1032,13 +1078,15 @@ export async function handOver(
     );
     return getViewing(deps, viewer, newId_);
   }
+  if (!input.attendingUserId) throw fieldRefused("attendingUserId", "required");
+  const attendingId = input.attendingUserId;
   const assignedId = input.assignedUserId ?? current.assignedUserId;
   await deps.db.transaction(async (tx) => {
     const v = await lockedViewing(tx, id);
-    await activeUser(tx, input.attendingUserId, "attendingUserId");
+    await activeUser(tx, attendingId, "attendingUserId");
     await activeUser(tx, assignedId, "assignedUserId");
     const warnings: Warning[] = [];
-    for (const c of await attendingClashes(tx, input.attendingUserId, v, id)) {
+    for (const c of await attendingClashes(tx, attendingId, v, id)) {
       warnings.push({
         code: "ATTENDING_OVERLAP",
         startsAt: c.startsAt.toISOString(),
@@ -1049,7 +1097,7 @@ export async function handOver(
     await tx
       .update(viewings)
       .set({
-        attendingUserId: input.attendingUserId,
+        attendingUserId: attendingId,
         assignedUserId: assignedId,
         // Both people are active again: nothing left to reassign.
         needsReassignment: false,
@@ -1062,14 +1110,14 @@ export async function handOver(
       entityType: "viewing",
       entityId: id,
       details: {
-        attending: { from: v.attendingUserId, to: input.attendingUserId },
+        attending: { from: v.attendingUserId, to: attendingId },
         assigned: { from: v.assignedUserId, to: assignedId },
       },
       request,
     });
     await tell(
       tx,
-      [v.assignedUserId, v.attendingUserId, input.attendingUserId, assignedId].filter((u) => u !== viewer.id),
+      [v.assignedUserId, v.attendingUserId, attendingId, assignedId].filter((u) => u !== viewer.id),
       "viewing_handed_over",
       v,
       businessDate(now),
@@ -1406,4 +1454,38 @@ export async function searchProspects(db: Pick<Db, "select">, viewer: Viewer, te
     if (out.length === 20) break;
   }
   return out;
+}
+
+/**
+ * FR-AUTH-011: when a user is reactivated, their approved viewings to come no longer need reassigning, once
+ * everyone on them is active again. Their cancelled requests stay cancelled (they can request again).
+ */
+export async function onUserReactivated(tx: Tx, userId: string, now: Date) {
+  const assignedUser = alias(users, "assigned_user");
+  const attendingUser = alias(users, "attending_user");
+  const rows = await tx
+    .select({ id: viewings.id })
+    .from(viewings)
+    .innerJoin(assignedUser, eq(assignedUser.id, viewings.assignedUserId))
+    .innerJoin(attendingUser, eq(attendingUser.id, viewings.attendingUserId))
+    .where(
+      and(
+        eq(viewings.needsReassignment, true),
+        or(eq(viewings.assignedUserId, userId), eq(viewings.attendingUserId, userId)),
+        eq(assignedUser.status, "active"),
+        eq(attendingUser.status, "active"),
+        gt(viewings.startsAt, now),
+      ),
+    );
+  if (rows.length === 0) return 0;
+  await tx
+    .update(viewings)
+    .set({ needsReassignment: false, updatedAt: now })
+    .where(
+      inArray(
+        viewings.id,
+        rows.map((r) => r.id),
+      ),
+    );
+  return rows.length;
 }

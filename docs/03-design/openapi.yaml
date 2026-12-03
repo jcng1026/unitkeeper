@@ -209,7 +209,7 @@ paths:
   /viewings/{viewingId}/handover:
     post:
       tags: [viewings]
-      summary: Set the attending person (substitute) — assigned person or Admin only (FR-VIEW-006)
+      summary: Hand over a viewing (FR-VIEW-006) — an Admin sets the attending person at once; the assigned Agent only asks, with an optional note, and the Admin picks who attends when approving (CR-012)
       parameters:
         - { name: viewingId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
         - $ref: '#/components/parameters/CsrfToken'
@@ -219,16 +219,24 @@ paths:
           application/json:
             schema:
               type: object
-              required: [attendingUserId]
+              description: Admin sends attendingUserId (and may send assignedUserId); an Agent sends only note.
               properties:
                 attendingUserId: { $ref: '#/components/schemas/Id' }
+                assignedUserId: { $ref: '#/components/schemas/Id' }
+                note: { type: string, maxLength: 500 }
+                confirm: { type: boolean }
       responses:
         '200':
-          description: Handed over; both people notified
+          description: Admin — handed over, both people notified; Agent — a handover request for an Admin
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Viewing' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: UNIT_NOT_AVAILABLE — an Agent, once the unit is no longer available (FR-VIEW-017)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
 components:
   securitySchemes:

@@ -78,6 +78,8 @@ export const viewings = pgTable(
     decisionReason: text("decision_reason"),
     // FR-VIEW-015 (PR 4): a new time or a handover, as a request that replaces this one once approved.
     replacesId: uuid("replaces_id").references((): AnyPgColumn => viewings.id),
+    // FR-VIEW-015: what such a request asks for: "move" (a new time) or "handover" (an Admin chooses who attends).
+    changeKind: text("change_kind"),
     // FR-VIEW-017 (PR 4): the unit stopped being available after this was booked.
     unitUnavailable: boolean("unit_unavailable").notNull().default(false),
     notes: text("notes"),

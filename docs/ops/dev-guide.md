@@ -672,7 +672,7 @@ worker's email job sends within 15 minutes (the bell has it at once).
 | 236 | As the Agent, on their approved viewing: *Ask to move* → 16:00 → *Send request* | A new request opens ("Request sent…"); the original still says *Approved* with "A change to this viewing is waiting for an Admin"; *Ask to move* is gone there until it's decided |
 | 237 | As an Admin, Home | The request shows with a *Change* tag; *Approve* → the new time is *Approved*, the old one *Cancelled* ("replaced"); the Agent is told |
 | 238 | Or *Decline* it | The original stays as it was |
-| 239 | As the Agent: *Ask to hand over* → choose the other Agent | A request; on approval both Agents are told, and the other Agent opens the viewing with the prospect's contact |
+| 239 | As the Agent: *Ask to hand over* (a note, no list of people); as an Admin: *Approve* on it → choose the other Agent | The Agent never sees who else there is; approving needs a person; on approval both Agents are told, and the other Agent opens the viewing with the prospect's contact |
 | 240 | As the other Agent (attending, not assigned) | No *Ask to hand over* button; the API answers "Only the person it's assigned to…" |
 | 241 | As an Admin: *Change time* or *Hand over* | Done at once (no request); the people on it are told |
 | 242 | After a viewing's start time, as the attending person | *How did it go?*: Completed – interested / not interested / No-show / Cancelled / Converted; can be changed later. Before the start: no such section |

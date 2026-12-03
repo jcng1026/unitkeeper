@@ -1,0 +1,1 @@
+ALTER TABLE "viewings" ADD COLUMN "change_kind" text;
